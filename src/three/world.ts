@@ -117,6 +117,91 @@ export function rock(r: number, seed: number, withFoam = true): THREE.Group {
   return g;
 }
 
+/** A cluster of jagged rock spikes breaking the surface. r is the hit radius in world units. */
+export function spikes(r: number, seed: number): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x3b3835, roughness: 0.85, map: grainTexture('#6f6a64', 40, 'rock') });
+  const n = 3 + (seed % 3);
+  for (let i = 0; i < n; i++) {
+    const h = r * (2.2 + ((seed * 7 + i * 13) % 10) / 6);
+    const geo = new THREE.ConeGeometry(r * (0.28 + (i % 2) * 0.12), h, 5, 1);
+    const m = inked(geo, mat);
+    const a = (i / n) * Math.PI * 2 + seed;
+    const d = i === 0 ? 0 : r * 0.55;
+    m.position.set(Math.cos(a) * d, h / 2 - 0.6, Math.sin(a) * d);
+    m.rotation.set(Math.sin(seed + i) * 0.25, a, Math.cos(seed * 2 + i) * 0.25);
+    g.add(m);
+  }
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(r * 0.8, r * 1.5, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.15;
+  ring.name = 'foam';
+  g.add(ring);
+  return g;
+}
+
+/** A tall, craggy cliff face running north-south. Its face is at local x = 0 and it grows toward +x. */
+export function cliffWall(length: number, seed: number): THREE.Group {
+  const g = new THREE.Group();
+  const step = 7;
+  for (let z = 0, i = 0; z <= length; z += step, i++) {
+    const r = 7 + ((i * 37 + seed) % 5);
+    const m = rock(r, seed + i, false);
+    m.scale.set(1, 2.6 + ((i * 17) % 7) / 4, 1);
+    m.position.set(r * 0.8, -2, z);
+    g.add(m);
+    const back = rock(r * 1.4, seed + i + 99, false);
+    back.scale.set(1, 3.4 + ((i * 11) % 5) / 3, 1);
+    back.position.set(r * 2.4, -2, z + step / 2);
+    g.add(back);
+  }
+  const foam = new THREE.Mesh(
+    new THREE.PlaneGeometry(3, length + 10),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }),
+  );
+  foam.rotation.x = -Math.PI / 2;
+  foam.position.set(0.5, 0.15, length / 2);
+  g.add(foam);
+  return g;
+}
+
+/** A small iron-bound chest wedged in the rocks, with a pulsing gold glint. */
+export function wedgedChest(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.8, map: woodTexture() });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.8, roughness: 0.4 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffc94a, metalness: 1, roughness: 0.25, emissive: 0x8a5a00, emissiveIntensity: 0.6 });
+  const box = inked(new THREE.BoxGeometry(1.6, 1, 1.1), wood);
+  box.position.y = 0.5;
+  g.add(box);
+  const lid = inked(new THREE.CylinderGeometry(0.55, 0.55, 1.6, 12, 1, false, 0, Math.PI), wood);
+  lid.rotation.z = Math.PI / 2;
+  lid.position.y = 1;
+  g.add(lid);
+  for (const x of [-0.6, 0.6]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, 1.15), iron);
+    band.position.set(x, 0.52, 0);
+    g.add(band);
+  }
+  const coins = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), gold);
+  coins.position.set(0, 1.0, 0.1);
+  coins.scale.set(1.2, 0.5, 0.8);
+  g.add(coins);
+  const glint = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glint.position.y = 1.6;
+  glint.scale.setScalar(3);
+  glint.name = 'glint';
+  g.add(glint);
+  const light = new THREE.PointLight(0xffc860, 6, 18, 1.5);
+  light.position.y = 2;
+  light.name = 'glintLight';
+  g.add(light);
+  return g;
+}
+
 // ------------------------------------------------------------------ island
 
 function frondTexture(): THREE.CanvasTexture {

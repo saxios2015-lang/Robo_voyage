@@ -11,7 +11,7 @@ export type Scene = 'title' | 'sea' | 'island' | 'silent';
 export type Sfx =
   | 'oar' | 'oarWeak' | 'waveWarn' | 'waveHit' | 'rockHit' | 'capsize' | 'breath' | 'arrive'
   | 'cast' | 'bite' | 'hooked' | 'catch' | 'escape'
-  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step';
+  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst';
 
 const MUTE_KEY = 'rowboat-voyage-muted';
 
@@ -247,6 +247,11 @@ class AudioEngine {
         this.tone(t, { type: 'sine', from: 90, to: 30, attack: 0.02, length: 1.6, gain: 0.5 }, out);
         // Sad "wah wah" on the whistle.
         [64, 63, 62].forEach((n, i) => this.whistle(t + 0.5 + i * 0.32, hz(n), i === 2 ? 0.9 : 0.28, 0.13, this.sfxBus));
+        break;
+      case 'burst':
+        // A rushing whoosh and a rising horn note.
+        this.noiseBurst(t, { type: 'bandpass', from: 400, to: 2600, q: 0.9, attack: 0.08, length: 0.7, gain: 0.45 }, out);
+        this.tone(t, { type: 'sawtooth', from: 180, to: 360, attack: 0.03, length: 0.45, gain: 0.08, lp: 1400 }, out);
         break;
       case 'breath':
         this.noiseBurst(t, { type: 'bandpass', from: 900, to: 700, q: 2, attack: 0.15, length: 0.5, gain: 0.08 }, out);
