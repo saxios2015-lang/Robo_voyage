@@ -5,9 +5,9 @@ import { ISLANDS, TILE } from '../data/islands';
 // Placeholder pixel art, drawn pixel by pixel into canvas textures at boot.
 // Swap any key for an Aseprite sprite sheet later without touching the scenes.
 
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -18,12 +18,12 @@ function rng(seed: number): () => number {
   };
 }
 
-function px(ctx: Ctx, x: number, y: number, c: string, w = 1, h = 1): void {
+export function px(ctx: Ctx, x: number, y: number, c: string, w = 1, h = 1): void {
   ctx.fillStyle = c;
   ctx.fillRect(x, y, w, h);
 }
 
-function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (ctx: Ctx) => void): void {
+export function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (ctx: Ctx) => void): void {
   if (scene.textures.exists(key)) return;
   const tex = scene.textures.createCanvas(key, w, h);
   if (!tex) return;
@@ -34,7 +34,7 @@ function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (ctx
 }
 
 /** Plot a small sprite from a string grid. Spaces and '.' are transparent. */
-function grid(ctx: Ctx, rows: string[], colours: Record<string, string>, ox = 0, oy = 0): void {
+export function grid(ctx: Ctx, rows: string[], colours: Record<string, string>, ox = 0, oy = 0): void {
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
       const c = colours[row[x]];
@@ -118,6 +118,19 @@ function drawDock(ctx: Ctx, ox: number, oy: number): void {
   px(ctx, ox, oy + TILE - 1, PAL.woodDark, TILE, 1);
 }
 
+/** A hut wall tile with a thatched roof; neighbours join into one longer building. */
+function drawHut(ctx: Ctx, ox: number, oy: number, joinLeft: boolean, joinRight: boolean): void {
+  const l = joinLeft ? 0 : 1;
+  const r = joinRight ? 16 : 15;
+  px(ctx, ox + l, oy + 6, PAL.wood, r - l, 10);
+  for (let x = l; x < r; x += 3) px(ctx, ox + x, oy + 6, PAL.woodDark, 1, 10);
+  px(ctx, ox + l - (joinLeft ? 0 : 1), oy, PAL.goldDark, r - l + (joinLeft ? 0 : 1) + (joinRight ? 0 : 1), 7);
+  px(ctx, ox + l, oy + 1, PAL.gold, r - l, 1);
+  px(ctx, ox + l, oy + 4, PAL.sandDark, r - l, 1);
+  if (!joinRight) px(ctx, ox + 5, oy + 10, PAL.ink, 4, 6); // door on the right-hand end
+  else px(ctx, ox + 6, oy + 9, PAL.foam, 3, 2); // a window
+}
+
 /** Draw an island map's land tiles. Water stays transparent so the animated sea shows through. */
 function drawIslandLand(ctx: Ctx, map: string[]): void {
   map.forEach((row, ty) => {
@@ -133,6 +146,7 @@ function drawIslandLand(ctx: Ctx, map: string[]): void {
         drawGrass(ctx, ox, oy, seed);
         if (ch === 'T') drawPalm(ctx, ox, oy);
         if (ch === 'R') drawRockTile(ctx, ox, oy);
+        if (ch === 'H') drawHut(ctx, ox, oy, map[ty]?.[tx - 1] === 'H', map[ty]?.[tx + 1] === 'H');
       }
     }
   });
@@ -163,7 +177,7 @@ function drawIslandLand(ctx: Ctx, map: string[]): void {
   });
 }
 
-function person(ctx: Ctx, shirt: string, shirtDark: string, facing: 'down' | 'up' | 'side', hat?: string): void {
+export function person(ctx: Ctx, shirt: string, shirtDark: string, facing: 'down' | 'up' | 'side', hat?: string): void {
   const rows: Record<typeof facing, string[]> = {
     down: [
       '.....hhhhhh.....',
@@ -398,6 +412,8 @@ export function makeTextures(scene: Phaser.Scene): void {
   make(scene, 'hero-side', 16, 16, (ctx) => person(ctx, PAL.shirt, PAL.shirtDark, 'side'));
   make(scene, 'npc-fisher', 16, 16, (ctx) => person(ctx, PAL.seaLight, PAL.sea, 'down', PAL.gold));
   make(scene, 'npc-shipwright', 16, 16, (ctx) => person(ctx, PAL.grassDark, PAL.leaf, 'down', PAL.rockLight));
+  make(scene, 'npc-barkeep', 16, 16, (ctx) => person(ctx, PAL.woodLight, PAL.wood, 'down'));
+  make(scene, 'npc-merchant', 16, 16, (ctx) => person(ctx, PAL.foam, PAL.rockLight, 'down', PAL.red));
   make(scene, 'xmark', 16, 16, (ctx) => {
     for (let i = 0; i < 9; i++) {
       if (i === 4) continue; // the crack
