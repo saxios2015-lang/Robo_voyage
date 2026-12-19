@@ -818,7 +818,15 @@ class Game {
     this.invulnerable = 1.2;
     this.shake = 0.8;
     this.splash(8);
-    if (this.hull <= 0) this.capsize('Your boat sank');
+    if (this.hull <= 0) return this.capsize('Your boat sank');
+    // Every lost plank is a 50% chance the catch goes over the side (stefanos decided).
+    this.save = loadSave() ?? this.save;
+    if (this.save.hold.length > 0 && Math.random() < 0.5) {
+      const n = this.save.hold.length;
+      this.save.hold = [];
+      writeSave(this.save);
+      setTimeout(() => this.hud.showBanner(`The hold split open: lost all ${n} fish!`, 2400), 1700);
+    }
   }
 
   private capsize(reason: string): void {
