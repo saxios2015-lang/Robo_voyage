@@ -1082,7 +1082,7 @@ class Game {
   }
 
   /** Bursting right now: key held, stamina left, not waiting for the bar to refill. */
-  /** Start a burst: every stroke pulls 1.5x as hard until the stamina bar runs out. */
+  /** Start a burst: every stroke pulls 2x as hard until the stamina bar runs out. */
   private triggerBurst(): void {
     if (this.state !== 'sailing' || this.fishing || this.bursting) return;
     if (this.exhausted || this.stamina < TUNE.recoverAt) {
