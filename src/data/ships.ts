@@ -28,8 +28,8 @@ export const SHIPS: ShipData[] = [
   // Boats someone could really have had around 1400, each bigger than the last (stefanos).
   { grade: 1, name: 'Cock-boat', seats: 1, minCrew: 0, speed: 1.0, hull: 4, price: 0, hold: 3, oars: true, sail: false, texture: 'ship-1', blurb: 'Your ship\'s little boat. One pair of oars.' },
   { grade: 2, name: 'Two-seat rowboat', seats: 2, minCrew: 0, speed: 1.6, hull: 5, price: 120, hold: 6, oars: true, sail: false, texture: 'ship-2', blurb: 'Clinker-built, room for one hired rower.' },
-  { grade: 3, name: 'Currach', seats: 3, minCrew: 0, speed: 2.0, hull: 5, price: 260, hold: 10, oars: true, sail: false, texture: 'ship-3', blurb: 'Tarred hides on a wicker frame. Light and quick, but she wants a second rower.', needs: { rowing: 1 } },
-  { grade: 4, name: 'Sailing coble', seats: 3, minCrew: 0, speed: 2.2, hull: 6, price: 450, hold: 12, oars: true, sail: true, texture: 'ship-4', blurb: 'A clinker fishing boat with a square sail. She needs a sailor to set it.', needs: { sailing: 1 } },
+  { grade: 3, name: 'Currach', seats: 3, minCrew: 0, speed: 2.0, hull: 6, price: 260, hold: 10, oars: true, sail: false, texture: 'ship-3', blurb: 'Tarred hides on a wicker frame. Light and quick, but she wants a second rower.', needs: { rowing: 1 } },
+  { grade: 4, name: 'Sailing coble', seats: 3, minCrew: 0, speed: 2.2, hull: 7, price: 450, hold: 12, oars: true, sail: true, texture: 'ship-4', blurb: 'A clinker fishing boat with a square sail. She needs a sailor to set it.', needs: { sailing: 1 } },
   { grade: 5, name: 'Balinger', seats: 5, minCrew: 0, speed: 2.6, hull: 8, price: 900, hold: 16, oars: true, sail: true, texture: 'ship-5', blurb: 'A long oared coaster with a square sail. Two rowers and a sailor at least; a helmsman holds her steady.', needs: { rowing: 2, sailing: 1 } },
   // Ships for later islands (no model yet, so no shipwright sells them).
   { grade: 6, name: 'Cog', seats: 7, minCrew: 3, speed: 2.8, hull: 12, price: 1800, hold: 28, oars: false, sail: true, texture: 'ship-6', blurb: 'A broad merchant ship with castles fore and aft. Shrugs off waves.', needs: { sailing: 2, helm: 1 } },
