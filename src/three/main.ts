@@ -5,6 +5,7 @@ import { clearSave, freshSave, loadSave, writeSave, type SaveData } from '../sys
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
 import { Fishing } from './fishing';
+import { audio } from './audio';
 import { IslandMode } from './island';
 import { shipByGrade } from '../data/ships';
 import { crewById } from '../data/crew';
@@ -339,8 +340,10 @@ class Game {
     if (this.stamina <= 0 && !this.exhausted) {
       this.exhausted = true;
       this.hud.showBanner('Out of breath!', 1200);
+      audio.sfx('breath');
     }
     this.boat.stroke(side);
+    audio.sfx(quality * tired > 0.5 ? 'oar' : 'oarWeak', { pan: side === 'left' ? -0.35 : 0.35 });
     this.lastStroke = { side, time: now };
     this.strokes++;
     if (this.strokes === 12) this.hud.hint.style.opacity = '0';
@@ -351,6 +354,7 @@ class Game {
   private frame(): void {
     this.clock.update();
     const dt = Math.min(this.clock.getDelta(), 0.05);
+    this.updateAudio();
     if (this.mode === 'island') {
       this.isleMode.update(dt);
       this.renderer.render(this.isleMode.scene, this.isleMode.camera);
@@ -501,6 +505,7 @@ class Game {
     const rel = Math.atan2(Math.sin(bearing), Math.cos(bearing));
     const where = Math.abs(rel) < Math.PI / 4 ? 'ahead' : Math.abs(rel) > (3 * Math.PI) / 4 ? 'behind' : rel > 0 ? 'on your right' : 'on your left';
     this.hud.showBanner(strength >= 1 ? `Big wave ${where}! Turn into it!` : `Swell ${where}`, 2200);
+    audio.sfx('waveWarn', { strength: strength >= 1 ? 1 : 0.6, pan: Math.sin(rel) * 0.7 });
   }
 
   private updateWaves(dt: number): void {
@@ -526,6 +531,7 @@ class Game {
         this.roll += (w.dx || w.dy) * 0.6 * sideOn * w.strength;
         this.shake = 0.5 + sideOn * w.strength;
         this.splash(14);
+        audio.sfx('waveHit', { strength: 0.5 + 0.5 * sideOn * w.strength });
       }
     }
     this.waves = this.waves.filter((w) => w.age < 20);
@@ -534,6 +540,7 @@ class Game {
 
   private damage(n: number): void {
     this.hull -= n;
+    audio.sfx('rockHit');
     this.invulnerable = 1.2;
     this.shake = 0.8;
     this.splash(8);
@@ -550,6 +557,7 @@ class Game {
     this.save.hold = [];
     writeSave(this.save);
     this.hud.showBanner(reason, 1800);
+    audio.sfx('capsize');
     this.shake = 1;
     this.capsizeT = 0.001;
     window.setTimeout(() => this.resetToStart(true), 2400);
@@ -567,6 +575,7 @@ class Game {
     this.save.islandReached = Math.max(this.save.islandReached, this.isle.id);
     writeSave(this.save);
     this.hud.showBanner(`You reached ${this.isle.name}!`, 3000);
+    audio.sfx('arrive');
     window.setTimeout(() => this.showArrived(), 2600);
   }
 
@@ -778,6 +787,20 @@ class Game {
       f.position.y = waveHeight(w.x, w.z, this.elapsed, this.sea) + 0.35;
       (f as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = 0.3 + 0.2 * Math.sin(this.elapsed * 2 + w.x);
     }
+  }
+
+  /** Music follows where you are; the whirlpool rumbles as you near it, wind picks up with big swells. */
+  private updateAudio(): void {
+    audio.setScene(this.mode === 'island' ? 'island' : this.state === 'title' ? 'title' : 'sea');
+    if (this.mode !== 'sea') return;
+    let pull = 0;
+    for (const h of this.leg.hazards) {
+      if (h.kind !== 'whirlpool') continue;
+      const d = Math.hypot(h.x - this.pos.x, h.y - this.pos.y);
+      pull = Math.max(pull, 1 - d / (h.radius * 1.6));
+    }
+    audio.setWhirlpool(this.state === 'sailing' ? Math.max(0, pull) : 0);
+    audio.setRoughness(Math.min(1, this.waves.reduce((m, w) => Math.max(m, w.swell.amp / 3.2), 0)));
   }
 
   /** Playtesting helpers from the console: game.teleport(700, 3500). */
