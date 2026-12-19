@@ -88,6 +88,10 @@ export interface LegData {
   hazards: Hazard[];
   /** A storm darkens the sky, brings rain and lightning, and sends swells more often. */
   weather?: 'clear' | 'storm';
+  /** Where this crossing starts, for the HUD. */
+  from: string;
+  /** The ship going down where the voyage begins (leg 1 only). */
+  wreck?: { x: number; y: number };
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -100,6 +104,8 @@ export const LEGS: LegData[] = [
     start: { x: 700, y: 6000 },
     islandId: 1,
     island: { x: 600, y: 160 },
+    from: 'The wreck',
+    wreck: { x: 790, y: 5740 },
     hazards: [
       // 1. A side current: cut across it at an angle.
       { kind: 'current', y: 4950, height: 220, dx: -1, dy: 0.15, strength: 30 },
@@ -128,7 +134,7 @@ export const LEGS: LegData[] = [
         ],
       },
       // A storm cell rolling across the middle of the crossing: wait for it to pass or dodge it.
-      { kind: 'stormcell', x: 150, y: 2900, radius: 330, speed: 9 },
+      { kind: 'stormcell', x: 150, y: 2900, radius: 990, speed: 9 },
       // 4. A current pushing straight back, faster than you row: burst through or go round its west end.
       { kind: 'current', y: 2150, height: 260, dx: 0, dy: 1, strength: 27, x0: 340, x1: 1400 },
       // 5. A last wave from the other side.
@@ -143,9 +149,10 @@ export const LEGS: LegData[] = [
     start: { x: 800, y: 7200 },
     islandId: 2,
     island: { x: 450, y: 160 },
+    from: 'Gull Rock',
     weather: 'storm',
     hazards: [
-      // 1. Out of the harbour, a current shoves you east.
+      // 1. Off Gull Rock, a current shoves you east.
       { kind: 'current', y: 6300, height: 250, dx: 1, dy: 0.1, strength: 32 },
       // Off to the right: a cliff with a wedged chest behind a field of spikes.
       { kind: 'cliff', x: 1480, y0: 4950, y1: 6000, loot: { id: 'l2-cliff', x: 1464, y: 5480 } },
@@ -177,7 +184,7 @@ export const LEGS: LegData[] = [
         ],
       },
       // A storm cell inside the storm: blacker cloud, lightning that can hit you.
-      { kind: 'stormcell', x: 1500, y: 3000, radius: 300, speed: -10 },
+      { kind: 'stormcell', x: 1500, y: 3000, radius: 900, speed: -10 },
       // 5. A second squid where the boat comes out of the gap.
       { kind: 'squid', x: 720, y: 3250, radius: 120 },
       // 6. A head current: dig in and row.
