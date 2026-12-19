@@ -10,6 +10,7 @@ import { IslandMode } from './island';
 import { shipByGrade } from '../data/ships';
 import { crewById } from '../data/crew';
 import { crewLook } from './people';
+import { DeepSquid } from './leviathan';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
 import { ISLE_TILE, S, cliffWall, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
@@ -25,6 +26,8 @@ type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
  * the boat (strokes, currents, whirlpools, waves) is scaled by it so the sea stays
  * as hard to row against as before, just slower.
  */
+/** Map px from the island's centre that count as its shallows for fishing. */
+const SHALLOWS_RANGE = 450;
 const PACE = 0.2;
 
 const TUNE = {
@@ -38,8 +41,8 @@ const TUNE = {
   // Rowing is free (stefanos decided); stamina only feeds the burst.
   /** Stamina per second while the burst key is held: a full bar lasts about 3.5 s. */
   burstDrain: 28,
-  /** A burst rows 1.5x the base speed (stefanos decided). */
-  burstThrust: 1.5,
+  /** A burst rows 2x the base speed (stefanos decided). */
+  burstThrust: 2,
   /** Stamina per second while not bursting: empty to full in about 8 s. */
   staminaRegen: 12,
   /** Once the burst empties the bar, it can't be used again until it refills to this. */
@@ -107,6 +110,10 @@ class Game {
   /** A squid has hold of the boat: strokes rowed so far to break free. */
   private grab: { sq: { h: Squid; patch: THREE.Mesh; rest: number }; strokes: number; t: number } | null = null;
   private tentacles = squidTentacles();
+  /** The giant squid that glides by under the boat near the island (once per crossing). */
+  private deep = new DeepSquid();
+  private deepDone = false;
+  private deepLift = 0;
   private rain = rainDrops();
   private storm = false;
   private flash = 0;
@@ -177,7 +184,7 @@ class Game {
     this.scene.add(this.cloudRing);
     this.tentacles.visible = false;
     this.rain.visible = false;
-    this.scene.add(this.tentacles, this.rain);
+    this.scene.add(this.tentacles, this.rain, this.deep.group);
     this.scene.add(new THREE.HemisphereLight(0xbcd6ee, 0x1d3a52, 0.6));
     this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
@@ -212,6 +219,8 @@ class Game {
     this.cliffLoot = [];
     this.cells = [];
     this.inCell = false;
+    this.deep.stop();
+    this.deepDone = false;
     this.wreck = null;
     this.flotsam = [];
     this.rockFoam = [];
@@ -341,9 +350,6 @@ class Game {
     this.overlay = screen(`
       <div class="top"><h1>Rowboat Voyage</h1><p>the year of our Lord 1400</p></div>
       <div class="bottom">
-        <p class="story">${reached
-          ? 'The wreck is far behind you now. Home still lies across the ocean.'
-          : 'A storm broke your ship apart in the middle of the ocean. Everything went down with her: your purse, your goods, the letters that said who you are. All you have is a little rowboat and a pair of oars. Home lies across the sea. Row for it.'}</p>
         <button class="go">${reached ? `Continue at ${reached.name}` : 'Take up the oars'}</button>
         ${reached ? '<button class="new">New voyage</button>' : ''}
         <p class="small">Row: tap A and D (or Left and Right) in turn. Tap Shift to burst.</p>
@@ -397,6 +403,10 @@ class Game {
     this.warnedWhirls.clear();
     this.releaseSquid();
     for (const q of this.squids) q.rest = 0;
+    if (this.deep.active) {
+      this.deep.stop();
+      this.deepDone = false;
+    }
     this.invulnerable = 1.5;
     this.waves = [];
     this.sea.swells = [];
@@ -499,6 +509,19 @@ class Game {
         bursting: this.burstOn,
         hold: `${this.save.hold.length}/${shipByGrade(this.save.shipGrade).hold}`,
       });
+      this.hud.chart.draw(
+        {
+          x: this.pos.x,
+          y: this.pos.y,
+          heading: this.heading,
+          home: bearing,
+          leg: this.leg,
+          cells: this.cells.map((c) => ({ x: c.x, y: c.h.y, radius: c.h.radius })),
+          loot: this.cliffLoot.map((c) => c.h.loot),
+          islandName: this.isle.name,
+        },
+        this.elapsed,
+      );
     }
     this.skyDome.position.copy(this.camera.position);
     this.renderer.render(this.scene, this.camera);
@@ -629,6 +652,9 @@ class Game {
     }
 
     this.updateCells(dt);
+
+    // Set piece: past the storm, with the island in sight, something vast glides under the boat.
+    if (!this.deepDone && leg.squidPass && this.pos.y < leg.squidPass.y && !this.inCell) this.summonDeep();
 
     if (this.elapsed > this.nextRandomWave) {
       const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
@@ -901,7 +927,10 @@ class Game {
       return;
     }
     this.boat.setFishing(true);
-    this.fishing = new Fishing('sea', (r) => {
+    // Island shallows only hold crabs and small fish; the big ones are out in the ocean.
+    const shallows = Math.hypot(this.pos.x - (this.leg.island.x + 120), this.pos.y - (this.leg.island.y + 68)) < SHALLOWS_RANGE;
+    if (shallows) this.hud.showBanner('Shallow water: only crabs and small fish here', 1800);
+    this.fishing = new Fishing(shallows ? 'island' : 'sea', (r) => {
       this.fishing = null;
       this.boat.setFishing(false);
       if (r.shark && this.state === 'sailing') {
@@ -1039,15 +1068,17 @@ class Game {
     const fx = Math.sin(this.heading);
     const fz = -Math.cos(this.heading);
     const title = this.state === 'title' || this.state === 'arrived';
-    const back = 9;
-    const up = 4.2;
+    // While the giant squid passes, the view lifts to look down into the water at it.
+    this.deepLift += ((this.deep.active ? 1 : 0) - this.deepLift) * (1 - Math.exp(-0.8 * dt));
+    const back = 9 + this.deepLift * 2;
+    const up = 4.2 + this.deepLift * 7;
     const desired = new THREE.Vector3(b.x - fx * back, Math.max(b.y, 0) + up, b.z - fz * back);
     if (title) {
       // Slow orbit around the boat on the title screen.
       const a = this.elapsed * 0.15 + 2.4;
       desired.set(b.x + Math.sin(a) * 9, 3, b.z + Math.cos(a) * 9);
     }
-    const look = title ? new THREE.Vector3(b.x, b.y + 1, b.z) : new THREE.Vector3(b.x + fx * 8, b.y + 1.2, b.z + fz * 8);
+    const look = title ? new THREE.Vector3(b.x, b.y + 1, b.z) : new THREE.Vector3(b.x + fx * (8 + this.deepLift * 3), b.y + 1.2 - this.deepLift * 2, b.z + fz * (8 + this.deepLift * 3));
     const k = snap ? 1 : 1 - Math.exp(-3.5 * dt);
     this.camPos.lerp(desired, k);
     this.camLook.lerp(look, snap ? 1 : 1 - Math.exp(-5 * dt));
@@ -1072,7 +1103,7 @@ class Game {
   }
 
   /** Bursting right now: key held, stamina left, not waiting for the bar to refill. */
-  /** Start a burst: every stroke pulls 1.5x as hard until the stamina bar runs out. */
+  /** Start a burst: every stroke pulls 2x as hard until the stamina bar runs out. */
   private triggerBurst(): void {
     if (this.state !== 'sailing' || this.fishing || this.bursting) return;
     if (this.exhausted || this.stamina < TUNE.recoverAt) {
@@ -1087,6 +1118,16 @@ class Game {
 
   private get burstOn(): boolean {
     return this.bursting && !this.exhausted && this.stamina > 0 && this.state === 'sailing' && !this.fishing;
+  }
+
+  private summonDeep(): void {
+    this.deepDone = true;
+    this.deep.start(this.pos.x * S, this.pos.y * S, this.heading, Math.random() < 0.5 ? -1 : 1);
+    audio.sfx('deep');
+    this.hud.showBanner('Something vast is moving beneath the boat...', 3200);
+    setTimeout(() => {
+      if (this.deep.active) this.hud.showBanner('A giant squid! Keep still and let it pass.', 2800);
+    }, 7000);
   }
 
   private releaseSquid(): void {
@@ -1173,6 +1214,7 @@ class Game {
         c.rotation.z = (c.userData.lean as number) + Math.sin(this.elapsed * 1.8 + i * 1.7) * 0.18;
       });
     }
+    this.deep.update(dt, this.elapsed, this.sea);
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;

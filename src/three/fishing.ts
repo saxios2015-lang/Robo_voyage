@@ -3,7 +3,8 @@ import { audio } from './audio';
 
 // The fishing minigame, drawn as an HTML panel over the 3D view so the boat keeps
 // drifting underneath at sea. Flow: cast, wait for a bite, hook it in time, then reel:
-// hold J (or Space, or press the panel) to lift the green zone, let go to drop it,
+// hold J (or press the panel) to lift the green zone, let go to drop it. A heavy fish
+// (anything bigger than a small fish) only comes in while Space is held to brace,
 // and keep the fish inside it. Time inside adds up (it never drains); fill the
 // catch meter before the line timer runs out, or the fish gets away.
 
@@ -19,6 +20,9 @@ const CSS = `
 .fish .meter { position: absolute; left: 80px; top: 40px; width: 16px; height: 190px; background: rgba(0,10,20,0.55); border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; display: none; overflow: hidden; }
 .fish .meter i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#f0cf7a, #c9962e); }
 .fish .clock { position: absolute; left: 104px; right: 8px; top: 40px; font-size: 13px; color: #f0cf7a; display: none; }
+.fish .heavy { color: #ffcf5a; font-size: 15px; letter-spacing: 0.06em; }
+.fish .tip.slack .heavy { color: #ff6b5a; animation: heavyPulse 0.5s infinite alternate; }
+@keyframes heavyPulse { from { opacity: 1; } to { opacity: 0.35; } }
 .fish .tip { position: absolute; left: 104px; right: 8px; top: 70px; font-size: 13px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
 .fish .result { position: absolute; left: 0; right: 0; top: 80px; text-align: center; font-size: 17px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); display: none; padding: 0 10px; }
 .fish .result svg { display: block; margin: 8px auto; }
@@ -45,9 +49,11 @@ export class Fishing {
   private biteAt: number;
   private fish: FishData | null = null;
   /** Decided when the line goes in. */
-  private catch: Catch = rollCatch();
+  private catch: Catch;
   private shark = false;
   private holding = false;
+  /** Space held: needed to make headway on a heavy fish. */
+  private bracing = false;
   private zone = 0.5; // centre, 0 bottom .. 1 top
   private zoneVel = 0;
   private fishPos = 0.5;
@@ -63,6 +69,7 @@ export class Fishing {
     private where: 'island' | 'sea',
     private onDone: (r: FishingResult) => void,
   ) {
+    this.catch = rollCatch(where);
     if (!document.getElementById('fish-css')) {
       const s = document.createElement('style');
       s.id = 'fish-css';
@@ -90,10 +97,16 @@ export class Fishing {
       if (e.code === 'Escape') return this.finish({ fish: null, cancelled: true });
       if (e.code !== 'KeyJ' && e.code !== 'Space') return;
       e.preventDefault();
+      // While reeling, Space braces against a heavy fish and only J moves the box.
+      if (e.code === 'Space') {
+        this.bracing = true;
+        if (this.phase === 'reel') return;
+      }
       if (!e.repeat) act(true);
     };
     this.onKeyUp = (e) => {
-      if (e.code === 'KeyJ' || e.code === 'Space') act(false);
+      if (e.code === 'Space') this.bracing = false;
+      if (e.code === 'KeyJ' || (e.code === 'Space' && this.phase !== 'reel')) act(false);
     };
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
@@ -127,11 +140,18 @@ export class Fishing {
       this.q('.meter').style.display = 'block';
       this.q('.clock').style.display = 'block';
       // Tougher fish need longer in the box and give you less time.
-      this.lineLeft = [0, 16, 15, 14][this.fish!.fight];
+      this.lineLeft = [0, 16, 15, 15][this.fish!.fight];
       this.q('.title').textContent = 'Hooked! Reel it in';
-      this.q('.tip').innerHTML = 'Hold <b>J</b> to raise the green box, let go to drop it. Time with the fish inside adds up. Fill the meter before time runs out!';
+      this.q('.tip').innerHTML = this.heavy
+        ? '<b class="heavy">HEAVY!</b><br/>Hold <b>Space</b> to brace while <b>J</b> keeps the box on the fish.'
+        : 'Hold <b>J</b> to raise the green box, let go to drop it. Time with the fish inside adds up. Fill the meter before time runs out!';
       this.q('.fishy').innerHTML = fishIcon(this.fish!.colour, 28);
     }
+  }
+
+  /** Anything bigger than a small fish needs Space held while reeling. */
+  private get heavy(): boolean {
+    return !!this.fish && this.fish.id !== 'smallfish' && this.fish.id !== 'sardine';
   }
 
   get busy(): boolean {
@@ -168,7 +188,7 @@ export class Fishing {
     } else if (this.phase === 'reel') {
       const f = this.fish!;
       audio.reeling(dt, this.holding);
-      const size = [0, 0.34, 0.27, 0.21][f.fight];
+      const size = [0, 0.34, 0.27, 0.24][f.fight];
       // Zone physics: hold to rise, release to fall.
       this.zoneVel += (this.holding ? 2.6 : -2.2) * dt;
       this.zoneVel *= Math.exp(-2.5 * dt);
@@ -185,8 +205,11 @@ export class Fishing {
       }
       this.fishPos += (this.fishTarget - this.fishPos) * Math.min(1, dt * (1.2 + f.fight * 1.1));
       const inside = Math.abs(this.fishPos - this.zone) < size / 2;
-      // About 4 / 5.5 / 7 seconds inside the box in total, depending on the fish.
-      if (inside) this.progress += [0, 0.25, 0.18, 0.14][f.fight] * dt;
+      // About 4 / 5.5 / 6.3 seconds inside the box in total, depending on the fish.
+      // A heavy fish only comes in while you brace with Space.
+      const braced = !this.heavy || this.bracing;
+      this.q('.tip').classList.toggle('slack', this.heavy && !this.bracing);
+      if (inside && braced) this.progress += [0, 0.25, 0.18, 0.16][f.fight] * dt;
       this.lineLeft -= dt;
       this.q('.clock').textContent = `Line: ${Math.max(0, Math.ceil(this.lineLeft))}s`;
       const bar = 184;

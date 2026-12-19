@@ -1,0 +1,318 @@
+import type { LegData } from '../data/legs';
+
+// The sea chart in the top-right corner: a round parchment map drawn heading-up
+// around the boat, in the style of a 1400s portolan chart. A dial ring round the
+// edge turns so its N always points north, and a gilt arrow points home. It shows
+// only the sea round the boat, mostly what lies ahead. Rocks,
+// whirlpools, squid water, currents, storm cells, the island and any loot still
+// to be had are inked on it as you come near.
+
+const SIZE = 210; // CSS px
+/** Map pixels from the chart's centre to its inner edge: the chart shows only the nearby sea. */
+const RANGE = 560;
+/** The boat sits this far below centre (fraction of the radius) so most of the chart is what lies ahead. */
+const BOAT_DROP = 0.5;
+
+export interface ChartState {
+  x: number;
+  y: number;
+  heading: number;
+  /** Bearing to the island (0 = north, clockwise). */
+  home: number;
+  leg: LegData;
+  /** Storm cells where they are right now. */
+  cells: { x: number; y: number; radius: number }[];
+  /** Loot still to be taken. */
+  loot: { x: number; y: number }[];
+  islandName: string;
+}
+
+const CSS = `
+#chart { position: fixed; right: 14px; top: 12px; width: ${SIZE}px; height: ${SIZE + 22}px; pointer-events: none; z-index: 5; }
+#chart canvas { width: ${SIZE}px; height: ${SIZE}px; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.45)); }
+#chart .lbl { text-align: center; margin-top: 2px; font: italic 600 12px Georgia, serif; color: #fbf3dc; text-shadow: 0 1px 3px rgba(0,0,0,0.8); letter-spacing: 0.04em; }
+`;
+
+export class Chart {
+  readonly el: HTMLElement;
+  private ctx: CanvasRenderingContext2D;
+  private label: HTMLElement;
+  private paper: HTMLCanvasElement;
+  private dpr = Math.min(2, window.devicePixelRatio || 1);
+  private last = 0;
+
+  constructor() {
+    if (!document.getElementById('chart-css')) {
+      const s = document.createElement('style');
+      s.id = 'chart-css';
+      s.textContent = CSS;
+      document.head.append(s);
+    }
+    this.el = document.createElement('div');
+    this.el.id = 'chart';
+    const c = document.createElement('canvas');
+    c.width = c.height = SIZE * this.dpr;
+    this.ctx = c.getContext('2d')!;
+    this.label = document.createElement('div');
+    this.label.className = 'lbl';
+    this.el.append(c, this.label);
+    document.body.append(this.el);
+    this.paper = parchment(SIZE * this.dpr);
+  }
+
+  setVisible(on: boolean): void {
+    this.el.style.display = on ? 'block' : 'none';
+  }
+
+  draw(s: ChartState, now: number): void {
+    // About 15 redraws a second is plenty for a chart.
+    if (now - this.last < 0.066) return;
+    this.last = now;
+    const ctx = this.ctx;
+    const W = SIZE * this.dpr;
+    const R = W / 2;
+    const inner = R * 0.8;
+    const k = inner / RANGE;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, W);
+    ctx.drawImage(this.paper, 0, 0);
+
+    // Everything on the sea, turned so the boat's heading is up.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(R, R, inner, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.translate(R, R + inner * BOAT_DROP);
+    ctx.rotate(-s.heading);
+    ctx.scale(k, k);
+    ctx.translate(-s.x, -s.y);
+    const leg = s.leg;
+    const ink = '#3b2a17';
+    // The edges of the known sea.
+    ctx.strokeStyle = 'rgba(59,42,23,0.35)';
+    ctx.setLineDash([18, 14]);
+    ctx.lineWidth = 3 / k;
+    ctx.strokeRect(0, 0, leg.width, leg.height);
+    ctx.setLineDash([]);
+    for (const h of leg.hazards) {
+      if (h.kind === 'current') {
+        const x0 = Math.max(h.x0 ?? 0, 0);
+        const x1 = Math.min(h.x1 ?? leg.width, leg.width);
+        ctx.fillStyle = 'rgba(40,90,120,0.18)';
+        ctx.fillRect(x0, h.y, x1 - x0, h.height);
+        ctx.strokeStyle = 'rgba(30,70,100,0.75)';
+        ctx.lineWidth = 2.2 / k;
+        const ang = Math.atan2(h.dy, h.dx);
+        for (let x = x0 + 80; x < x1; x += 170) {
+          for (let y = h.y + h.height * 0.3; y < h.y + h.height; y += h.height * 0.45) arrow(ctx, x, y, ang, 55);
+        }
+      } else if (h.kind === 'whirlpool') {
+        ctx.strokeStyle = 'rgba(30,60,90,0.85)';
+        ctx.lineWidth = 2.5 / k;
+        ctx.beginPath();
+        for (let a = 0; a < Math.PI * 6; a += 0.2) {
+          const r = (a / (Math.PI * 6)) * h.radius * 0.7;
+          ctx.lineTo(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r);
+        }
+        ctx.stroke();
+      } else if (h.kind === 'rocks') {
+        ctx.fillStyle = h.spiky ? '#2a1d10' : '#5a4a36';
+        for (const r of h.rocks) {
+          if (h.spiky) {
+            ctx.beginPath();
+            const s2 = r.r * 1.8;
+            ctx.moveTo(r.x, r.y - s2);
+            ctx.lineTo(r.x + s2 * 0.8, r.y + s2 * 0.6);
+            ctx.lineTo(r.x - s2 * 0.8, r.y + s2 * 0.6);
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.r * 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (h.kind === 'squid') {
+        ctx.fillStyle = 'rgba(20,25,30,0.35)';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(20,25,30,0.7)';
+        ctx.lineWidth = 2 / k;
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(h.x + Math.cos(a) * h.radius * 0.3, h.y + Math.sin(a) * h.radius * 0.3);
+          ctx.quadraticCurveTo(h.x + Math.cos(a + 0.5) * h.radius * 0.8, h.y + Math.sin(a + 0.5) * h.radius * 0.8, h.x + Math.cos(a + 0.2) * h.radius, h.y + Math.sin(a + 0.2) * h.radius);
+          ctx.stroke();
+        }
+      } else if (h.kind === 'cliff') {
+        ctx.fillStyle = '#6b5236';
+        ctx.fillRect(h.x, h.y0, leg.width + 400 - h.x, h.y1 - h.y0);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 3 / k;
+        ctx.beginPath();
+        for (let y = h.y0; y <= h.y1; y += 30) ctx.lineTo(h.x + ((y / 30) % 2 ? -8 : 8), y);
+        ctx.stroke();
+      }
+    }
+    // Storm cells: a grey wash with rain hatching.
+    for (const c of s.cells) {
+      ctx.fillStyle = 'rgba(60,65,75,0.28)';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(50,55,65,0.55)';
+      ctx.lineWidth = 2 / k;
+      ctx.stroke();
+      ctx.beginPath();
+      for (let i = -c.radius; i < c.radius; i += 70) {
+        ctx.moveTo(c.x + i, c.y - c.radius * 0.4);
+        ctx.lineTo(c.x + i - 25, c.y + c.radius * 0.4);
+      }
+      ctx.stroke();
+    }
+    // The island.
+    const ix = leg.island.x + 120;
+    const iy = leg.island.y + 68;
+    ctx.fillStyle = '#7d8a4a';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3 / k;
+    ctx.beginPath();
+    ctx.ellipse(ix, iy, 130, 80, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Loot: a gold cross, the way old charts mark treasure.
+    for (const l of s.loot) {
+      ctx.strokeStyle = '#b8860b';
+      ctx.lineWidth = 7 / k;
+      ctx.beginPath();
+      ctx.moveTo(l.x - 26, l.y - 26);
+      ctx.lineTo(l.x + 26, l.y + 26);
+      ctx.moveTo(l.x + 26, l.y - 26);
+      ctx.lineTo(l.x - 26, l.y + 26);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,215,90,0.35)';
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 46, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // The boat, always low on the chart pointing up.
+    ctx.save();
+    ctx.translate(R, R + inner * BOAT_DROP);
+    ctx.fillStyle = '#8b1e1e';
+    ctx.strokeStyle = '#2a1a0c';
+    ctx.lineWidth = 1.2 * this.dpr;
+    ctx.beginPath();
+    ctx.moveTo(0, -9 * this.dpr);
+    ctx.lineTo(5 * this.dpr, 7 * this.dpr);
+    ctx.lineTo(0, 4 * this.dpr);
+    ctx.lineTo(-5 * this.dpr, 7 * this.dpr);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // The dial: a brass ring with points of the compass, turned so N is north.
+    ctx.save();
+    ctx.translate(R, R);
+    const ring = R * 0.94;
+    const g = ctx.createRadialGradient(0, 0, inner, 0, 0, ring);
+    g.addColorStop(0, '#8a6a2e');
+    g.addColorStop(0.5, '#d9b866');
+    g.addColorStop(1, '#7a5a22');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, ring, 0, Math.PI * 2);
+    ctx.arc(0, 0, inner, 0, Math.PI * 2, true);
+    ctx.fill();
+    ctx.rotate(-s.heading);
+    ctx.strokeStyle = '#3b2a17';
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const len = i % 8 === 0 ? 0.55 : i % 4 === 0 ? 0.4 : 0.22;
+      ctx.lineWidth = (i % 4 === 0 ? 1.6 : 0.8) * this.dpr;
+      ctx.beginPath();
+      ctx.moveTo(Math.sin(a) * inner, -Math.cos(a) * inner);
+      ctx.lineTo(Math.sin(a) * (inner + (ring - inner) * len), -Math.cos(a) * (inner + (ring - inner) * len));
+      ctx.stroke();
+    }
+    ctx.font = `bold ${11 * this.dpr}px Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const mid = (inner + ring) / 2 + 1 * this.dpr;
+    for (const [t, a] of [['N', 0], ['E', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]] as const) {
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillStyle = t === 'N' ? '#8b1e1e' : '#2a1a0c';
+      ctx.fillText(t, 0, -mid);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // A gilt pointer on the ring shows the way home.
+    ctx.save();
+    ctx.translate(R, R);
+    ctx.rotate(s.home - s.heading);
+    ctx.fillStyle = '#ffd45a';
+    ctx.strokeStyle = '#5a3a0a';
+    ctx.lineWidth = 1.2 * this.dpr;
+    ctx.beginPath();
+    ctx.moveTo(0, -ring - 1 * this.dpr);
+    ctx.lineTo(7 * this.dpr, -inner + 6 * this.dpr);
+    ctx.lineTo(-7 * this.dpr, -inner + 6 * this.dpr);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    this.label.textContent = `Homeward: ${s.islandName}`;
+  }
+}
+
+function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, len: number): void {
+  const dx = Math.cos(ang) * len;
+  const dy = Math.sin(ang) * len;
+  ctx.beginPath();
+  ctx.moveTo(x - dx / 2, y - dy / 2);
+  ctx.lineTo(x + dx / 2, y + dy / 2);
+  ctx.lineTo(x + dx / 2 - Math.cos(ang - 0.5) * 18, y + dy / 2 - Math.sin(ang - 0.5) * 18);
+  ctx.moveTo(x + dx / 2, y + dy / 2);
+  ctx.lineTo(x + dx / 2 - Math.cos(ang + 0.5) * 18, y + dy / 2 - Math.sin(ang + 0.5) * 18);
+  ctx.stroke();
+}
+
+/** A disc of aged parchment with faint rhumb lines, drawn once. */
+function parchment(w: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = w;
+  const ctx = c.getContext('2d')!;
+  const R = w / 2;
+  const g = ctx.createRadialGradient(R * 0.85, R * 0.8, R * 0.1, R, R, R);
+  g.addColorStop(0, '#f3e6c4');
+  g.addColorStop(0.7, '#e2cf9e');
+  g.addColorStop(1, '#b8995c');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(R, R, R * 0.95, 0, Math.PI * 2);
+  ctx.fill();
+  // Speckle and stains.
+  for (let i = 0; i < 900; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * R * 0.95;
+    ctx.fillStyle = `rgba(110,80,40,${Math.random() * 0.12})`;
+    ctx.fillRect(R + Math.cos(a) * r, R + Math.sin(a) * r, 1.5, 1.5);
+  }
+  // Rhumb lines from the centre, as on a portolan chart.
+  ctx.strokeStyle = 'rgba(120,70,40,0.16)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(R, R);
+    ctx.lineTo(R + Math.cos(a) * R, R + Math.sin(a) * R);
+    ctx.stroke();
+  }
+  return c;
+}

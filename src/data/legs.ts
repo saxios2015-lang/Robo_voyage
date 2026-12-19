@@ -92,6 +92,8 @@ export interface LegData {
   from: string;
   /** The ship going down where the voyage begins (leg 1 only). */
   wreck?: { x: number; y: number };
+  /** Past this y (map px), a giant squid glides by under the boat, once per crossing. */
+  squidPass?: { y: number };
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -104,6 +106,7 @@ export const LEGS: LegData[] = [
     start: { x: 700, y: 6000 },
     islandId: 1,
     island: { x: 600, y: 160 },
+    squidPass: { y: 1100 },
     from: 'The wreck',
     wreck: { x: 790, y: 5740 },
     hazards: [
@@ -149,6 +152,7 @@ export const LEGS: LegData[] = [
     start: { x: 800, y: 7200 },
     islandId: 2,
     island: { x: 450, y: 160 },
+    squidPass: { y: 1100 },
     from: 'Gull Rock',
     weather: 'storm',
     hazards: [

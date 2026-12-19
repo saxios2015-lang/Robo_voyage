@@ -11,7 +11,7 @@ export type Scene = 'title' | 'sea' | 'island' | 'silent';
 export type Sfx =
   | 'oar' | 'oarWeak' | 'waveWarn' | 'waveHit' | 'rockHit' | 'capsize' | 'breath' | 'arrive'
   | 'cast' | 'bite' | 'hooked' | 'catch' | 'escape'
-  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst';
+  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep';
 
 const MUTE_KEY = 'rowboat-voyage-muted';
 
@@ -252,6 +252,12 @@ class AudioEngine {
         // A rushing whoosh and a rising horn note.
         this.noiseBurst(t, { type: 'bandpass', from: 400, to: 2600, q: 0.9, attack: 0.08, length: 0.7, gain: 0.45 }, out);
         this.tone(t, { type: 'sawtooth', from: 180, to: 360, attack: 0.03, length: 0.45, gain: 0.08, lp: 1400 }, out);
+        break;
+      case 'deep':
+        // A vast shape below: a long, low groan through the hull and a slow surge of water.
+        this.tone(t, { type: 'sine', from: 48, to: 36, attack: 1.2, length: 4.5, gain: 0.45 }, out);
+        this.tone(t + 0.4, { type: 'triangle', from: 72, to: 55, attack: 1.0, length: 3.2, gain: 0.08, lp: 300 }, out);
+        this.noiseBurst(t + 0.3, { type: 'lowpass', from: 260, to: 120, q: 0.7, attack: 1.6, length: 4.0, gain: 0.3 }, out);
         break;
       case 'breath':
         this.noiseBurst(t, { type: 'bandpass', from: 900, to: 700, q: 2, attack: 0.15, length: 0.5, gain: 0.08 }, out);
@@ -764,7 +770,7 @@ class AudioEngine {
   private makeButton(): void {
     const css = document.createElement('style');
     css.textContent = `
-      .audio-toggle { position: fixed; right: 35px; top: 124px; z-index: 50; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); background: rgba(12,20,30,0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #f3f1ea; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+      .audio-toggle { position: fixed; right: 14px; top: 256px; z-index: 50; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); background: rgba(12,20,30,0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #f3f1ea; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
       .audio-toggle:hover { background: rgba(255,255,255,0.18); }
       .audio-toggle svg { width: 20px; height: 20px; }
     `;
