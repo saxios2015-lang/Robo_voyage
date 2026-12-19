@@ -19,7 +19,7 @@ interface Strip {
 }
 
 const ARM_COUNT = 8;
-const BODY = new THREE.Color(0x5a1e2a);
+const BODY = new THREE.Color(0x7a2a36);
 /** Body plan is laid out in metres for a ~25 m animal; this scales the whole squid. */
 const SIZE = 1.3;
 
@@ -94,6 +94,13 @@ export class DeepSquid {
   /** Where it is (world x/z, metres) and which way it swims. */
   private x = 0;
   private z = 0;
+  /**
+   * Its position relative to the boat. It swims along this path while the path
+   * travels with the boat, so it always crosses just ahead of the bow, even
+   * while the player keeps rowing.
+   */
+  private rx = 0;
+  private rz = 0;
   private dx = 1;
   private dz = 0;
   private speed = 3.6;
@@ -172,10 +179,11 @@ export class DeepSquid {
     this.dz = dirZ / len;
     // Start far enough off that the trailing tentacles are hidden too, and
     // aim the line so the mantle crosses just ahead of the bow.
-    const reach = 55;
-    const mid = { x: bx + fx * 9, z: bz + fz * 9 };
-    this.x = mid.x - this.dx * reach;
-    this.z = mid.z - this.dz * reach;
+    const reach = 42;
+    this.rx = fx * 9 - this.dx * reach;
+    this.rz = fz * 9 - this.dz * reach;
+    this.x = bx + this.rx;
+    this.z = bz + this.rz;
     this.speed = 3.6;
     this.dur = (reach * 2 + 14) / this.speed;
     this.t = 0;
@@ -188,7 +196,8 @@ export class DeepSquid {
     return Math.hypot(x - (this.x + this.dx * 4), z - (this.z + this.dz * 4));
   }
 
-  update(dt: number, elapsed: number, sea: SeaState): void {
+  /** `bx`, `bz`: the boat's world position this frame. */
+  update(dt: number, elapsed: number, sea: SeaState, bx: number, bz: number): void {
     if (!this.active) return;
     this.t += dt;
     if (this.t >= this.dur) {
@@ -198,12 +207,14 @@ export class DeepSquid {
     }
     // A slow pulse of jet swimming: surges, then glides.
     const surge = 1 + 0.45 * Math.sin(this.t * 1.4);
-    this.x += this.dx * this.speed * surge * dt;
-    this.z += this.dz * this.speed * surge * dt;
+    this.rx += this.dx * this.speed * surge * dt;
+    this.rz += this.dz * this.speed * surge * dt;
+    this.x = bx + this.rx;
+    this.z = bz + this.rz;
     // Rises out of the dark, then sinks away again.
     const k = this.t / this.dur;
-    const vis = Math.min(1, k / 0.18) * Math.min(1, (1 - k) / 0.22);
-    this.bodyMat.opacity = 0.8 * vis;
+    const vis = Math.min(1, k / 0.12) * Math.min(1, (1 - k) / 0.22);
+    this.bodyMat.opacity = 0.92 * vis;
     this.haloMat.opacity = 0.65 * vis;
 
     const fx = this.dx;

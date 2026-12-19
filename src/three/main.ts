@@ -1214,7 +1214,7 @@ class Game {
         c.rotation.z = (c.userData.lean as number) + Math.sin(this.elapsed * 1.8 + i * 1.7) * 0.18;
       });
     }
-    this.deep.update(dt, this.elapsed, this.sea);
+    this.deep.update(dt, this.elapsed, this.sea, this.pos.x * S, this.pos.y * S);
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
