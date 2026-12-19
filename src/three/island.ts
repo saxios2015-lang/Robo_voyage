@@ -9,6 +9,7 @@ import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
 import { Person, crewLook, type Look } from './people';
 import { grainTexture, inked, toon } from './toon';
+import { controlsPanel } from './hud';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { HORIZON, SeaState, Water } from './water';
 import { ISLE_TILE, clouds, island, islandHeight, sky } from './world';
@@ -150,7 +151,7 @@ export class IslandMode {
       .isle-hud .stats b { font-size: 14px; letter-spacing: 0; margin-left: 6px; }
       .isle-hud .coin { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff1b0, #d4a52c 60%, #8f6b16); vertical-align: -1px; margin-right: 6px; }
       .isle-hud .name { right: 14px; top: 14px; font: italic 400 18px Georgia, serif; letter-spacing: 0.04em; text-transform: none; }
-      .isle-hud .help { left: 14px; bottom: 14px; font-weight: 500; text-transform: none; letter-spacing: 0.02em; font-size: 12px; opacity: 0.85; }
+      .isle-hud .controls { top: 62px; }
       .isle-hud .arrive { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); font: italic 400 clamp(26px, 4.5vw, 46px) Georgia, serif; text-shadow: 0 2px 14px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.8s; white-space: nowrap; }
       .isle-hud .arrive.show { opacity: 1; }
       .shift { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); display: flex; gap: 22px; background: rgba(12,20,30,0.55); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 10px 18px; font: 600 12px "Segoe UI", Arial, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: #f3f1ea; pointer-events: none; }
@@ -161,7 +162,14 @@ export class IslandMode {
     this.hud.innerHTML = `
       <div class="panel stats"><span><span class="coin"></span>Coin<b class="c">0</b></span><span>Hold<b class="h">0/3</b></span></div>
       <div class="panel name"></div>
-      <div class="panel help">Walk: WASD or arrows, or tap the ground &nbsp;·&nbsp; E: talk, hold E: dig &nbsp;·&nbsp; J: fish</div>
+      ${controlsPanel([
+        ['WASD', '', 'Walk (or tap ground)'],
+        ['E', '', 'Talk to people'],
+        ['E', '', 'Hold to dig'],
+        ['J', '', 'Fish at the water'],
+        ['M', '', 'Sound on / off'],
+        ['Esc', '', 'Menu'],
+      ])}
       <div class="arrive"></div>`;
     document.body.append(this.hud);
 
