@@ -121,7 +121,22 @@ export interface Sharks {
   count: number;
 }
 
-export type Hazard = CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+/**
+ * Heavy seas: a stretch where huge swells roll in from ahead every few seconds and
+ * the whole sea heaves. A boat of `rating` grade or better rides them out; a smaller
+ * one ships water and can lose a plank even meeting them head-on.
+ */
+export interface RoughSea {
+  kind: 'roughsea';
+  y0: number;
+  y1: number;
+  /** Seconds between big swells while inside. */
+  every: [number, number];
+  /** Ship grade that rides these seas without shipping water. */
+  rating: number;
+}
+
+export type Hazard = RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -284,6 +299,8 @@ export const LEGS: LegData[] = [
           { x: 1350, y: 4400, r: 10 },
         ],
       },
+      // Heavy seas: a cock-boat barely survives them; a currach or bigger rides them out.
+      { kind: 'roughsea', y0: 2650, y1: 3050, every: [5, 8], rating: 3 },
       // A storm cell inside the storm: blacker cloud, lightning that can hit you.
       { kind: 'stormcell', x: 1500, y: 3000, radius: 900, speed: -10 },
       // 5. A second squid where the boat comes out of the gap.
@@ -323,6 +340,8 @@ export const LEGS: LegData[] = [
       // 5. A whirlpool with spikes on its east side.
       { kind: 'whirlpool', x: 900, y: 3650, radius: 190, core: 16, pull: 82 },
       { kind: 'rocks', spiky: true, rocks: [{ x: 1120, y: 3600, r: 9 }, { x: 1170, y: 3660, r: 8 }, { x: 1100, y: 3720, r: 8 }, { x: 1190, y: 3560, r: 7 }] },
+      // Heavy seas past the whirlpool: only a coble or bigger rides them out.
+      { kind: 'roughsea', y0: 2850, y1: 3350, every: [4.5, 7], rating: 4 },
       // 6. A storm cell drifting across the middle.
       { kind: 'stormcell', x: 1400, y: 3000, radius: 950, speed: -9 },
       // 7. More sharks, and a second pod nearer the island.

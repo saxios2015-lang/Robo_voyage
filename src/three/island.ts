@@ -4,6 +4,8 @@ import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '..
 import { fishById } from '../data/fish';
 import { SHIPS, needsText, shipByGrade, tradeInValue } from '../data/ships';
 import { crewById, type CrewData } from '../data/crew';
+import { CHATTER, RUMOURS } from '../data/rumours';
+import { START_MORALE, adjustMorale, crewLanding, moodWord, moraleOf } from '../systems/crewlife';
 import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
 import { BoatModel } from './boat';
@@ -15,6 +17,7 @@ import { baseFov, keyButton } from './mobile';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { HORIZON, SeaState, Water } from './water';
 import { ISLE_TILE, clouds, island, islandHeight, sky } from './world';
+import { DayNight } from './daynight';
 
 // Walking on an island: the hero explores with a camera behind them, talks to
 // people, digs for treasure, works a clam shift on the beach, fishes from the dock
@@ -65,6 +68,8 @@ export class IslandMode {
   private water = new Water(this.sunDir, 900, 180);
   private sea = new SeaState();
   private sun: THREE.DirectionalLight;
+  private renderer: THREE.WebGLRenderer;
+  private dayNight: DayNight;
   private isle!: IslandData;
   private save: SaveData = freshSave();
   private world: THREE.Group | null = null;
@@ -76,9 +81,14 @@ export class IslandMode {
   /** Your boat on the beach and your hired hands waiting beside it. */
   private boatProps: THREE.Object3D[] = [];
   private crewAshore: Person[] = [];
+  /** Islanders strolling about between the huts and the beach. */
+  private folk: { person: Person; x: number; z: number; tx: number; tz: number; wait: number; line: string }[] = [];
   private keys = new Set<string>();
   private moveTarget: THREE.Vector2 | null = null;
   private say = new SpeechBox();
+  /** This visit: the crew's round is bought, and which rumour to tell next. */
+  private roundBought = false;
+  private rumour = 0;
   private prompt = new Prompt();
   private menu: Menu | null = null;
   private fishing: Fishing | null = null;
@@ -112,8 +122,10 @@ export class IslandMode {
     this.water.setFog(160, 700);
     const s = sky(this.scene, renderer, this.sunDir);
     s.scale.setScalar(1500);
-    this.scene.add(s, clouds());
-    this.scene.add(new THREE.HemisphereLight(0xbcd6ee, 0x3a3326, 0.6));
+    const cloudSprites = clouds();
+    this.scene.add(s, cloudSprites);
+    const hemi = new THREE.HemisphereLight(0xbcd6ee, 0x3a3326, 0.6);
+    this.scene.add(hemi);
     this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -123,6 +135,8 @@ export class IslandMode {
     sc.far = 300;
     this.sun.shadow.bias = -0.0005;
     this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root);
+    this.renderer = renderer;
+    this.dayNight = new DayNight(this.scene, renderer, this.sun, hemi, s, this.water, this.sunDir, 1200, cloudSprites);
     this.hero.root.traverse((o) => (o.castShadow = true));
 
     // The tide for the clam job: a thin wash of water that hugs the sand, with foam on its edge.
@@ -190,6 +204,7 @@ export class IslandMode {
     this.isle = isle;
     this.save = loadSave() ?? freshSave();
     this.active = true;
+    this.roundBought = false;
     this.buildIsland();
     const sp = spawn === 'boat' || arrived ? { col: isle.boat.col, row: isle.boat.row - 1.6 } : isle.spawn;
     this.heroPos.set((sp.col + 0.5) * T, (sp.row + 0.5) * T);
@@ -222,6 +237,14 @@ export class IslandMode {
         3600,
       );
     }
+  }
+
+  /** Draw the island at the current hour of the day. */
+  render(): void {
+    const h = this.hero.root.position;
+    this.dayNight.apply(this.camera, new THREE.Vector3(h.x, h.y + 2.4, h.z));
+    this.renderer.render(this.scene, this.camera);
+    this.dayNight.restore();
   }
 
   leave(): void {
@@ -285,6 +308,22 @@ export class IslandMode {
       p.root.traverse((o) => (o.castShadow = true));
       this.npcs.push({ npc, person: p });
       this.addProp(p.root);
+    }
+    // Townsfolk who wander the paths and pass the time of day.
+    this.folk = [];
+    const shirts = ['#8a5a3a', '#4a6a8a', '#7a7a4a', '#9a4a4a', '#5a7a5a', '#6a5a8a', '#a08a5a'];
+    const skins = ['#f0c08a', '#c08a55', '#8a5a33', '#e8cf8e', '#a8703f'];
+    const hairs = ['#2b1d14', '#5a3a22', '#14141c', '#8a5a33', '#c9c9c9', '#d06a2a'];
+    const ids = ['mara', 'ines', 'wren', '', '', ''];
+    for (let i = 0; i < 5; i++) {
+      const at = this.randomStand();
+      if (!at) break;
+      const look = crewLook({ id: ids[i % ids.length] || undefined, look: { shirt: shirts[(i * 3 + isle.id) % shirts.length], hair: hairs[(i * 5 + isle.id) % hairs.length], skin: skins[(i * 2 + isle.id) % skins.length] } });
+      const p = new Person({ ...look, barefoot: i % 2 === 0 });
+      p.root.position.set(at.x, this.groundY(at.x, at.z), at.z);
+      p.root.traverse((o) => (o.castShadow = true));
+      this.addProp(p.root);
+      this.folk.push({ person: p, x: at.x, z: at.z, tx: at.x, tz: at.z, wait: Math.random() * 3, line: CHATTER[(i * 3 + isle.id * 2) % CHATTER.length] });
     }
     // A little market stall by the fishmonger.
     const m = isle.npcs.find((n) => n.kind === 'merchant');
@@ -365,6 +404,16 @@ export class IslandMode {
     const t = this.tileAt(x, z);
     if (t.ch === '=') return 1.62;
     return islandHeight(this.isle, x, z);
+  }
+
+  /** A random spot someone can stand on, or null. */
+  private randomStand(near?: { x: number; z: number }, range = 9): { x: number; z: number } | null {
+    for (let i = 0; i < 40; i++) {
+      const x = near ? near.x + (Math.random() - 0.5) * 2 * range * T : Math.random() * (this.isle.map[0].length * T);
+      const z = near ? near.z + (Math.random() - 0.5) * 2 * range * T : Math.random() * (this.isle.map.length * T);
+      if (this.canStand(x, z)) return { x, z };
+    }
+    return null;
   }
 
   private canStand(x: number, z: number): boolean {
@@ -453,6 +502,13 @@ export class IslandMode {
       const { x, z } = this.tileCentre(npc.col, npc.row);
       list.push({ x, z, key: 'E', label: `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
     }
+    for (const f of this.folk) {
+      list.push({ x: f.x, z: f.z, key: 'E', label: 'talk', act: () => {
+        audio.sfx('talk');
+        f.wait = 4;
+        this.say.say(`“${f.line}”`, 3000);
+      } });
+    }
     const b = this.isle.boat;
     list.push({ x: (b.col + 0.5) * T, z: (b.row - 0.5) * T, key: 'E', label: 'your boat', act: () => this.openBoat() });
     // Digging: anywhere on sand or grass; the prompt only shows on a hidden spot.
@@ -528,14 +584,16 @@ export class IslandMode {
       if (this.save.coin >= c.wage) {
         this.save.coin -= c.wage;
         paid += c.wage;
+        adjustMorale(this.save, id, 5);
         return true;
       }
       left.push(c.name);
       return false;
     });
-    writeSave(this.save);
     let msg = paid > 0 ? `You paid your crew <b>${paid} coin</b> in wages.` : '';
     if (left.length) msg += ` You couldn't pay ${left.join(' and ')}, so they stayed ashore.`;
+    for (const line of crewLanding(this.save)) msg += ` ${line}`;
+    writeSave(this.save);
     return msg.trim();
   }
 
@@ -696,17 +754,59 @@ export class IslandMode {
         const c = crewById(id);
         if (!c) continue;
         items.push({
-          title: `${c.name} (your crew)`,
-          detail: `${statText[c.stat]} Wage ${c.wage} coin a landing. Pick to let them go.`,
+          title: `${c.name} (your crew, ${moodWord(moraleOf(this.save, id))})`,
+          detail: `${statText[c.stat]} Wage ${c.wage} coin a landing. Morale ${Math.round(moraleOf(this.save, id))}/100. Pick to let them go.`,
           price: 'Let go',
           pick: () => {
             this.save.crew = this.save.crew.filter((x) => x !== id);
+            delete this.save.morale[id];
             writeSave(this.save);
             this.placeBoat();
             return `${c.name} shakes your hand and goes back to the bar.`;
           },
         });
       }
+      const n = this.save.crew.length;
+      if (n > 0) {
+        items.push({
+          title: this.roundBought ? 'The crew have had their round' : `Buy your crew a round`,
+          detail: 'Ale and a song. Every hand\'s morale goes up.',
+          price: `${2 * n} coin`,
+          disabled: this.roundBought || this.save.coin < 2 * n,
+          pick: () => {
+            this.save.coin -= 2 * n;
+            this.roundBought = true;
+            for (const id of this.save.crew) adjustMorale(this.save, id, 15);
+            audio.sfx('coin');
+            writeSave(this.save);
+            this.refreshHud();
+            return 'Cheers go up round the table. Your crew\'s spirits lift.';
+          },
+        });
+        items.push({
+          title: this.save.provisioned ? 'Provisions are aboard' : 'Lay in provisions for the crossing',
+          detail: 'Salt pork, biscuit and a cask of ale. A hungry crew turns sour.',
+          price: `${3 * n} coin`,
+          disabled: this.save.provisioned || this.save.coin < 3 * n,
+          pick: () => {
+            this.save.coin -= 3 * n;
+            this.save.provisioned = true;
+            audio.sfx('coin');
+            writeSave(this.save);
+            this.refreshHud();
+            return 'The barkeep\'s boy carries a sack and a cask down to your boat.';
+          },
+        });
+      }
+      items.push({
+        title: 'Ask what folk are saying',
+        detail: 'Sailors\' talk about the sea ahead.',
+        pick: () => {
+          const lines = RUMOURS[this.isle.id] ?? [];
+          const line = lines[this.rumour++ % Math.max(1, lines.length)] ?? 'Nobody says much tonight.';
+          return `“${line}”`;
+        },
+      });
       for (const id of this.isle.tavern) {
         if (this.save.crew.includes(id)) continue;
         const c = crewById(id);
@@ -721,6 +821,7 @@ export class IslandMode {
             this.save.coin -= c.fee;
             audio.sfx('coin');
             this.save.crew.push(id);
+            this.save.morale[id] = START_MORALE;
             writeSave(this.save);
             this.placeBoat();
             this.refreshHud();
@@ -1072,6 +1173,42 @@ export class IslandMode {
       const want = d < 8 ? Math.atan2(hx - p.x, hz - p.z) : 0;
       person.root.rotation.y += Math.atan2(Math.sin(want - person.root.rotation.y), Math.cos(want - person.root.rotation.y)) * Math.min(1, dt * 4);
       person.update(dt, false, t + p.x);
+    }
+    // Townsfolk stroll to a spot, stop a while, and stroll on. They stop to face you up close.
+    for (const f of this.folk) {
+      const near = Math.hypot(f.x - hx, f.z - hz) < 2.5;
+      let moving = false;
+      if (f.wait > 0 || near) f.wait = Math.max(0, f.wait - dt);
+      else {
+        const dx = f.tx - f.x;
+        const dz = f.tz - f.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.3) {
+          f.wait = 2 + Math.random() * 5;
+          const next = this.randomStand({ x: f.x, z: f.z }, 6);
+          if (next) {
+            f.tx = next.x;
+            f.tz = next.z;
+          }
+        } else {
+          const step = Math.min(d, 1.3 * dt);
+          const nx = f.x + (dx / d) * step;
+          const nz = f.z + (dz / d) * step;
+          if (this.canStand(nx, nz)) {
+            f.x = nx;
+            f.z = nz;
+            moving = true;
+            const want = Math.atan2(dx, dz);
+            f.person.root.rotation.y += Math.atan2(Math.sin(want - f.person.root.rotation.y), Math.cos(want - f.person.root.rotation.y)) * Math.min(1, dt * 6);
+          } else f.wait = 1;
+        }
+      }
+      if (near) {
+        const want = Math.atan2(hx - f.x, hz - f.z);
+        f.person.root.rotation.y += Math.atan2(Math.sin(want - f.person.root.rotation.y), Math.cos(want - f.person.root.rotation.y)) * Math.min(1, dt * 4);
+      }
+      f.person.root.position.set(f.x, this.groundY(f.x, f.z), f.z);
+      f.person.update(dt, moving, t, 1.3);
     }
     for (const person of this.crewAshore) {
       const p = person.root.position;

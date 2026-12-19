@@ -23,6 +23,12 @@ export interface SaveData {
   maps: string[];
   /** Baited hooks left: a baited cast that would come up empty gets a second roll. */
   bait: number;
+  /** Each hired hand's morale, 0..100 (see systems/crewlife.ts). */
+  morale: Record<string, number>;
+  /** Food and ale laid in for the crossing under way. */
+  provisioned: boolean;
+  /** Planks lost on the crossing under way: a rough one sours the crew. */
+  crossingHits: number;
   stats: { clams: number; fish: number; coinEarned: number };
 }
 
@@ -39,6 +45,9 @@ export function freshSave(): SaveData {
     loot: [],
     maps: [],
     bait: 0,
+    morale: {},
+    provisioned: false,
+    crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
   };
 }
