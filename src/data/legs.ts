@@ -199,7 +199,31 @@ export interface KelpBed {
   ry: number;
 }
 
-export type Hazard = IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+/**
+ * Steam vents on the sea bed (leg 5). Each one bubbles for a couple of seconds
+ * (the warning) and then blows a column of scalding steam: a plank if you're on it.
+ */
+export interface VentField {
+  kind: 'vent';
+  /** Default radius in px for vents that don't set their own. */
+  radius: number;
+  /** Seconds of quiet between blows. */
+  every: [number, number];
+  vents: { x: number; y: number; r?: number }[];
+}
+
+/**
+ * Within range of the island's volcano it lobs burning rocks at boats. Each is
+ * marked by a red boil on the water a couple of seconds before it lands.
+ */
+export interface VolcanoBombs {
+  kind: 'bombs';
+  y0: number;
+  y1: number;
+  every: [number, number];
+}
+
+export type Hazard = VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -241,6 +265,8 @@ export interface LegData {
   waves?: { height: number; damage: number; /** Share of random swells that come as full-size waves. */ bigShare?: number };
   /** Storm cells land somewhere new, at a new size and drift, on every crossing. */
   randomStorms?: boolean;
+  /** Volcanic ash: a brown haze and ash falling out of the sky. */
+  ash?: boolean;
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -279,6 +305,16 @@ const PICKUPS_4: Pickup[] = [
   { id: 'l4-crate-c', kind: 'crate', x: 360, y: 1900 },
   // Another torn map: it marks a hoard on Skerry Holm.
   { id: 'l4-bottle', kind: 'bottle', x: 1380, y: 4650, map: 'map-4' },
+];
+
+const PICKUPS_5: Pickup[] = [
+  { id: 'l5-crate-a', kind: 'crate', x: 1300, y: 9000 },
+  { id: 'l5-barrel-a', kind: 'barrel', x: 420, y: 7600 },
+  { id: 'l5-crate-b', kind: 'crate', x: 1450, y: 6200 },
+  { id: 'l5-barrel-b', kind: 'barrel', x: 560, y: 4300 },
+  { id: 'l5-crate-c', kind: 'crate', x: 1200, y: 2500 },
+  // A torn map in the ash-grey water: it marks a hoard on Brimstone Isle.
+  { id: 'l5-bottle', kind: 'bottle', x: 260, y: 5300, map: 'map-5' },
 ];
 
 export const LEGS: LegData[] = [
@@ -491,5 +527,53 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 1450, height: 260, dx: 0, dy: 1, strength: 28, x0: 380, x1: 1700, bend: { amp: 150, len: 1600, phase: 0.6 } },
     ],
     randomWaveEvery: [8, 12],
+  },
+  {
+    id: 5,
+    width: 1800,
+    height: 10600,
+    start: { x: 900, y: 10400 },
+    islandId: 5,
+    island: { x: 640, y: 160 },
+    from: 'Skerry Holm',
+    brief: 'South to the burning isle: boiling vents, a volcano that throws rock, and pirates working the ash.',
+    ash: true,
+    // A modest step up from leg 4 (stefanos): bigger, more frequent swells.
+    waves: { height: 2.9, damage: 2, bigShare: 0.68 },
+    randomStorms: true,
+    fog: { y0: 3900, y1: 4700 },
+    pickups: PICKUPS_5,
+    hazards: [
+      // Black lava rocks strewn round the approach to Brimstone Isle; the way in is from the south.
+      { kind: 'rocks', rocks: [{ x: 1302, y: 464, r: 10 }, { x: 1253, y: 558, r: 15 }, { x: 1176, y: 640, r: 14 }, { x: 1076, y: 706, r: 13 }, { x: 957, y: 753, r: 12 }, { x: 562, y: 753, r: 15 }, { x: 443, y: 706, r: 14 }, { x: 343, y: 640, r: 13 }, { x: 266, y: 558, r: 12 }, { x: 217, y: 464, r: 11 }] },
+      // 1. Out of Skerry Holm's calm water a warm current sweeps east.
+      { kind: 'current', y: 9050, height: 240, dx: 1, dy: 0.12, strength: 36, bend: { amp: 170, len: 1700, phase: 0.9 } },
+      { kind: 'wave', triggerY: 8800, from: 'west', speed: 70 },
+      // 2. The first pirate sloop works the open water.
+      { kind: 'pirate', y: 8400, x0: 200, x1: 1600, speed: 40, range: 340 },
+      // 3. The first vents: the sea bubbles, then blows steam. Watch for the boil.
+      { kind: 'vent', radius: 85, every: [5, 9], vents: [{ x: 420, y: 7750 }, { x: 900, y: 7600, r: 110 }, { x: 1350, y: 7800 }, { x: 650, y: 7300 }, { x: 1150, y: 7200, r: 95 }, { x: 260, y: 7150 }] },
+      { kind: 'sharks', x: 1450, y: 7350, radius: 340, count: 4 },
+      // Heavy seas: only a balinger or bigger rides them.
+      { kind: 'roughsea', y0: 6450, y1: 7000, every: [3, 5], rating: 5 },
+      { kind: 'wave', triggerY: 6300, from: 'east', speed: 74 },
+      // 4. A lava causeway runs right across the sea: three gaps to find.
+      { kind: 'rocks', rocks: [{ x: 60, y: 5986, r: 13 }, { x: 117, y: 6004, r: 20 }, { x: 175, y: 5959, r: 18 }, { x: 233, y: 5978, r: 16 }, { x: 291, y: 5933, r: 14 }, { x: 349, y: 5952, r: 21 }, { x: 523, y: 5881, r: 15 }, { x: 581, y: 5900, r: 13 }, { x: 639, y: 5854, r: 20 }, { x: 697, y: 5873, r: 18 }, { x: 755, y: 5828, r: 16 }, { x: 813, y: 5847, r: 14 }, { x: 871, y: 5802, r: 21 }, { x: 1044, y: 5795, r: 15 }, { x: 1102, y: 5750, r: 13 }, { x: 1160, y: 5769, r: 20 }, { x: 1218, y: 5723, r: 18 }, { x: 1276, y: 5742, r: 16 }, { x: 1334, y: 5697, r: 14 }, { x: 1392, y: 5716, r: 21 }, { x: 1566, y: 5645, r: 15 }, { x: 1624, y: 5664, r: 13 }, { x: 1682, y: 5619, r: 20 }, { x: 1740, y: 5638, r: 18 }] },
+      // 5. The second sloop, beyond the causeway.
+      { kind: 'pirate', y: 5050, x0: 250, x1: 1550, speed: 44, range: 360 },
+      { kind: 'whirlpool', x: 1250, y: 4500, radius: 200, core: 16, pull: 84 },
+      // 6. Vents in the fog: you hear the boil before you see it.
+      { kind: 'vent', radius: 90, every: [4.5, 8], vents: [{ x: 500, y: 4550 }, { x: 820, y: 4250 }, { x: 380, y: 4000 }, { x: 980, y: 3950, r: 110 }] },
+      { kind: 'whale', x: 600, y: 3350, radius: 420, every: [5, 9] },
+      { kind: 'wave', triggerY: 3500, from: 'north', speed: 70 },
+      // A storm cell somewhere on the way (it moves and resizes every crossing).
+      { kind: 'stormcell', x: 1400, y: 6000, radius: 900, speed: -10 },
+      // 7. A head current under the volcano.
+      { kind: 'current', y: 2850, height: 260, dx: 0, dy: 1, strength: 30, x0: 0, x1: 1350, bend: { amp: 150, len: 1500, phase: 2.1 } },
+      // 8. In range of the volcano: burning rocks fall where you're heading, and the last vents boil.
+      { kind: 'bombs', y0: 300, y1: 2700, every: [2.8, 4.4] },
+      { kind: 'vent', radius: 80, every: [5, 8.5], vents: [{ x: 420, y: 1900 }, { x: 1150, y: 2100 }, { x: 800, y: 1450 }, { x: 1350, y: 1200 }] },
+    ],
+    randomWaveEvery: [7, 10.5],
   },
 ];

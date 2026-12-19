@@ -1,6 +1,7 @@
 import { currentFlow, currentOffset, type LegData } from '../data/legs';
 import type { LifeMarks } from './creatures';
 import type { NorthMarks } from './northsea';
+import type { FireMarks } from './firesea';
 
 // The sea chart in the top-right corner: a round parchment map drawn heading-up
 // around the boat, in the style of a 1400s portolan chart. A dial ring round the
@@ -33,6 +34,7 @@ export interface ChartState {
   life?: LifeMarks;
   /** Drifting ice and waterspouts where they are right now. */
   north?: NorthMarks;
+  fire?: FireMarks;
 }
 
 const CSS = `
@@ -256,6 +258,38 @@ export class Chart {
       }
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+    }
+    // Steam vents: a sulphur-yellow dashed ring, solid red while one is about to blow.
+    for (const v of s.fire?.vents ?? []) {
+      ctx.strokeStyle = v.hot ? 'rgba(200,40,20,0.95)' : 'rgba(170,140,30,0.8)';
+      ctx.fillStyle = v.hot ? 'rgba(220,80,40,0.25)' : 'rgba(200,180,80,0.18)';
+      ctx.lineWidth = 2.5 / k;
+      if (!v.hot) ctx.setLineDash([8 / k, 6 / k]);
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Three little wisps of steam.
+      ctx.strokeStyle = 'rgba(90,80,70,0.8)';
+      ctx.lineWidth = 2 / k;
+      for (const dx of [-14, 0, 14]) {
+        ctx.beginPath();
+        for (let i = 0; i <= 8; i++) ctx.lineTo(v.x + dx + Math.sin(i * 1.3) * 4, v.y - i * 4);
+        ctx.stroke();
+      }
+    }
+    // Where burning rock is about to land: a red target.
+    for (const b of s.fire?.targets ?? []) {
+      ctx.strokeStyle = 'rgba(220,30,10,0.95)';
+      ctx.lineWidth = 3 / k;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.moveTo(b.x - b.r * 0.6, b.y - b.r * 0.6);
+      ctx.lineTo(b.x + b.r * 0.6, b.y + b.r * 0.6);
+      ctx.moveTo(b.x + b.r * 0.6, b.y - b.r * 0.6);
+      ctx.lineTo(b.x - b.r * 0.6, b.y + b.r * 0.6);
       ctx.stroke();
     }
     // Waterspouts: a twisting funnel and the reach of their pull.

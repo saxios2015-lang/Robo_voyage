@@ -26,11 +26,20 @@ export const RUMOURS: Record<number, string[]> = {
     'Feed your crew and pay them on time. I have seen a hungry crew take a man\'s purse and walk.',
   ],
   4: [
-    'Nobody here has rowed further than the ice. Beyond Skerry Holm is anyone\'s guess.',
+    'South of here the sea runs warm and the water boils. Where it bubbles, row away: the steam will split your planks.',
+    'There is a burning mountain on Brimstone Isle. In range of it, watch for red rings on the water. Rock falls there.',
+    'Two pirate crews hunt the ash between here and Brimstone Isle. They come for anything slow.',
+    'A wall of black lava rock runs across the sea down there. Find a gap and row through it.',
     'A good helmsman is worth two rowers among the ice.',
     'They say the pines here were planted by a hermit monk who never spoke a word.',
     'A cog put in last spring from Bergen. Her master swore the sea past here has no end.',
     'Keep your carpenter fed. Ice opens seams that you will not notice till your feet are wet.',
+  ],
+  5: [
+    'Nobody here has sailed further than the burning isle. The charts stop at Brimstone.',
+    'The ash gets in your ale, in your bread, in your hair. You stop noticing after a week.',
+    'Hammer and nails, friend. Nobody comes through the vents with a whole hull.',
+    'The monks say the mountain is the mouth of hell. The fishermen say it keeps the water warm.',
   ],
 };
 

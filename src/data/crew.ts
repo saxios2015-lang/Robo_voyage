@@ -45,6 +45,12 @@ export const CREW: CrewData[] = [
   { id: 'brand', name: 'Brand', stat: 'lookout', fee: 70, wage: 7, look: { shirt: '#3a4a3a', hair: '#8a4a2a', skin: '#e8c098' }, line: 'I can tell a berg from a cloud at dusk.' },
   { id: 'agnes', name: 'Agnes', stat: 'sailing', fee: 95, wage: 9, look: { shirt: '#5a4a7a', hair: '#3a2a1a', skin: '#e8cf8e' }, line: 'Ten winters on the Iceland run.' },
   { id: 'osric', name: 'Osric', stat: 'carpenter', fee: 85, wage: 8, look: { shirt: '#6a5a3a', hair: '#bcbcbc', skin: '#d8a878' }, line: 'Ice cracks planks. I mend them.' },
+  // Brimstone Isle tavern
+  { id: 'rafael', name: 'Rafael', stat: 'helm', fee: 140, wage: 12, look: { shirt: '#8a3a2a', hair: '#1a1410', skin: '#b07848' }, line: 'I steered a galley past the burning mountain twenty times.' },
+  { id: 'beatriz', name: 'Beatriz', stat: 'sailing', fee: 120, wage: 11, look: { shirt: '#3a5a7a', hair: '#2a1a10', skin: '#c08a55' }, line: 'I can feel the wind shift before the sail does.' },
+  { id: 'tomas', name: 'Tomas', stat: 'rowing', fee: 95, wage: 9, look: { shirt: '#6a6a3a', hair: '#3a2a1a', skin: '#c8905a' }, line: 'Arms like an anchor cable. Try me.' },
+  { id: 'yusuf', name: 'Yusuf', stat: 'gunner', fee: 160, wage: 14, look: { shirt: '#4a3a5a', hair: '#141414', skin: '#8a5a33' }, line: 'Give me a bombard and those pirates will think twice.' },
+  { id: 'leonor', name: 'Leonor', stat: 'carpenter', fee: 110, wage: 10, look: { shirt: '#7a5a3a', hair: '#5a3a22', skin: '#e0b080' }, line: 'Steam splits planks. I can mend them faster than it splits them.' },
 ];
 
 export function crewById(id: string): CrewData | undefined {
