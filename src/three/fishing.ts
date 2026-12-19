@@ -154,7 +154,8 @@ export class Fishing {
 
   /** Anything bigger than a small fish needs Space held while reeling. */
   private get heavy(): boolean {
-    return !!this.fish && this.fish.id !== 'smallfish' && this.fish.id !== 'sardine';
+    // Only the big fish (striped bass and up) need bracing; crabs and small fry don't (stefanos).
+    return !!this.fish && !['smallfish', 'sardine', 'crab'].includes(this.fish.id);
   }
 
   get busy(): boolean {
