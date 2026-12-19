@@ -1,0 +1,659 @@
+import * as THREE from 'three';
+import { LEGS, type LegData, type WaveTrigger } from '../data/legs';
+import { ISLANDS, type IslandData } from '../data/islands';
+import { clearSave, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
+import { BoatModel, type Side } from './boat';
+import { Hud, screen } from './hud';
+import { COLOURS } from './toon';
+import { Water, waveHeight } from './water';
+import { ISLE_TILE, S, clouds, currentBand, island, rock, sky, waveWall, whirlpool } from './world';
+
+// Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
+// The simulation runs in the 2D map units the leg data is written in (px, y grows south);
+// the renderer maps them to the 3D world with S.
+
+type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
+
+// Tuning in map units. The spec's dinghy "rowed well" is speed 1.0.
+const TUNE = {
+  strokeImpulse: 24,
+  goodRhythm: [0.28, 1.1] as const,
+  forwardDrag: 0.55,
+  sideDrag: 3.2,
+  spinDrag: 3.0,
+  turnPerStroke: 0.95,
+  wobblePerStroke: 0.32,
+  strokeCost: 6,
+  staminaRegenRowing: 5,
+  staminaRegenCoasting: 22,
+  /** Once stamina hits zero the rower is out of breath until it refills to this. */
+  recoverAt: 35,
+  tiltDecay: 16,
+  maxHull: 3,
+};
+
+interface Wave {
+  dx: number;
+  dy: number;
+  pos: number;
+  across: number;
+  half: number;
+  speed: number;
+  strength: number;
+  hit: boolean;
+  hitAt?: number;
+  age: number;
+  mesh: THREE.Group;
+}
+
+class Game {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private water = new Water();
+  private boat = new BoatModel();
+  private hud = new Hud(TUNE.maxHull);
+  private clock = new THREE.Timer();
+  private cloudRing = clouds();
+  private sun: THREE.DirectionalLight;
+  private skyDome: THREE.Mesh;
+
+  private leg!: LegData;
+  private isle!: IslandData;
+  private islandGroup: THREE.Group | null = null;
+  private legObjects: THREE.Object3D[] = [];
+  private whirlMeshes: THREE.Object3D[] = [];
+  private currentMeshes: THREE.Mesh[] = [];
+  private save: SaveData = loadSave() ?? freshSave();
+
+  // Boat state (map units)
+  private pos = new THREE.Vector2();
+  private vel = new THREE.Vector2();
+  private heading = 0; // 0 = north, clockwise positive
+  private spin = 0;
+  private stamina = 100;
+  private exhausted = false;
+  private tilt = 0;
+  private hull = TUNE.maxHull;
+  private lastStroke = { side: null as Side | null, time: -10 };
+  private strokes = 0;
+  private invulnerable = 0;
+  private state: State = 'title';
+  private firedWaves = new Set<WaveTrigger>();
+  private waves: Wave[] = [];
+  private nextRandomWave = 0;
+  private elapsed = 0;
+  private roll = 0;
+  private capsizeT = 0;
+  private foam: { mesh: THREE.Mesh; life: number }[] = [];
+  private foamTimer = 0;
+  private camPos = new THREE.Vector3();
+  private camLook = new THREE.Vector3();
+  private shake = 0;
+  private overlay: HTMLDivElement | null = null;
+
+  constructor() {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    document.getElementById('game')!.append(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 3000);
+    this.scene.fog = new THREE.Fog(COLOURS.skyHorizon, 160, 520);
+    this.water.setFog(new THREE.Color(COLOURS.skyHorizon), 160, 520);
+
+    this.skyDome = sky(this.scene);
+    this.scene.add(this.cloudRing);
+    this.scene.add(new THREE.HemisphereLight(0xd8f0ff, 0x2f6f9f, 1.6));
+    this.sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
+    this.sun.position.set(40, 80, -50);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -30;
+    sc.right = sc.top = 30;
+    this.scene.add(this.sun, this.sun.target);
+    this.scene.add(this.water.mesh, this.boat.root);
+
+    window.addEventListener('resize', () => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+    this.bindInput();
+    this.loadLeg(1);
+    this.showTitle();
+    this.renderer.setAnimationLoop(() => this.frame());
+    (window as unknown as { game: Game }).game = this;
+  }
+
+  // ------------------------------------------------------------- setup
+
+  private loadLeg(id: number): void {
+    for (const o of this.legObjects) this.scene.remove(o);
+    this.legObjects = [];
+    this.whirlMeshes = [];
+    this.currentMeshes = [];
+    const leg = LEGS.find((l) => l.id === id);
+    if (!leg) throw new Error(`No leg ${id}`);
+    this.leg = leg;
+    const isle = ISLANDS.find((i) => i.id === leg.islandId);
+    if (!isle) throw new Error(`No island ${leg.islandId}`);
+    this.isle = isle;
+
+    const add = (o: THREE.Object3D) => {
+      this.scene.add(o);
+      this.legObjects.push(o);
+    };
+    let seed = 1;
+    for (const h of leg.hazards) {
+      if (h.kind === 'rocks') {
+        for (const r of h.rocks) {
+          const m = rock(r.r * S * 1.3, seed++);
+          m.position.set(r.x * S, 0, r.y * S);
+          add(m);
+        }
+      } else if (h.kind === 'whirlpool') {
+        const w = whirlpool(h);
+        this.whirlMeshes.push(w);
+        add(w);
+      } else if (h.kind === 'current') {
+        const c = currentBand(h, leg);
+        this.currentMeshes.push(c);
+        add(c);
+      }
+    }
+    this.islandGroup = island(isle);
+    this.islandGroup.position.set(leg.island.x * S, 0, leg.island.y * S);
+    add(this.islandGroup);
+    this.resetToStart(false);
+  }
+
+  private bindInput(): void {
+    const left = ['KeyA', 'ArrowLeft'];
+    const right = ['KeyD', 'ArrowRight'];
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (left.includes(e.code)) this.stroke('left');
+      else if (right.includes(e.code)) this.stroke('right');
+      else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
+        (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
+      }
+    });
+    const press = (el: HTMLElement, side: Side) => {
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        el.classList.add('press');
+        this.stroke(side);
+      });
+      const up = () => el.classList.remove('press');
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointerleave', up);
+    };
+    press(this.hud.oarLeft, 'left');
+    press(this.hud.oarRight, 'right');
+  }
+
+  private showTitle(): void {
+    this.state = 'title';
+    this.hud.setVisible(false);
+    const canContinue = this.save.islandReached > 0;
+    this.overlay = screen(`
+      <div class="top"><h1>ROWBOAT VOYAGE</h1><p>one small boat, one very big sea</p></div>
+      <div class="bottom">
+        <button class="go">Set off!</button>
+        ${canContinue ? '<p class="small">Your coin and treasure finds are kept.</p>' : ''}
+        <p class="small">Row: tap A and D (or Left and Right) in turn</p>
+      </div>
+    `);
+    this.overlay.querySelector('.go')!.addEventListener('click', () => this.startSailing());
+  }
+
+  private startSailing(): void {
+    this.overlay?.remove();
+    this.overlay = null;
+    this.hud.setVisible(true);
+    this.resetToStart(false);
+    this.state = 'sailing';
+  }
+
+  private resetToStart(washedBack: boolean): void {
+    this.pos.set(this.leg.start.x, this.leg.start.y);
+    this.vel.set(0, 0);
+    this.heading = 0;
+    this.spin = 0;
+    this.stamina = 100;
+    this.exhausted = false;
+    this.tilt = 0;
+    this.hull = TUNE.maxHull;
+    this.invulnerable = 1.5;
+    for (const w of this.waves) this.scene.remove(w.mesh);
+    this.waves = [];
+    this.firedWaves.clear();
+    this.capsizeT = 0;
+    this.boat.body.rotation.set(0, 0, 0);
+    this.scheduleRandomWave();
+    this.snapCamera();
+    if (washedBack) this.hud.showBanner('Washed back to the harbour', 2400);
+  }
+
+  private scheduleRandomWave(): void {
+    const [lo, hi] = this.leg.randomWaveEvery;
+    this.nextRandomWave = lo > 0 ? this.elapsed + lo + Math.random() * (hi - lo) : Infinity;
+  }
+
+  // ------------------------------------------------------------- rowing
+
+  private stroke(side: Side): void {
+    if (this.state !== 'sailing') return;
+    const now = this.elapsed;
+    const gap = now - this.lastStroke.time;
+    const alternate = this.lastStroke.side !== null && this.lastStroke.side !== side;
+
+    let quality: number;
+    if (alternate && gap >= TUNE.goodRhythm[0] && gap <= TUNE.goodRhythm[1]) quality = 1;
+    else if (alternate && gap < TUNE.goodRhythm[0]) quality = 0.4;
+    else if (gap > TUNE.goodRhythm[1]) quality = 0.75;
+    else quality = 0.35;
+
+    // Tired arms push less, and an out-of-breath rower barely moves the boat.
+    const tired = this.exhausted ? 0.08 : 0.3 + 0.7 * (this.stamina / 100);
+    const thrust = TUNE.strokeImpulse * quality * tired;
+    this.vel.x += Math.sin(this.heading) * thrust;
+    this.vel.y += -Math.cos(this.heading) * thrust;
+
+    const dir = side === 'left' ? -1 : 1;
+    const turn = quality === 1 ? TUNE.wobblePerStroke : TUNE.turnPerStroke;
+    this.spin += dir * turn * (this.exhausted ? 0.35 : 0.5 + 0.5 * tired);
+
+    this.stamina = Math.max(0, this.stamina - TUNE.strokeCost);
+    if (this.stamina <= 0 && !this.exhausted) {
+      this.exhausted = true;
+      this.hud.showBanner('Out of breath!', 1200);
+    }
+    this.boat.stroke(side);
+    this.lastStroke = { side, time: now };
+    this.strokes++;
+    if (this.strokes === 12) this.hud.hint.style.opacity = '0';
+  }
+
+  // ------------------------------------------------------------- loop
+
+  private frame(): void {
+    this.clock.update();
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    this.elapsed += dt;
+    if (this.state === 'sailing') this.simulate(dt);
+    else if (this.state === 'landing') {
+      this.vel.multiplyScalar(Math.exp(-2 * dt));
+      this.pos.addScaledVector(this.vel, dt);
+    } else if (this.state === 'title') {
+      this.heading = Math.sin(this.elapsed * 0.2) * 0.2;
+    }
+    this.updateWaves(dt);
+    this.syncBoat(dt);
+    this.updateCamera(dt);
+    this.updateWorld(dt);
+    if (this.state !== 'title') {
+      const target = this.islandTarget();
+      const total = Math.hypot(this.leg.start.x - target.x, this.leg.start.y - target.y);
+      const left = Math.hypot(this.pos.x - target.x, this.pos.y - target.y);
+      const bearing = Math.atan2(target.x - this.pos.x, -(target.y - this.pos.y));
+      this.hud.update({
+        stamina: this.stamina,
+        tilt: this.tilt,
+        hull: this.hull,
+        coin: this.save.coin,
+        progress: Math.max(0, Math.min(1, 1 - left / total)),
+        metres: left * 0.5,
+        compass: bearing - this.heading,
+        exhausted: this.exhausted,
+      });
+    }
+    this.skyDome.position.copy(this.camera.position);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private simulate(dt: number): void {
+    const leg = this.leg;
+    const fwdX = Math.sin(this.heading);
+    const fwdY = -Math.cos(this.heading);
+
+    // Keel: water resists sideways motion much more than forward motion.
+    const along = this.vel.x * fwdX + this.vel.y * fwdY;
+    const sideX = this.vel.x - along * fwdX;
+    const sideY = this.vel.y - along * fwdY;
+    const a = along * Math.exp(-TUNE.forwardDrag * dt);
+    const s = Math.exp(-TUNE.sideDrag * dt);
+    this.vel.set(a * fwdX + sideX * s, a * fwdY + sideY * s);
+    this.spin *= Math.exp(-TUNE.spinDrag * dt);
+    this.heading += this.spin * dt;
+
+    const coasting = this.elapsed - this.lastStroke.time > 0.7;
+    this.stamina = Math.min(100, this.stamina + (coasting ? TUNE.staminaRegenCoasting : TUNE.staminaRegenRowing) * dt);
+    if (this.exhausted && this.stamina >= TUNE.recoverAt) this.exhausted = false;
+    this.tilt = Math.max(0, this.tilt - TUNE.tiltDecay * dt);
+    this.invulnerable = Math.max(0, this.invulnerable - dt);
+
+    for (const h of leg.hazards) {
+      if (h.kind === 'current') {
+        if (this.pos.y >= h.y && this.pos.y <= h.y + h.height) {
+          this.vel.x += h.dx * h.strength * dt;
+          this.vel.y += h.dy * h.strength * dt;
+        }
+      } else if (h.kind === 'whirlpool') {
+        const dx = h.x - this.pos.x;
+        const dy = h.y - this.pos.y;
+        const d = Math.hypot(dx, dy);
+        if (d < h.core) return this.capsize('The whirlpool took you under');
+        if (d < h.radius) {
+          const k = 1 - d / h.radius;
+          const pull = h.pull * (0.25 + 0.75 * k);
+          this.vel.x += (dx / d) * pull * dt + (-dy / d) * pull * 0.6 * k * dt;
+          this.vel.y += (dy / d) * pull * dt + (dx / d) * pull * 0.6 * k * dt;
+          this.tilt += 28 * k * dt;
+        }
+      } else if (h.kind === 'rocks') {
+        for (const r of h.rocks) {
+          const dx = this.pos.x - r.x;
+          const dy = this.pos.y - r.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const reach = r.r + 7;
+          if (d < reach) {
+            const nx = dx / d;
+            const ny = dy / d;
+            this.pos.set(r.x + nx * reach, r.y + ny * reach);
+            const vn = this.vel.x * nx + this.vel.y * ny;
+            if (vn < 0) {
+              this.vel.x -= 1.6 * vn * nx;
+              this.vel.y -= 1.6 * vn * ny;
+            }
+            if (this.invulnerable <= 0) this.damage(1);
+          }
+        }
+      } else if (h.kind === 'wave') {
+        if (!this.firedWaves.has(h) && this.pos.y < h.triggerY) {
+          this.firedWaves.add(h);
+          this.spawnWave(h.from, h.speed, 1);
+        }
+      }
+    }
+
+    if (this.elapsed > this.nextRandomWave) {
+      const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
+      if (!nearWhirl && this.waves.length === 0) {
+        const from = (['east', 'west', 'north'] as const)[Math.floor(Math.random() * 3)];
+        this.spawnWave(from, 55, 0.6);
+      }
+      this.scheduleRandomWave();
+    }
+
+    const margin = 24;
+    if (this.pos.x < margin) this.vel.x += 120 * dt;
+    if (this.pos.x > leg.width - margin) this.vel.x -= 120 * dt;
+    if (this.pos.y > leg.height - margin) this.vel.y -= 120 * dt;
+    this.pos.addScaledVector(this.vel, dt);
+    this.pos.x = THREE.MathUtils.clamp(this.pos.x, 4, leg.width - 4);
+    this.pos.y = THREE.MathUtils.clamp(this.pos.y, 4, leg.height - 4);
+
+    if (this.tilt >= 100) return this.capsize('Capsized!');
+    this.checkLanding();
+  }
+
+  private spawnWave(from: 'east' | 'west' | 'north', speed: number, strength: number): void {
+    // Waves start just inside the fog so the player sees them coming.
+    const start = 420;
+    const half = 900;
+    let w: Omit<Wave, 'mesh'>;
+    if (from === 'north') w = { dx: 0, dy: 1, pos: this.pos.y - start, across: this.pos.x, half, speed, strength, hit: false, age: 0 };
+    else {
+      const dx = from === 'east' ? -1 : 1;
+      w = { dx, dy: 0, pos: this.pos.x - dx * start, across: this.pos.y, half, speed, strength, hit: false, age: 0 };
+    }
+    const mesh = waveWall(half * 2 * S, strength >= 1);
+    if (w.dx !== 0) mesh.rotation.y = w.dx > 0 ? -Math.PI / 2 : Math.PI / 2;
+    else mesh.rotation.y = Math.PI;
+    this.scene.add(mesh);
+    this.waves.push({ ...w, mesh });
+    // Say where it comes from, relative to the bow, so the player can turn into it.
+    const bearing = Math.atan2(-w.dx, w.dy) - this.heading;
+    const rel = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+    const where = Math.abs(rel) < Math.PI / 4 ? 'ahead' : Math.abs(rel) > (3 * Math.PI) / 4 ? 'behind' : rel > 0 ? 'on your right' : 'on your left';
+    this.hud.showBanner(strength >= 1 ? `Big wave ${where}! Turn into it!` : `Swell ${where}`, 2200);
+  }
+
+  private updateWaves(dt: number): void {
+    for (const w of this.waves) {
+      w.pos += (w.dx !== 0 ? w.dx : w.dy) * w.speed * dt;
+      w.age += dt;
+      // Place and grow the mesh; it sinks away after passing.
+      const rise = Math.min(1, w.age / 1.5) * (w.hit ? Math.max(0, 1 - (w.age - w.hitAt!) / 3) : 1);
+      if (w.dy !== 0) w.mesh.position.set(w.across * S, -0.6 + rise * 0.8, w.pos * S);
+      else w.mesh.position.set(w.pos * S, -0.6 + rise * 0.8, w.across * S);
+      w.mesh.scale.set(1, Math.max(0.01, rise), 1);
+      if (w.hit || this.state !== 'sailing') continue;
+      const boatAlong = w.dy !== 0 ? this.pos.y * w.dy : this.pos.x * w.dx;
+      const crestAlong = w.pos * (w.dy !== 0 ? w.dy : w.dx);
+      const boatAcross = w.dy !== 0 ? this.pos.x : this.pos.y;
+      if (Math.abs(boatAcross - w.across) > w.half) continue;
+      if (crestAlong >= boatAlong - 4) {
+        w.hit = true;
+        w.hitAt = w.age;
+        const sideOn = Math.abs(Math.sin(this.heading) * w.dy - -Math.cos(this.heading) * w.dx);
+        this.tilt += (15 + 95 * sideOn * sideOn) * w.strength;
+        this.vel.x += w.dx * 40 * w.strength;
+        this.vel.y += w.dy * 40 * w.strength;
+        this.roll += (w.dx || w.dy) * 0.6 * sideOn * w.strength;
+        this.shake = 0.5 + sideOn * w.strength;
+        this.splash(14);
+      }
+    }
+    for (const w of this.waves.filter((v) => v.age >= 20)) this.scene.remove(w.mesh);
+    this.waves = this.waves.filter((w) => w.age < 20);
+  }
+
+  private damage(n: number): void {
+    this.hull -= n;
+    this.invulnerable = 1.2;
+    this.shake = 0.8;
+    this.splash(8);
+    if (this.hull <= 0) this.capsize('Your boat sank');
+  }
+
+  private capsize(reason: string): void {
+    if (this.state !== 'sailing') return;
+    this.state = 'capsized';
+    this.save = loadSave() ?? this.save;
+    this.save.coin = Math.floor(this.save.coin * 0.8);
+    this.save.capsizes += 1;
+    this.save.hold = [];
+    writeSave(this.save);
+    this.hud.showBanner(reason, 1800);
+    this.shake = 1;
+    this.capsizeT = 0.001;
+    window.setTimeout(() => this.resetToStart(true), 2400);
+    window.setTimeout(() => (this.state = 'sailing'), 2400);
+  }
+
+  private checkLanding(): void {
+    const bx = (this.pos.x + Math.sin(this.heading) * 10) * S - this.leg.island.x * S;
+    const bz = (this.pos.y - Math.cos(this.heading) * 10) * S - this.leg.island.y * S;
+    const ch = this.isle.map[Math.floor(bz / ISLE_TILE)]?.[Math.floor(bx / ISLE_TILE)];
+    if (!ch || ch === '~') return;
+    this.state = 'landing';
+    this.vel.multiplyScalar(0.3);
+    this.save = loadSave() ?? this.save;
+    this.save.islandReached = Math.max(this.save.islandReached, this.isle.id);
+    writeSave(this.save);
+    this.hud.showBanner(`You reached ${this.isle.name}!`, 3000);
+    window.setTimeout(() => this.showArrived(), 2600);
+  }
+
+  private showArrived(): void {
+    this.state = 'arrived';
+    this.hud.setVisible(false);
+    this.overlay = screen(`
+      <div class="top"><h1>${this.isle.name}</h1><p>Land ho! Walking the island in the new 3D look comes in the next build.</p></div>
+      <div class="bottom">
+        <button class="go">Row leg 1 again</button>
+        <p class="small">Capsizes this voyage: ${this.save.capsizes}</p>
+      </div>
+    `);
+    this.overlay.querySelector('.go')!.addEventListener('click', () => this.startSailing());
+  }
+
+  private islandTarget(): { x: number; y: number } {
+    const t = ISLE_TILE / S;
+    return { x: this.leg.island.x + (this.isle.boat.col + 0.5) * t, y: this.leg.island.y + this.isle.boat.row * t };
+  }
+
+  // ------------------------------------------------------------- drawing
+
+  private splash(n: number): void {
+    for (let i = 0; i < n; i++) this.spawnFoam(1.2, 2.5);
+  }
+
+  private spawnFoam(spread: number, up: number): void {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.25 + Math.random() * 0.25, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+    const p = this.boat.root.position;
+    m.position.set(p.x + (Math.random() - 0.5) * spread * 2, p.y + 0.2, p.z + (Math.random() - 0.5) * spread * 2);
+    m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 3, up * (0.5 + Math.random()), (Math.random() - 0.5) * 3);
+    this.scene.add(m);
+    this.foam.push({ mesh: m, life: 1 });
+  }
+
+  private syncBoat(dt: number): void {
+    const x = this.pos.x * S;
+    const z = this.pos.y * S;
+    const t = this.elapsed;
+    const y = waveHeight(x, z, t);
+    this.boat.root.position.set(x, y + 0.15, z);
+    this.boat.root.rotation.y = -this.heading;
+    // Pitch and roll follow the sea surface, plus tilt from waves and whirlpools.
+    const fx = Math.sin(this.heading);
+    const fz = -Math.cos(this.heading);
+    const ahead = waveHeight(x + fx * 2, z + fz * 2, t) - waveHeight(x - fx * 2, z - fz * 2, t);
+    const side = waveHeight(x - fz * 1.2, z + fx * 1.2, t) - waveHeight(x + fz * 1.2, z - fx * 1.2, t);
+    this.roll *= Math.exp(-3 * dt);
+    const tiltRoll = (this.tilt / 100) * 0.55 * Math.sin(t * 5);
+    if (this.capsizeT > 0) {
+      this.capsizeT += dt;
+      this.boat.body.rotation.z = Math.min(Math.PI, this.capsizeT * 2.5);
+      this.boat.root.position.y -= Math.min(1.2, this.capsizeT * 0.8);
+    } else {
+      this.boat.body.rotation.x = Math.atan(ahead / 4) * 0.8;
+      this.boat.body.rotation.z = Math.atan(side / 2.4) * 0.8 + this.roll + tiltRoll;
+    }
+    const blink = this.invulnerable > 0 && this.state === 'sailing' && this.hull < TUNE.maxHull && Math.floor(t * 10) % 2 === 0;
+    this.boat.root.visible = !blink;
+    this.boat.update(dt, t, this.exhausted);
+
+    // Foam trail from the stern while moving.
+    this.foamTimer -= dt;
+    if (this.state === 'sailing' && this.vel.length() > 10 && this.foamTimer <= 0) {
+      this.foamTimer = 0.05;
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.18 + Math.random() * 0.15, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+      m.rotation.x = -Math.PI / 2;
+      // Alternate sides of the stern so the wake spreads into a V.
+      const sideSgn = Math.random() < 0.5 ? -1 : 1;
+      m.position.set(x - fx * 2.2 - fz * sideSgn * 0.6, y + 0.25, z - fz * 2.2 + fx * sideSgn * 0.6);
+      m.userData.drift = new THREE.Vector2(-fz * sideSgn * 0.8, fx * sideSgn * 0.8);
+      m.userData.trail = true;
+      this.scene.add(m);
+      this.foam.push({ mesh: m, life: 1 });
+    }
+    for (const f of this.foam) {
+      f.life -= dt * (f.mesh.userData.trail ? 0.55 : 1.2);
+      const mat = f.mesh.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0, f.life) * (f.mesh.userData.trail ? 0.8 : 1);
+      if (f.mesh.userData.trail) {
+        f.mesh.scale.setScalar(1 + (1 - f.life) * 1.2);
+        const d = f.mesh.userData.drift as THREE.Vector2;
+        f.mesh.position.x += d.x * dt;
+        f.mesh.position.z += d.y * dt;
+        f.mesh.position.y = waveHeight(f.mesh.position.x, f.mesh.position.z, t) + 0.25;
+      } else {
+        const v = f.mesh.userData.v as THREE.Vector3;
+        v.y -= 9 * dt;
+        f.mesh.position.addScaledVector(v, dt);
+      }
+      if (f.life <= 0) {
+        this.scene.remove(f.mesh);
+        f.mesh.geometry.dispose();
+        mat.dispose();
+      }
+    }
+    this.foam = this.foam.filter((f) => f.life > 0);
+  }
+
+  private snapCamera(): void {
+    this.updateCamera(1, true);
+  }
+
+  private updateCamera(dt: number, snap = false): void {
+    const b = this.boat.root.position;
+    const fx = Math.sin(this.heading);
+    const fz = -Math.cos(this.heading);
+    const title = this.state === 'title' || this.state === 'arrived';
+    const back = 9;
+    const up = 4.2;
+    const desired = new THREE.Vector3(b.x - fx * back, Math.max(b.y, 0) + up, b.z - fz * back);
+    if (title) {
+      // Slow orbit around the boat on the title screen.
+      const a = this.elapsed * 0.15 + 2.4;
+      desired.set(b.x + Math.sin(a) * 9, 3, b.z + Math.cos(a) * 9);
+    }
+    const look = title ? new THREE.Vector3(b.x, b.y + 1, b.z) : new THREE.Vector3(b.x + fx * 8, b.y + 1.2, b.z + fz * 8);
+    const k = snap ? 1 : 1 - Math.exp(-3.5 * dt);
+    this.camPos.lerp(desired, k);
+    this.camLook.lerp(look, snap ? 1 : 1 - Math.exp(-5 * dt));
+    if (snap) {
+      this.camPos.copy(desired);
+      this.camLook.copy(look);
+    }
+    this.camera.position.copy(this.camPos);
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt * 1.6);
+      this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.6;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.6;
+    }
+    this.camera.lookAt(this.camLook);
+  }
+
+  private updateWorld(dt: number): void {
+    const b = this.boat.root.position;
+    this.water.update(this.elapsed, b);
+    this.cloudRing.position.set(b.x, 0, b.z);
+    this.sun.position.set(b.x + 40, 80, b.z - 50);
+    this.sun.target.position.copy(b);
+    for (const w of this.whirlMeshes) {
+      const spin = w.getObjectByName('spin');
+      if (spin) spin.rotation.z += dt * 1.8;
+    }
+    for (const c of this.currentMeshes) {
+      const tex = (c.material as THREE.MeshBasicMaterial).map!;
+      // Scroll along the texture's own x axis, which was rotated to the flow.
+      tex.offset.x -= dt * 0.6;
+    }
+  }
+
+  /** Playtesting helpers from the console: game.teleport(700, 3500). */
+  teleport(x: number, y: number): void {
+    this.pos.set(x, y);
+    this.vel.set(0, 0);
+  }
+
+  debugState(): Record<string, number | string | boolean> {
+    return { x: this.pos.x, y: this.pos.y, heading: this.heading, speed: this.vel.length(), stamina: this.stamina, exhausted: this.exhausted, tilt: this.tilt, hull: this.hull, state: this.state };
+  }
+
+  newVoyage(): void {
+    clearSave();
+    this.save = freshSave();
+  }
+}
+
+new Game();

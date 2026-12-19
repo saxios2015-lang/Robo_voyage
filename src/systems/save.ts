@@ -1,4 +1,5 @@
 // The save game lives in localStorage. Landing on an island saves silently.
+// New fields get defaults when an older save is loaded, so saves from the first slice still work.
 
 const KEY = 'rowboat-voyage-save-v1';
 
@@ -8,10 +9,31 @@ export interface SaveData {
   coin: number;
   dug: string[];
   capsizes: number;
+  /** Current ship grade (1 = dinghy) and what was paid for it, for trade-in. */
+  shipGrade: number;
+  shipPaid: number;
+  /** Hired crew ids (see data/crew.ts). */
+  crew: string[];
+  /** Fish ids in the hold. A capsize loses the whole hold. */
+  hold: string[];
+  /** Loot islets already looted, by id. */
+  loot: string[];
+  stats: { clams: number; fish: number; coinEarned: number };
 }
 
 export function freshSave(): SaveData {
-  return { islandReached: 0, coin: 0, dug: [], capsizes: 0 };
+  return {
+    islandReached: 0,
+    coin: 0,
+    dug: [],
+    capsizes: 0,
+    shipGrade: 1,
+    shipPaid: 0,
+    crew: [],
+    hold: [],
+    loot: [],
+    stats: { clams: 0, fish: 0, coinEarned: 0 },
+  };
 }
 
 export function loadSave(): SaveData | null {
@@ -19,7 +41,8 @@ export function loadSave(): SaveData | null {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const data = JSON.parse(raw) as Partial<SaveData>;
-    return { ...freshSave(), ...data };
+    const fresh = freshSave();
+    return { ...fresh, ...data, stats: { ...fresh.stats, ...(data.stats ?? {}) } };
   } catch {
     return null;
   }
@@ -31,6 +54,12 @@ export function writeSave(data: SaveData): void {
   } catch {
     // Private mode or storage full: the game still plays, it just won't remember.
   }
+}
+
+/** Add earned coin and count it toward the voyage stats. */
+export function earn(data: SaveData, amount: number): void {
+  data.coin += amount;
+  data.stats.coinEarned += amount;
 }
 
 export function clearSave(): void {

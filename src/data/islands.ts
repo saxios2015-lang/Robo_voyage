@@ -1,5 +1,5 @@
 // Island maps are 30 x 17 tiles of 16 px (one screen at 480 x 270).
-// Legend:  ~ water   . sand   , grass   T palm   R rock   = dock
+// Legend:  ~ water   . sand   , grass   T palm   R rock   = dock   H hut (tavern wall, not walkable)
 // Later these will come from Tiled JSON; a string grid keeps the slice self-contained.
 
 export const TILE = 16;
@@ -17,7 +17,7 @@ export interface Npc {
   id: string;
   col: number;
   row: number;
-  kind: 'fisher' | 'shipwright';
+  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant';
   lines: string[];
 }
 
@@ -29,6 +29,14 @@ export interface IslandData {
   boat: { col: number; row: number };
   digSpots: DigSpot[];
   npcs: Npc[];
+  /** Coin paid per clam in the clam job. */
+  clamWage: number;
+  /** Ship grades the shipwright sells here (see data/ships.ts). */
+  shipsForSale: number[];
+  /** Crew ids waiting in the tavern (see data/crew.ts). */
+  tavern: string[];
+  /** The leg that sets off from this island's boat. */
+  nextLeg: number | null;
 }
 
 export const ISLANDS: IslandData[] = [
@@ -44,7 +52,7 @@ export const ISLANDS: IslandData[] = [
       '~~~~..,,,,,,,,,,R,,,,,..~~~~~~',
       '~~~..,,T,,,,,,,,,,,,T,,,..~~~~',
       '~~~..,,,,,,,,R,,,,,,,,,,,.====',
-      '~~..,,,,,,,,,,,,,,,,T,,,,..~~~',
+      '~~..,,,,,,,,,,,,,,,,T,HH,..~~~',
       '~~..,,T,,,,,,,,,,,,,,,,,,..~~~',
       '~~~..,,,,,,,R,,,,,,,,,T,,..~~~',
       '~~~~...,,,,,,,,,,,,,,,,...~~~~',
@@ -68,22 +76,34 @@ export const ISLANDS: IslandData[] = [
         col: 9,
         row: 13,
         kind: 'fisher',
-        lines: [
-          'Fisher: Clams wash up between the waves.',
-          'Fisher: Clam work opens in the next build.',
-        ],
+        lines: ['Fisher: Clams wash up between the waves. Want work?'],
       },
       {
         id: 'shipwright',
         col: 28,
         row: 7,
         kind: 'shipwright',
-        lines: [
-          'Shipwright: A two-seat rowboat, 120 coin.',
-          'Shipwright: The yard opens in the next build.',
-        ],
+        lines: ['Shipwright: Boats for sale. Have a look.'],
+      },
+      {
+        id: 'barkeep',
+        col: 23,
+        row: 9,
+        kind: 'barkeep',
+        lines: ['Barkeep: Sailors looking for a berth sit inside.'],
+      },
+      {
+        id: 'merchant',
+        col: 20,
+        row: 13,
+        kind: 'merchant',
+        lines: ['Fishmonger: Same price for fish on every island. I buy it all.'],
       },
     ],
+    clamWage: 2,
+    shipsForSale: [2],
+    tavern: ['mara', 'teo', 'old-finn'],
+    nextLeg: 2,
   },
 ];
 

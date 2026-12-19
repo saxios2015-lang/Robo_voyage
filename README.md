@@ -1,8 +1,8 @@
 # Rowboat Voyage
 
-A top-down pixel-art browser game about one person in a tiny rowboat trying to reach a destination very far away. Built with Phaser 4, TypeScript and Vite.
+A 3D cartoon browser game about one person in a tiny rowboat trying to reach a destination very far away. The camera rides behind the boat. Built with Three.js, TypeScript and Vite.
 
-This is the first playable slice: the dinghy, the first sea leg and the first island, Gull Rock. All art is placeholder pixel art drawn in code (`src/art/textures.ts`).
+The game now runs from `src/three/` (sea leg 1 in 3D, landing at Gull Rock). The earlier top-down Phaser version is still in `src/scenes/` as reference while islands are rebuilt in 3D; it is no longer loaded by `index.html`. Game data (`src/data/`) and the save (`src/systems/save.ts`) are shared.
 
 ## Play it locally
 
@@ -35,7 +35,21 @@ Then open the address Vite prints (usually http://localhost:5173).
 - **Gull Rock**: landing saves silently. Walk the island, dig at the cracked X and find two more hidden spots (watch for a glint). Treasure totals 150 coin. The fisher and the shipwright are there but their shops are for the next build.
 - **Save**: progress is kept in the browser's localStorage. The title screen offers Continue.
 
-## Layout
+## 3D version (`src/three/`)
+
+```
+src/three/
+  main.ts    game loop, rowing physics, hazards, chase camera
+  boat.ts    cartoon rowboat, rower and animated oars
+  water.ts   toon-shaded rolling sea (shader) and waveHeight() for floating
+  world.ts   sky, clouds, rocks, whirlpool, current bands, wave walls, islands from their maps
+  hud.ts     HTML overlay: labelled stamina, tilt and hull, coin, compass, distance, touch oars
+  toon.ts    toon materials and outlines
+```
+
+Console helpers: `game.teleport(700, 3500)`, `game.debugState()`.
+
+## Layout (top-down reference version)
 
 ```
 src/
