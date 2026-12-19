@@ -145,7 +145,7 @@ export class Fishing {
       const bob = Math.sin(this.t * 3) * 3;
       this.q('.bob').style.transform = `translateY(${bob}px)`;
       if (this.t >= this.biteAt && this.catch === null) {
-        // Half the casts bring up nothing at all.
+        // A third of the casts bring up nothing at all.
         this.showResult('Nothing’s biting. Try another cast.');
       } else if (this.t >= this.biteAt) {
         this.phase = 'bite';

@@ -61,7 +61,21 @@ export interface Squid {
   radius: number;
 }
 
-export type Hazard = CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff;
+/**
+ * A storm cell: a dark cloud with its own rain curtain that drifts east-west
+ * across the sea, bouncing off the edges. Inside it the swells come thick and
+ * lightning can strike the boat.
+ */
+export interface StormCell {
+  kind: 'stormcell';
+  x: number;
+  y: number;
+  radius: number;
+  /** Drift speed in px/s; negative starts it moving west. */
+  speed: number;
+}
+
+export type Hazard = CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell;
 
 export interface LegData {
   id: number;
@@ -113,6 +127,8 @@ export const LEGS: LegData[] = [
           { x: 930, y: 3110, r: 10 },
         ],
       },
+      // A storm cell rolling across the middle of the crossing: wait for it to pass or dodge it.
+      { kind: 'stormcell', x: 150, y: 2900, radius: 330, speed: 9 },
       // 4. A current pushing straight back, faster than you row: burst through or go round its west end.
       { kind: 'current', y: 2150, height: 260, dx: 0, dy: 1, strength: 27, x0: 340, x1: 1400 },
       // 5. A last wave from the other side.
@@ -160,6 +176,8 @@ export const LEGS: LegData[] = [
           { x: 1350, y: 4400, r: 10 },
         ],
       },
+      // A storm cell inside the storm: blacker cloud, lightning that can hit you.
+      { kind: 'stormcell', x: 1500, y: 3000, radius: 300, speed: -10 },
       // 5. A second squid where the boat comes out of the gap.
       { kind: 'squid', x: 720, y: 3250, radius: 120 },
       // 6. A head current: dig in and row.

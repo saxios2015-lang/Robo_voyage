@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LEGS, type Cliff, type LegData, type Squid, type WaveTrigger } from '../data/legs';
+import { LEGS, type Cliff, type LegData, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
 import { clearSave, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
@@ -112,6 +112,9 @@ class Game {
   private flash = 0;
   private rockFoam: THREE.Object3D[] = [];
   private cliffLoot: { h: Cliff; chest: THREE.Group }[] = [];
+  /** Drifting storm cells: where each is now, its art, and its lightning clock. */
+  private cells: { h: StormCell; x: number; dir: number; g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line; boltT: number; nextBolt: number; nextSwell: number; warned: boolean }[] = [];
+  private inCell = false;
   private save: SaveData = loadSave() ?? freshSave();
 
   // Boat state (map units)
@@ -204,6 +207,8 @@ class Game {
     this.legObjects = [];
     this.squids = [];
     this.cliffLoot = [];
+    this.cells = [];
+    this.inCell = false;
     this.rockFoam = [];
     this.sea = new SeaState();
     const leg = LEGS.find((l) => l.id === id);
@@ -231,6 +236,10 @@ class Game {
         this.sea.whirls.push({ x: h.x * S, z: h.y * S, radius: h.radius * S * 0.95, depth: 3.2 });
       } else if (h.kind === 'current') {
         this.sea.bands.push({ z0: h.y * S, z1: (h.y + h.height) * S, x0: (h.x0 ?? -1e5) * S, x1: (h.x1 ?? 1e5) * S, dx: h.dx, dz: h.dy });
+      } else if (h.kind === 'stormcell') {
+        const art = stormCellArt(h.radius * S);
+        add(art.g);
+        this.cells.push({ h, x: h.x, dir: Math.sign(h.speed) || 1, g: art.g, rain: art.rain, bolt: art.bolt, boltT: 0, nextBolt: 2, nextSwell: 3, warned: false });
       } else if (h.kind === 'cliff') {
         const wall = cliffWall((h.y1 - h.y0) * S, seed++);
         wall.position.set(h.x * S, 0, h.y0 * S);
@@ -591,6 +600,8 @@ class Game {
       this.spin += Math.sin(this.grab.t * 3) * 0.6 * dt;
     }
 
+    this.updateCells(dt);
+
     if (this.elapsed > this.nextRandomWave) {
       const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
       if (!nearWhirl && this.waves.length === 0) {
@@ -667,6 +678,90 @@ class Game {
     }
     this.waves = this.waves.filter((w) => w.age < 20);
     this.sea.swells = this.waves.map((w) => w.swell);
+  }
+
+  /** Move storm cells, and inside one: heavy swells and lightning that can hit the boat. */
+  private updateCells(dt: number): void {
+    const leg = this.leg;
+    let inside = false;
+    for (const c of this.cells) {
+      const h = c.h;
+      c.x += c.dir * Math.abs(h.speed) * dt;
+      if (c.x > leg.width + h.radius * 0.3) c.dir = -1;
+      if (c.x < -h.radius * 0.3) c.dir = 1;
+      const d = Math.hypot(c.x - this.pos.x, h.y - this.pos.y);
+      if (!c.warned && d < h.radius + 380) {
+        c.warned = true;
+        this.hud.showBanner('Storm cell ahead! Lightning and big swells inside.', 2600);
+      }
+      if (d > h.radius + 600) c.warned = false;
+      if (d < h.radius) {
+        inside = true;
+        c.nextSwell -= dt;
+        if (c.nextSwell <= 0 && this.waves.length === 0) {
+          const from = (['east', 'west', 'north'] as const)[Math.floor(Math.random() * 3)];
+          this.spawnWave(from, 65, 0.85);
+          c.nextSwell = 5 + Math.random() * 4;
+        }
+        c.nextBolt -= dt;
+        if (c.nextBolt <= 0) {
+          c.nextBolt = 3 + Math.random() * 4;
+          const hit = Math.random() < 0.3;
+          this.lightning(c, hit);
+        }
+      } else {
+        // Bolts inside the cloud, seen from a distance.
+        c.nextBolt -= dt;
+        if (c.nextBolt <= 0) {
+          c.nextBolt = 4 + Math.random() * 5;
+          this.lightning(c, false);
+        }
+      }
+    }
+    // Inside a cell the sky closes in; outside, the leg's own weather returns.
+    if (inside !== this.inCell) {
+      this.inCell = inside;
+      this.setWeather(inside ? 'storm' : leg.weather ?? 'clear');
+    }
+  }
+
+  private lightning(c: (typeof this.cells)[number], hitBoat: boolean): void {
+    const r = c.h.radius * S;
+    let tx: number;
+    let tz: number;
+    if (hitBoat) {
+      tx = this.pos.x * S;
+      tz = this.pos.y * S;
+    } else {
+      const a = Math.random() * Math.PI * 2;
+      const rr = Math.sqrt(Math.random()) * r * 0.9;
+      tx = c.x * S + Math.cos(a) * rr;
+      tz = c.h.y * S + Math.sin(a) * rr;
+    }
+    // A jagged bolt from the cloud base down to the sea.
+    const pts: number[] = [];
+    let x = tx + (Math.random() - 0.5) * 8;
+    let z = tz + (Math.random() - 0.5) * 8;
+    for (let i = 0; i <= 10; i++) {
+      const y = 46 - i * 4.6;
+      const k = i / 10;
+      x += (tx - x) * k * 0.5 + (Math.random() - 0.5) * 3;
+      z += (tz - z) * k * 0.5 + (Math.random() - 0.5) * 3;
+      pts.push(i === 10 ? tx : x, y, i === 10 ? tz : z);
+    }
+    c.bolt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    c.bolt.position.set(0, 0, 0);
+    c.bolt.visible = true;
+    c.boltT = 0.18;
+    const d = Math.hypot(tx / S - this.pos.x, tz / S - this.pos.y);
+    this.flash = Math.max(this.flash, Math.max(0.25, 1 - d / 900));
+    audio.sfx('waveHit', { strength: Math.max(0.2, 1 - d / 700) });
+    if (hitBoat && this.state === 'sailing') {
+      this.invulnerable = 0;
+      this.damage(1);
+      this.shake = 1.2;
+      if (this.hull > 0) this.hud.showBanner('Lightning struck the boat!', 2000);
+    }
   }
 
   /** Prise the wedged chest loose. What's inside is luck. */
@@ -994,6 +1089,28 @@ class Game {
       const l = c.chest.getObjectByName('glintLight') as THREE.PointLight | undefined;
       if (l) l.intensity = 3 + pulse * 6;
     }
+    // Storm cells drift; their rain falls and bolts fade.
+    for (const c of this.cells) {
+      c.g.position.set(c.x * S, 0, c.h.y * S);
+      const pos = c.rain.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i += 2) {
+        let y = pos.getY(i) - 40 * dt;
+        if (y < -1) y += 40;
+        pos.setY(i, y);
+        pos.setY(i + 1, y + 1.6);
+      }
+      pos.needsUpdate = true;
+      if (c.boltT > 0) {
+        c.boltT -= dt;
+        // The bolt is in world space; undo the group offset.
+        c.bolt.position.set(-c.x * S, 0, -c.h.y * S);
+        if (c.boltT <= 0) c.bolt.visible = false;
+      }
+    }
+    if (!this.storm && this.flash > 0) {
+      this.flash = Math.max(0, this.flash - dt * 3);
+      this.renderer.toneMappingExposure = 0.62 + this.flash * 0.6;
+    }
     // Squid tentacles curl up around the boat while it holds on.
     if (this.grab) {
       this.tentacles.position.copy(b);
@@ -1147,4 +1264,45 @@ function rainDrops(): THREE.LineSegments {
   const r = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xb8c4cf, transparent: true, opacity: 0.35 }));
   r.frustumCulled = false;
   return r;
+}
+
+/** A storm cell's art: a dark cloud mass, a curtain of rain under it, and a bolt line. */
+function stormCellArt(r: number): { g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line } {
+  const g = new THREE.Group();
+  const tex = softDot();
+  for (let i = 0; i < 46; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rr = Math.sqrt(Math.random()) * r * 0.95;
+    const shade = 0.16 + Math.random() * 0.14;
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(shade, shade * 1.05, shade * 1.15), transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
+    m.position.set(Math.cos(a) * rr, 44 + Math.random() * 14, Math.sin(a) * rr);
+    m.scale.set(r * (0.45 + Math.random() * 0.35), r * (0.22 + Math.random() * 0.15), 1);
+    g.add(m);
+  }
+  const n = 2400;
+  const pts = new Float32Array(n * 6);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rr = Math.sqrt(Math.random()) * r * 0.85;
+    const x = Math.cos(a) * rr;
+    const z = Math.sin(a) * rr;
+    const y = Math.random() * 40;
+    pts.set([x, y, z, x - 0.15, y + 1.6, z], i * 6);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+  const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaab8c4, transparent: true, opacity: 0.45, fog: false }));
+  rain.frustumCulled = false;
+  g.add(rain);
+  // A soft dark shadow on the water under the cloud.
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshBasicMaterial({ map: tex, color: 0x0a1218, transparent: true, opacity: 0.5, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.3;
+  shadow.scale.setScalar(1.4);
+  g.add(shadow);
+  const bolt = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xf4f6ff, fog: false }));
+  bolt.visible = false;
+  bolt.frustumCulled = false;
+  g.add(bolt);
+  return { g, rain, bolt };
 }
