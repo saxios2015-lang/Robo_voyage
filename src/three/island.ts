@@ -11,6 +11,7 @@ import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
 import { grainTexture, inked, toon } from './toon';
 import { controlsPanel } from './hud';
+import { baseFov, keyButton } from './mobile';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { HORIZON, SeaState, Water } from './water';
 import { ISLE_TILE, clouds, island, islandHeight, sky } from './world';
@@ -106,7 +107,7 @@ export class IslandMode {
     renderer: THREE.WebGLRenderer,
     private hooks: IslandHooks,
   ) {
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 2000);
+    this.camera = new THREE.PerspectiveCamera(baseFov(), window.innerWidth / window.innerHeight, 0.1, 2000);
     this.scene.fog = new THREE.Fog(HORIZON, 160, 700);
     this.water.setFog(160, 700);
     const s = sky(this.scene, renderer, this.sunDir);
@@ -175,6 +176,7 @@ export class IslandMode {
         ['Esc', '', 'Menu'],
       ])}
       <div class="arrive"></div>`;
+    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'));
     document.body.append(this.hud);
 
     this.bindInput(renderer.domElement);
@@ -1189,6 +1191,7 @@ export class IslandMode {
   }
 
   resize(): void {
+    this.camera.fov = baseFov();
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
   }

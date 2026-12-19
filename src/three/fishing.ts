@@ -1,5 +1,6 @@
 import { rollCatch, type Catch, type FishData } from '../data/fish';
 import { audio } from './audio';
+import { isTouch, keyButton } from './mobile';
 
 // The fishing minigame, drawn as an HTML panel over the 3D view so the boat keeps
 // drifting underneath at sea. Flow: cast, wait for a bite, hook it in time, then reel:
@@ -63,6 +64,7 @@ export class Fishing {
   /** Seconds left before the fish breaks the line. */
   private lineLeft = 0;
   private onKeyDown: (e: KeyboardEvent) => void;
+  private braceBtn: HTMLElement | null = null;
   private onKeyUp: (e: KeyboardEvent) => void;
 
   constructor(
@@ -89,6 +91,12 @@ export class Fishing {
       <div class="clock"></div>
       <div class="tip"></div>
       <div class="result"></div>`;
+    if (isTouch) {
+      // No Escape or Space on a phone: a close button, and a brace button for heavy fish.
+      this.braceBtn = keyButton('Space', 'BRACE', 'braceb');
+      this.braceBtn.style.visibility = 'hidden';
+      this.el.append(keyButton('Escape', '&times;', 'closeb'), this.braceBtn);
+    }
     document.body.append(this.el);
     this.biteAt = 2 + Math.random() * 4;
     audio.sfx('cast');
@@ -145,9 +153,14 @@ export class Fishing {
       // Tougher fish need longer in the box and give you less time.
       this.lineLeft = [0, 16, 15, 15][this.fish!.fight];
       this.q('.title').textContent = 'Hooked! Reel it in';
-      this.q('.tip').innerHTML = this.heavy
-        ? '<b class="heavy">HEAVY!</b><br/>Hold <b>Space</b> to brace while <b>J</b> keeps the box on the fish.'
-        : 'Hold <b>J</b> to raise the green box, let go to drop it. Time with the fish inside adds up. Fill the meter before time runs out!';
+      this.q('.tip').innerHTML = isTouch
+        ? this.heavy
+          ? '<b class="heavy">HEAVY!</b><br/>Hold <b>BRACE</b> with one thumb, press the panel with the other.'
+          : 'Press and hold the panel to raise the green box, let go to drop it. Keep the fish inside!'
+        : this.heavy
+          ? '<b class="heavy">HEAVY!</b><br/>Hold <b>Space</b> to brace while <b>J</b> keeps the box on the fish.'
+          : 'Hold <b>J</b> to raise the green box, let go to drop it. Time with the fish inside adds up. Fill the meter before time runs out!';
+      if (this.braceBtn && this.heavy) this.braceBtn.style.visibility = 'visible';
       this.q('.fishy').innerHTML = fishIcon(this.fish!.colour, 28);
     }
   }
@@ -176,7 +189,7 @@ export class Fishing {
         this.t = 0;
         this.fish = this.catch === 'shark' ? null : this.catch;
         this.q('.bang').style.display = 'block';
-        this.q('.title').textContent = 'A bite! Press J now!';
+        this.q('.title').textContent = isTouch ? 'A bite! Tap now!' : 'A bite! Press J now!';
         audio.sfx('bite');
       }
     } else if (this.phase === 'bite') {

@@ -4,6 +4,7 @@ import { ISLANDS, type IslandData } from '../data/islands';
 import { clearSave, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
+import { baseFov, isTouch } from './mobile';
 import { Fishing } from './fishing';
 import { audio } from './audio';
 import { IslandMode } from './island';
@@ -174,7 +175,8 @@ class Game {
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Phones have 3x screens and small GPUs: 1.5x looks the same and keeps the frame rate up.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
@@ -183,7 +185,7 @@ class Game {
     this.renderer.toneMappingExposure = 0.62;
     document.getElementById('game')!.append(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.3, 3000);
+    this.camera = new THREE.PerspectiveCamera(baseFov(), window.innerWidth / window.innerHeight, 0.3, 3000);
     this.scene.fog = new THREE.Fog(HORIZON, 180, 900);
     this.water.setFog(180, 900);
 
@@ -369,7 +371,7 @@ class Game {
       <div class="bottom">
         <button class="go">${reached ? `Continue at ${reached.name}` : 'Take up the oars'}</button>
         ${reached ? '<button class="new">New voyage</button>' : ''}
-        <p class="small">Row: tap A and D (or Left and Right) in turn. Tap Shift to burst.</p>
+        <p class="small">${isTouch ? 'Row: tap the LEFT and RIGHT oar buttons in turn.' : 'Row: tap A and D (or Left and Right) in turn. Tap Shift to burst.'}</p>
       </div>
     `);
     this.overlay.querySelector('.go')!.addEventListener('click', () => (reached ? this.enterIsland(reached.id, false) : this.startSailing()));
@@ -1250,7 +1252,7 @@ class Game {
     this.camera.lookAt(this.camLook);
     // A burst pulls the view wider while it lasts.
     this.burstKick = Math.max(0, this.burstKick - dt * 2);
-    const fov = 50 + (this.burstOn ? 6 : 0) + this.burstKick * 4;
+    const fov = baseFov() + (this.burstOn ? 6 : 0) + this.burstKick * 4;
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-6 * dt));
       this.camera.updateProjectionMatrix();

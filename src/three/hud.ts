@@ -1,4 +1,5 @@
 import { Chart } from './chart';
+import { installMobile, isTouch, keyButton } from './mobile';
 // HTML overlay for the 3D game: labelled bars, hull planks, coin, compass,
 // distance to the island, banners and big touch oar buttons. Chunky cartoon style.
 
@@ -97,12 +98,16 @@ export class Hud {
         <div class="row"><span class="name">Tilt</span><div class="bar tilt"><i></i></div></div>
         <div class="row"><span class="name">Hull</span><div class="planks"></div></div>
         <div class="row"><span class="name">Coin</span><span class="coin"></span><span class="coin-n">0</span></div>
-        <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span style="opacity:.6;font-weight:500">fish &middot; J to cast</span></div>
+        <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span class="extra" style="opacity:.6;font-weight:500">fish &middot; J to cast</span></div>
       </div>
       <div class="panel dist"><div class="label"><span class="from-t">The wreck</span><span class="dist-t"></span><span class="to-t">Landfall</span></div><div class="track"><div class="fill"></div></div></div>
       <div class="banner"></div>
       <div class="warn"></div>
-      <div class="hint">Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Tap <b>Shift</b> for a burst.</div>
+      <div class="hint">${
+        isTouch
+          ? 'Tap <b>LEFT</b> and <b>RIGHT</b> in turn to row.<br/>Tap one side only to turn that way.'
+          : 'Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Tap <b>Shift</b> for a burst.'
+      }</div>
       ${controlsPanel([
         ['A', '&larr;', 'Left oar'],
         ['D', '&rarr;', 'Right oar'],
@@ -113,7 +118,10 @@ export class Hud {
       ])}
       <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div><div class="oar b">BURST</div>
     `;
+    // Fishing and throwing back are keys on a keyboard; on a phone they get buttons.
+    this.root.append(keyButton('KeyJ', 'FISH', 'fishb'), keyButton('KeyX', 'THROW<br/>BACK', 'throwb'));
     document.body.append(this.root);
+    installMobile();
     const q = (s: string) => this.root.querySelector(s) as HTMLElement;
     this.stamina = q('.stamina');
     this.tilt = q('.tilt');
@@ -129,7 +137,7 @@ export class Hud {
     this.burstButton = q('.oar.b');
     this.oarRight = q('.oar.r');
     this.setMaxHull(maxHull);
-    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) this.root.classList.add('touch');
+    if (isTouch) this.root.classList.add('touch');
   }
 
   setMaxHull(n: number): void {
