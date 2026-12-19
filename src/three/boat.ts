@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { COLOURS, grainTexture, inked, paintedTexture, toon, woodTexture } from './toon';
-import { Person, type Look } from './people';
+import { COLOURS, inked, paintedTexture, toon, woodTexture } from './toon';
+import { HERO_LOOK, Person, SIT_HIP, type Look } from './people';
 
 // A wooden rowboat with one rower facing the stern (rowers face backwards),
 // so the chase camera sees them pull. Faces -Z; about 4.2 units long.
@@ -123,15 +123,17 @@ export class BoatModel {
   readonly body = new THREE.Group(); // pitch and roll for waves and tilt
   private oarSets: OarSet[] = [];
   private crew: Person[] = [];
+  private crewOars: (OarSet | null)[] = [];
   private rod = new THREE.Group();
   private rodHands = [new THREE.Object3D(), new THREE.Object3D()];
   private rodTip = new THREE.Object3D();
   private line: THREE.Line;
   private bob: THREE.Mesh;
   private fishingOn = false;
+  /** Anchor at the rower's hips on the forward thwart; carries the rod when fishing. */
   private rower: THREE.Group;
-  private torso: THREE.Group;
-  private arms: Record<Side, { upper: THREE.Mesh; shoulder: THREE.Vector3 }>;
+  private hero: Person;
+  private lean = 0;
   private swing: Record<Side, number> = { left: 1, right: 1 };
   private lastSwing: Record<Side, number> = { left: 1, right: 1 };
   /** Called with a blade's world position when it enters (1) or leaves (0.6) the water. */
@@ -231,67 +233,20 @@ export class BoatModel {
       const seatZ = (i === 0 ? 0.85 : 1.6) * stretch;
       const p = new Person(c.look);
       p.sit();
-      p.root.position.set(0, DEPTH * 0.62 + 0.03, seatZ);
+      p.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, seatZ - SIT_HIP.z);
       this.body.add(p.root);
       this.crew.push(p);
-      if (c.rowing && stretch > 1) mkOarSet(seatZ + 0.57);
+      this.crewOars.push(c.rowing && stretch > 1 ? mkOarSet(seatZ + 0.57) : null);
     });
 
-    // The rower: sits on the forward thwart facing aft (+Z).
+    // The rower: sits on the forward thwart facing aft (+Z), hands on the oar grips.
     this.rower = new THREE.Group();
     this.rower.position.set(0, DEPTH * 0.62 + 0.03, -0.62);
-    this.torso = new THREE.Group();
-    this.rower.add(this.torso);
-    const shirt = toon(0xffffff, { map: grainTexture('#7d2b26', 18, 'shirt', 64), roughness: 0.95 });
-    const trousers = toon(0xffffff, { map: grainTexture('#3b4a5c', 18, 'trousers', 64), roughness: 0.95 });
-    const skin = toon(COLOURS.skin, { roughness: 0.7 });
-    // Thighs forward toward the stern, shins down to the floor.
-    for (const x of [-0.13, 0.13]) {
-      const thigh = inked(new THREE.CapsuleGeometry(0.085, 0.36, 4, 8), trousers);
-      thigh.rotation.x = Math.PI / 2;
-      thigh.position.set(x, 0.07, 0.25);
-      const shin = inked(new THREE.CapsuleGeometry(0.07, 0.34, 4, 8), trousers);
-      shin.position.set(x, -0.18, 0.5);
-      this.rower.add(thigh, shin);
-    }
-    const chest = inked(new THREE.CapsuleGeometry(0.2, 0.32, 4, 12), shirt);
-    chest.scale.set(1.05, 1, 0.7);
-    chest.position.y = 0.36;
-    const neck = inked(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 8), skin);
-    neck.position.y = 0.68;
-    const head = inked(new THREE.SphereGeometry(0.14, 20, 16), skin);
-    head.scale.set(0.9, 1.08, 1);
-    head.position.y = 0.84;
-    const hair = inked(new THREE.SphereGeometry(0.148, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), toon(COLOURS.hair, { roughness: 0.9 }));
-    hair.position.set(0, 0.87, -0.01);
-    hair.rotation.x = -0.25;
-    const capMat = toon(0x283646, { roughness: 0.9 });
-    const cap = inked(new THREE.SphereGeometry(0.155, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), capMat);
-    cap.position.set(0, 0.9, 0);
-    const brim = inked(new THREE.CylinderGeometry(0.1, 0.12, 0.015, 12, 1, false, -Math.PI / 2, Math.PI), capMat);
-    brim.position.set(0, 0.93, 0.1);
-    brim.rotation.x = 0.1;
-    const nose = inked(new THREE.ConeGeometry(0.025, 0.06, 6), skin);
-    nose.rotation.x = Math.PI / 2;
-    nose.position.set(0, 0.83, 0.14);
-    this.torso.add(chest, neck, head, hair, cap, brim, nose);
-    for (const x of [-0.05, 0.05]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), toon(0x1a1a1a, { roughness: 0.2 }));
-      eye.position.set(x, 0.86, 0.125);
-      this.torso.add(eye);
-    }
-    // Arms: one capsule from the shoulder to the oar grip, re-aimed every frame.
-    const mkArm = (side: Side) => {
-      const sgn = side === 'left' ? -1 : 1;
-      const upper = inked(new THREE.CapsuleGeometry(0.06, 1, 4, 8), shirt);
-      const hand = inked(new THREE.SphereGeometry(0.06, 8, 6), skin);
-      hand.position.y = 0.5;
-      upper.add(hand);
-      this.rower.add(upper);
-      return { upper, shoulder: new THREE.Vector3(sgn * 0.22, 0.56, 0) };
-    };
-    this.arms = { left: mkArm('left'), right: mkArm('right') };
     this.body.add(this.rower);
+    this.hero = new Person(HERO_LOOK);
+    this.hero.sit();
+    this.hero.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, -0.55 - SIT_HIP.z);
+    this.body.add(this.hero.root);
 
     // A fishing rod stowed along the floorboards; the rower picks it up to fish.
     const cork = toon(0xb08a5a, { roughness: 0.9 });
@@ -391,26 +346,21 @@ export class BoatModel {
         : exhausted
           ? 0.3
           : 0;
-    this.torso.rotation.x += (lean - this.torso.rotation.x) * Math.min(1, dt * 12);
-    for (const c of this.crew) c.sit(this.torso.rotation.x);
-
-    // Aim each arm from the (leaning) shoulder at its oar's grip.
+    this.lean += (lean - this.lean) * Math.min(1, dt * 12);
+    // Hands follow the oar grips, or the rod when fishing. Facing the stern, the rower's
+    // left hand is on the boat's starboard (+X, 'right') oar.
     this.body.updateMatrixWorld(true);
-    const shoulder = new THREE.Vector3();
-    const grip = new THREE.Vector3();
-    const xAxis = new THREE.Vector3(1, 0, 0);
-    const yAxis = new THREE.Vector3(0, 1, 0);
-    for (const side of ['left', 'right'] as Side[]) {
-      const arm = this.arms[side];
-      shoulder.copy(arm.shoulder).applyAxisAngle(xAxis, this.torso.rotation.x);
-      if (this.fishingOn) this.rodHands[side === 'left' ? 0 : 1].getWorldPosition(grip);
-      else this.oarSets[0].grips[side].getWorldPosition(grip);
-      this.rower.worldToLocal(grip);
-      const dir = grip.sub(shoulder);
-      const len = Math.max(0.2, dir.length());
-      arm.upper.position.copy(shoulder).addScaledVector(dir, 0.5);
-      arm.upper.quaternion.setFromUnitVectors(yAxis, dir.normalize());
-      arm.upper.scale.set(1, len / 1.12, 1);
-    }
+    this.hero.sit(this.lean + 0.15);
+    this.hero.reachFor('left', this.fishingOn ? this.rodHands[0] : this.oarSets[0].grips.right);
+    this.hero.reachFor('right', this.fishingOn ? this.rodHands[1] : this.oarSets[0].grips.left);
+    this.hero.update(dt, false);
+    this.crew.forEach((c, i) => {
+      c.sit(this.lean + 0.15);
+      // Hired rowers pull their own pair of oars.
+      const set = this.crewOars[i];
+      c.reachFor('left', set ? set.grips.right : null);
+      c.reachFor('right', set ? set.grips.left : null);
+      c.update(dt, false);
+    });
   }
 }
