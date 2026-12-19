@@ -1,3 +1,4 @@
+import { fishById } from '../data/fish';
 // The save game lives in localStorage. Landing on an island saves silently.
 // New fields get defaults when an older save is loaded, so saves from the first slice still work.
 
@@ -57,6 +58,18 @@ export function writeSave(data: SaveData): void {
 }
 
 /** Add earned coin and count it toward the voyage stats. */
+/** Throw the cheapest catch in the hold back into the sea. Returns its name, or null if the hold is empty. */
+export function throwBackCheapest(data: SaveData): string | null {
+  if (data.hold.length === 0) return null;
+  let best = 0;
+  for (let i = 1; i < data.hold.length; i++) {
+    if ((fishById(data.hold[i])?.price ?? 0) < (fishById(data.hold[best])?.price ?? 0)) best = i;
+  }
+  const [id] = data.hold.splice(best, 1);
+  writeSave(data);
+  return fishById(id)?.name ?? 'fish';
+}
+
 export function earn(data: SaveData, amount: number): void {
   data.coin += amount;
   data.stats.coinEarned += amount;

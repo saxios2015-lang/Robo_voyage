@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LEGS, type LegData, type Squid, type WaveTrigger } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
-import { clearSave, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
+import { clearSave, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
 import { Fishing } from './fishing';
@@ -254,6 +254,7 @@ class Game {
       if (left.includes(e.code)) this.stroke('left');
       else if (right.includes(e.code)) this.stroke('right');
       else if (e.code === 'KeyJ' && this.state === 'sailing' && !this.fishing) this.startFishing();
+      else if (e.code === 'KeyX' && this.state === 'sailing' && !this.fishing) this.throwBack();
       else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
         (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
       }
@@ -705,7 +706,7 @@ class Game {
     this.save = loadSave() ?? this.save;
     const cap = shipByGrade(this.save.shipGrade).hold;
     if (this.save.hold.length >= cap) {
-      this.hud.showBanner('Your hold is full', 1400);
+      this.hud.showBanner('Your hold is full. X throws one back', 1800);
       return;
     }
     this.boat.setFishing(true);
@@ -723,6 +724,14 @@ class Game {
       this.save.stats.fish += 1;
       writeSave(this.save);
     });
+  }
+
+  /** X: toss the cheapest catch overboard to make room. */
+  private throwBack(): void {
+    this.save = loadSave() ?? this.save;
+    const name = throwBackCheapest(this.save);
+    this.hud.showBanner(name ? `Threw back a ${name.toLowerCase()}` : 'Your hold is empty', 1400);
+    if (name) this.splash(3);
   }
 
   private islandTarget(): { x: number; y: number } {
