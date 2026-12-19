@@ -297,7 +297,7 @@ export const LEGS: LegData[] = [
       // Rocks strewn across the approach to the island: weave through them to land.
       { kind: 'rocks', rocks: [{ x: 560, y: 360, r: 10 }, { x: 880, y: 350, r: 11 }, { x: 470, y: 440, r: 9 }, { x: 980, y: 460, r: 10 }, { x: 640, y: 520, r: 8 }, { x: 820, y: 560, r: 9 }, { x: 380, y: 600, r: 10 }, { x: 1080, y: 620, r: 9 }, { x: 700, y: 680, r: 11 }, { x: 520, y: 740, r: 9 }, { x: 930, y: 760, r: 10 }, { x: 300, y: 500, r: 8 }, { x: 1150, y: 420, r: 9 }, { x: 760, y: 420, r: 7 }] },
       // 1. A side current: cut across it at an angle.
-      { kind: 'current', y: 4950, height: 220, dx: -1, dy: 0.15, strength: 30 },
+      { kind: 'current', y: 4950, height: 220, dx: -1, dy: 0.15, strength: 48 },
       // Off to the right: a cliff with something glinting at its foot, behind spikes.
       { kind: 'cliff', x: 1300, y0: 3800, y1: 4750, loot: { id: 'l1-cliff', x: 1284, y: 4330 } },
       {
@@ -320,6 +320,15 @@ export const LEGS: LegData[] = [
           { x: 990, y: 3420, r: 12 },
           { x: 600, y: 3520, r: 9 },
           { x: 930, y: 3110, r: 10 },
+        ],
+      },
+      // Reefs scattered under the storm: hard to see in the rain, so pick your line early.
+      {
+        kind: 'rocks',
+        rocks: [
+          { x: 180, y: 2420, r: 10 }, { x: 470, y: 2380, r: 11 }, { x: 800, y: 2470, r: 10 }, { x: 1110, y: 2410, r: 9 },
+          { x: 260, y: 2760, r: 9 }, { x: 1080, y: 2800, r: 11 }, { x: 250, y: 3050, r: 10 }, { x: 300, y: 3700, r: 10 },
+          { x: 660, y: 3720, r: 11 }, { x: 1040, y: 3740, r: 10 }, { x: 120, y: 3600, r: 8 },
         ],
       },
       // A storm cell rolling across the middle of the crossing: wait for it to pass or dodge it.
