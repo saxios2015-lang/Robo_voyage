@@ -364,6 +364,32 @@ function palm(seed: number): THREE.Group {
   return g;
 }
 
+/** A northern pine: a straight trunk and tiers of dark needles, snow on the tops of a few. */
+function pine(seed: number): THREE.Group {
+  const g = new THREE.Group();
+  const h = 6.5 + (seed % 7) * 0.45;
+  const trunk = inked(new THREE.CylinderGeometry(0.16, 0.3, h, 8), toon(0xffffff, { map: woodTexture('#5a4030', 10, 'pine'), roughness: 0.95 }));
+  trunk.position.y = h / 2;
+  g.add(trunk);
+  const needles = toon(0x2c4a30, { roughness: 0.85 });
+  const snowy = toon(0xe8eef0, { roughness: 0.7 });
+  const tiers = 5;
+  for (let i = 0; i < tiers; i++) {
+    const k = i / (tiers - 1);
+    const r = 2.1 * (1 - k * 0.75);
+    const cone = inked(new THREE.ConeGeometry(r, 2.2, 9), needles);
+    cone.position.y = h * 0.32 + k * h * 0.62;
+    cone.rotation.y = seed + i;
+    g.add(cone);
+    if ((seed + i) % 3 === 0) {
+      const cap = inked(new THREE.ConeGeometry(r * 0.72, 0.7, 9), snowy);
+      cap.position.y = cone.position.y + 0.62;
+      g.add(cap);
+    }
+  }
+  return g;
+}
+
 function hut(width: number): THREE.Group {
   const g = new THREE.Group();
   const planks = woodTexture('#8b6a48', 8, 'hut');
@@ -447,9 +473,12 @@ export function island(isle: IslandData): THREE.Group {
   geo.translate((cols * ISLE_TILE) / 2, 0, (rows * ISLE_TILE) / 2);
   const p = geo.attributes.position;
   const colour: number[] = [];
-  const sand = new THREE.Color(COLOURS.sand);
-  const grass = new THREE.Color(COLOURS.grass);
-  const wet = new THREE.Color(0x8f7b5c);
+  // A northern island has grey shingle, dark heath and frost on the high ground.
+  const north = isle.climate === 'north';
+  const sand = new THREE.Color(north ? 0xa8a090 : COLOURS.sand);
+  const grass = new THREE.Color(north ? 0x4a5e3a : COLOURS.grass);
+  const wet = new THREE.Color(north ? 0x6a665c : 0x8f7b5c);
+  const frost = new THREE.Color(0xe4ecee);
   const tmp = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
@@ -458,6 +487,11 @@ export function island(isle: IslandData): THREE.Group {
     // A little ground noise so slopes aren't perfectly smooth.
     p.setY(i, y + Math.sin(x * 0.9) * Math.cos(z * 1.1) * 0.08 * m);
     tmp.copy(m > 0.42 ? sand : wet).lerp(grass, THREE.MathUtils.smoothstep(gm, 0.35, 0.65));
+    if (north) {
+      // Old snow lies in a few patches on the heath, not on the shore.
+      const patch = Math.sin(x * 0.21 + z * 0.13) * Math.cos(z * 0.27 - x * 0.09) + Math.sin(x * 0.7 + z * 0.5) * 0.15;
+      tmp.lerp(frost, THREE.MathUtils.smoothstep(patch, 0.45, 0.7) * THREE.MathUtils.smoothstep(gm, 0.6, 0.95) * 0.75);
+    }
     tmp.offsetHSL(0, 0, Math.sin(x * 0.37 + z * 0.21) * 0.03);
     colour.push(tmp.r, tmp.g, tmp.b);
   }
@@ -478,7 +512,7 @@ export function island(isle: IslandData): THREE.Group {
       const cx = (c + 0.5) * ISLE_TILE;
       const cz = (r + 0.5) * ISLE_TILE;
       if (ch === 'T') {
-        const t = palm(r * 31 + c * 17);
+        const t = north ? pine(r * 31 + c * 17) : palm(r * 31 + c * 17);
         t.position.set(cx, islandHeight(isle, cx, cz) - 0.1, cz);
         t.rotation.y = (r * 31 + c * 17) % 6;
         g.add(t);

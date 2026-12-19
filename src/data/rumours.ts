@@ -17,11 +17,20 @@ export const RUMOURS: Record<number, string[]> = {
     'They say the king is building a great ship at Southampton, bigger than any cog afloat.',
   ],
   3: [
+    'North of here the water turns cold. Ice drifts down from the top of the world, and in fog you will not see a berg until it is on you.',
+    'Waterspouts come down from the squalls past the kelp. Row across their path, never into it.',
+    'The kelp off this shore fouls oars. Keep to the clear channel, or burst through it.',
     'Whales come up under small boats here. Watch for rings of bubbles and row out of them.',
-    'Nobody has charted the sea past Whalebone Cay. Not yet.',
     'A balinger can row into the wind and sail before it. The best boat a free man can own.',
     'Old Aldous held the tiller of a cog through the great storm of ninety-seven.',
     'Feed your crew and pay them on time. I have seen a hungry crew take a man\'s purse and walk.',
+  ],
+  4: [
+    'Nobody here has rowed further than the ice. Beyond Skerry Holm is anyone\'s guess.',
+    'A good helmsman is worth two rowers among the ice.',
+    'They say the pines here were planted by a hermit monk who never spoke a word.',
+    'A cog put in last spring from Bergen. Her master swore the sea past here has no end.',
+    'Keep your carpenter fed. Ice opens seams that you will not notice till your feet are wet.',
   ],
 };
 

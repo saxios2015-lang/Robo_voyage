@@ -14,6 +14,7 @@ import { crewById } from '../data/crew';
 import { crewLook } from './people';
 import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
+import { NorthSea } from './northsea';
 import { DayNight, setTimeOfDay } from './daynight';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
@@ -126,6 +127,8 @@ class Game {
   /** Whales, sirens, the pirate sloop and sharks on this leg. */
   private life = new SeaLife(this.scene);
   private lifeHost!: LifeHost;
+  /** Ice, waterspouts and kelp on the cold northern crossing. */
+  private north = new NorthSea();
   private rain = rainDrops();
   private storm = false;
   private flash = 0;
@@ -351,7 +354,8 @@ class Game {
       }
     }
     this.rockFoam.push(...this.life.load(leg, add));
-    this.setWeather(leg.weather ?? 'clear');
+    this.rockFoam.push(...this.north.load(leg, add));
+    this.setWeather(leg.weather ?? 'clear', leg.cold ?? false);
     this.islandGroup = island(isle);
     this.islandGroup.position.set(leg.island.x * S, 0, leg.island.y * S);
     add(this.islandGroup);
@@ -493,6 +497,7 @@ class Game {
     this.warnedWhirls.clear();
     this.releaseSquid();
     this.life.reset();
+    this.north.reset();
     this.rough = null;
     for (const q of this.squids) q.rest = 0;
     if (this.deep.active) {
@@ -546,7 +551,10 @@ class Game {
     const tired = this.burstOn ? TUNE.burstThrust : 1;
     if (this.burstOn) this.splash(4);
     // A bigger boat glides faster, and every hired rower pulls with you.
-    const thrust = TUNE.strokeImpulse * quality * tired * this.outfit.speedMul * (1 + 0.22 * this.outfit.rowers);
+    // In kelp the blades foul in the weed: a burst tears through it better.
+    const weed = this.north.kelpAt(this.pos.x, this.pos.y) * (this.burstOn ? 0.25 : 0.45);
+    this.north.stroke(this.pos.x, this.pos.y);
+    const thrust = TUNE.strokeImpulse * quality * tired * this.outfit.speedMul * (1 + 0.22 * this.outfit.rowers) * (1 - weed);
     this.vel.x += Math.sin(this.heading) * thrust;
     this.vel.y += -Math.cos(this.heading) * thrust;
 
@@ -614,6 +622,7 @@ class Game {
           adrift: this.adrift.filter((a) => a.p.kind !== 'bottle').map((a) => a.p),
           islandName: this.isle.name,
           life: this.life.marks(),
+          north: this.north.marks(),
         },
         this.elapsed,
       );
@@ -765,6 +774,11 @@ class Game {
 
     // Siren rocks are solid too.
     for (const r of this.life.rocks()) this.bumpRock(r);
+    // Ice is as hard as rock, and it drifts.
+    for (const r of this.north.rocks()) this.bumpRock(r);
+    // Kelp drags at the hull.
+    const kelp = this.north.kelpAt(this.pos.x, this.pos.y);
+    if (kelp > 0) this.vel.multiplyScalar(Math.exp(-0.3 * kelp * dt));
 
     if (this.grab) {
       // Held fast: the boat stops dead and the squid rocks it toward a capsize.
@@ -1433,21 +1447,23 @@ class Game {
     this.tentacles.visible = false;
   }
 
-  private setWeather(w: 'clear' | 'storm'): void {
+  private setWeather(w: 'clear' | 'storm', cold = this.leg?.cold ?? false): void {
     this.storm = w === 'storm';
-    this.renderer.toneMappingExposure = this.storm ? 0.42 : 0.62;
+    // Cold northern water: a paler, greyer sky, a weaker sun and a nearer haze.
+    const chill = cold && !this.storm;
+    this.renderer.toneMappingExposure = this.storm ? 0.42 : chill ? 0.58 : 0.62;
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.set(this.storm ? 0x5d6b78 : HORIZON);
-    fog.near = this.storm ? 90 : 180;
-    fog.far = this.storm ? 520 : 900;
+    fog.color.set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : HORIZON);
+    fog.near = this.storm ? 90 : chill ? 140 : 180;
+    fog.far = this.storm ? 520 : chill ? 720 : 900;
     // Overcast: a flat grey sky, no sun path on the water, greyer reflections.
     this.skyDome.visible = !this.storm;
     this.scene.background = this.storm ? new THREE.Color(0x5d6b78) : null;
-    this.sun.intensity = this.storm ? 1.1 : 3.2;
+    this.sun.intensity = this.storm ? 1.1 : chill ? 2.4 : 3.2;
     const wu = this.water.uniforms;
-    (wu.uSunColour.value as THREE.Color).setRGB(...((this.storm ? [0.08, 0.08, 0.09] : [1.0, 0.93, 0.8]) as [number, number, number]));
-    (wu.uZenith.value as THREE.Color).set(this.storm ? 0x4a5662 : ZENITH);
-    (wu.uHorizon.value as THREE.Color).set(this.storm ? 0x5d6b78 : HORIZON);
+    (wu.uSunColour.value as THREE.Color).setRGB(...((this.storm ? [0.08, 0.08, 0.09] : chill ? [0.85, 0.88, 0.9] : [1.0, 0.93, 0.8]) as [number, number, number]));
+    (wu.uZenith.value as THREE.Color).set(this.storm ? 0x4a5662 : chill ? 0x4d7896 : ZENITH);
+    (wu.uHorizon.value as THREE.Color).set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : HORIZON);
     wu.uFogNear.value = fog.near;
     wu.uFogFar.value = fog.far;
     this.fogBase = { near: fog.near, far: fog.far, colour: fog.color.clone() };
@@ -1523,6 +1539,7 @@ class Game {
     }
     this.deep.update(dt, this.elapsed, this.sea, this.pos.x * S, this.pos.y * S);
     this.life.tick(dt, this.elapsed, this.sea, this.lifeHost);
+    this.north.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
@@ -1591,6 +1608,7 @@ class Game {
       if (this.state === 'sailing') this.simulate(1 / 30);
       this.updateWaves(1 / 30);
       this.life.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
+      this.north.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.syncBoat(1 / 30);
       this.updateCamera(1 / 30);
     }
