@@ -49,7 +49,7 @@ export class Fishing {
   private biteAt: number;
   private fish: FishData | null = null;
   /** Decided when the line goes in. */
-  private catch: Catch = rollCatch();
+  private catch: Catch;
   private shark = false;
   private holding = false;
   /** Space held: needed to make headway on a heavy fish. */
@@ -69,6 +69,7 @@ export class Fishing {
     private where: 'island' | 'sea',
     private onDone: (r: FishingResult) => void,
   ) {
+    this.catch = rollCatch(where);
     if (!document.getElementById('fish-css')) {
       const s = document.createElement('style');
       s.id = 'fish-css';

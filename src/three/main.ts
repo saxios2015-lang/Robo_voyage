@@ -26,6 +26,8 @@ type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
  * the boat (strokes, currents, whirlpools, waves) is scaled by it so the sea stays
  * as hard to row against as before, just slower.
  */
+/** Map px from the island's centre that count as its shallows for fishing. */
+const SHALLOWS_RANGE = 450;
 const PACE = 0.2;
 
 const TUNE = {
@@ -925,7 +927,10 @@ class Game {
       return;
     }
     this.boat.setFishing(true);
-    this.fishing = new Fishing('sea', (r) => {
+    // Island shallows only hold crabs and small fish; the big ones are out in the ocean.
+    const shallows = Math.hypot(this.pos.x - (this.leg.island.x + 120), this.pos.y - (this.leg.island.y + 68)) < SHALLOWS_RANGE;
+    if (shallows) this.hud.showBanner('Shallow water: only crabs and small fish here', 1800);
+    this.fishing = new Fishing(shallows ? 'island' : 'sea', (r) => {
       this.fishing = null;
       this.boat.setFishing(false);
       if (r.shark && this.state === 'sailing') {

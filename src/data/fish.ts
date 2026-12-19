@@ -50,11 +50,22 @@ export const CATCH_ODDS: { catch: string | null; chance: number }[] = [
   { catch: 'shark', chance: 0.01 },
 ];
 
+/**
+ * Near an island (on it, or in the shallows around it) only crabs and small fish
+ * bite (stefanos): bass, tuna and sharks live out in the open ocean. Crab and
+ * small fish keep their ocean odds; the bass/tuna/shark share becomes nothing.
+ */
+export const SHALLOWS_ODDS: { catch: string | null; chance: number }[] = [
+  { catch: null, chance: 0.46 },
+  { catch: 'smallfish', chance: 0.25 },
+  { catch: 'crab', chance: 0.29 },
+];
+
 export type Catch = FishData | 'shark' | null;
 
-export function rollCatch(rand: () => number = Math.random): Catch {
+export function rollCatch(where: 'island' | 'sea' = 'sea', rand: () => number = Math.random): Catch {
   let r = rand();
-  for (const o of CATCH_ODDS) {
+  for (const o of where === 'island' ? SHALLOWS_ODDS : CATCH_ODDS) {
     r -= o.chance;
     if (r < 0) return o.catch === 'shark' ? 'shark' : o.catch ? fishById(o.catch)! : null;
   }
