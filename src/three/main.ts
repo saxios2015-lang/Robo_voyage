@@ -12,6 +12,7 @@ import { shipByGrade } from '../data/ships';
 import { crewById } from '../data/crew';
 import { crewLook } from './people';
 import { DeepSquid } from './leviathan';
+import { SeaLife, type LifeHost } from './creatures';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
 import { ISLE_TILE, S, adrift, cliffWall, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
@@ -115,6 +116,9 @@ class Game {
   private deep = new DeepSquid();
   private deepDone = false;
   private deepLift = 0;
+  /** Whales, sirens, the pirate sloop and sharks on this leg. */
+  private life = new SeaLife(this.scene);
+  private lifeHost!: LifeHost;
   private rain = rainDrops();
   private storm = false;
   private flash = 0;
@@ -213,6 +217,24 @@ class Game {
       this.isleMode.resize();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
+    this.lifeHost = {
+      pos: this.pos,
+      vel: this.vel,
+      heading: () => this.heading,
+      turn: (rad) => (this.heading += rad),
+      sailing: () => this.state === 'sailing',
+      hold: () => this.save.hold.length,
+      lookout: () => this.outfit.lookout,
+      hit: (banner, tilt) => {
+        if (this.invulnerable > 0 || this.state !== 'sailing') return;
+        this.tilt += tilt;
+        this.damage(1);
+        if (this.hull > 0 && this.state === 'sailing') this.hud.showBanner(banner, 2200);
+      },
+      banner: (text, ms) => this.hud.showBanner(text, ms),
+      splash: (at, k) => this.bladeSplash(at, k),
+      shake: (k) => (this.shake = Math.max(this.shake, k)),
+    };
     this.bindInput();
     this.loadLeg(1);
     this.showTitle();
@@ -312,6 +334,7 @@ class Game {
         this.flotsam.push({ m, x, z, spin: (Math.random() - 0.5) * 0.2, vx: (Math.random() - 0.5) * 0.3, vz: (Math.random() - 0.5) * 0.3 });
       }
     }
+    this.rockFoam.push(...this.life.load(leg, add));
     this.setWeather(leg.weather ?? 'clear');
     this.islandGroup = island(isle);
     this.islandGroup.position.set(leg.island.x * S, 0, leg.island.y * S);
@@ -421,6 +444,7 @@ class Game {
     this.hull = this.maxHull;
     this.warnedWhirls.clear();
     this.releaseSquid();
+    this.life.reset();
     for (const q of this.squids) q.rest = 0;
     if (this.deep.active) {
       this.deep.stop();
@@ -539,6 +563,7 @@ class Game {
           loot: this.cliffLoot.map((c) => c.h.loot),
           adrift: this.adrift.filter((a) => a.p.kind !== 'bottle').map((a) => a.p),
           islandName: this.isle.name,
+          life: this.life.marks(),
         },
         this.elapsed,
       );
@@ -623,23 +648,7 @@ class Game {
           this.tilt += 28 * k * dt;
         }
       } else if (h.kind === 'rocks') {
-        for (const r of h.rocks) {
-          const dx = this.pos.x - r.x;
-          const dy = this.pos.y - r.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const reach = r.r + 7;
-          if (d < reach) {
-            const nx = dx / d;
-            const ny = dy / d;
-            this.pos.set(r.x + nx * reach, r.y + ny * reach);
-            const vn = this.vel.x * nx + this.vel.y * ny;
-            if (vn < 0) {
-              this.vel.x -= 1.6 * vn * nx;
-              this.vel.y -= 1.6 * vn * ny;
-            }
-            if (this.invulnerable <= 0) this.damage(1);
-          }
-        }
+        for (const r of h.rocks) this.bumpRock(r);
       } else if (h.kind === 'squid') {
         const sq = this.squids.find((q) => q.h === h);
         if (!sq) continue;
@@ -662,6 +671,9 @@ class Game {
         }
       }
     }
+
+    // Siren rocks are solid too.
+    for (const r of this.life.rocks()) this.bumpRock(r);
 
     if (this.grab) {
       // Held fast: the boat stops dead and the squid rocks it toward a capsize.
@@ -703,6 +715,24 @@ class Game {
 
     if (this.tilt >= 100) return this.capsize('Capsized!');
     this.checkLanding();
+  }
+
+  /** Bounce off a rock, and lose a plank unless just hit. */
+  private bumpRock(r: { x: number; y: number; r: number }): void {
+    const dx = this.pos.x - r.x;
+    const dy = this.pos.y - r.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const reach = r.r + 7;
+    if (d >= reach) return;
+    const nx = dx / d;
+    const ny = dy / d;
+    this.pos.set(r.x + nx * reach, r.y + ny * reach);
+    const vn = this.vel.x * nx + this.vel.y * ny;
+    if (vn < 0) {
+      this.vel.x -= 1.6 * vn * nx;
+      this.vel.y -= 1.6 * vn * ny;
+    }
+    if (this.invulnerable <= 0) this.damage(1);
   }
 
   private spawnWave(from: 'east' | 'west' | 'north', speed: number, strength: number): void {
@@ -1108,7 +1138,12 @@ class Game {
     this.save = loadSave() ?? this.save;
     const name = throwBackCheapest(this.save);
     this.hud.showBanner(name ? `Threw back a ${name.toLowerCase()}` : 'Your hold is empty', 1400);
-    if (name) this.splash(3);
+    if (name) {
+      this.splash(3);
+      const bx = this.pos.x - Math.sin(this.heading) * 30;
+      const by = this.pos.y + Math.cos(this.heading) * 30;
+      if (this.life.distract(bx, by)) this.hud.showBanner(`Threw back a ${name.toLowerCase()}. The sharks go after it!`, 2200);
+    }
   }
 
   private islandTarget(): { x: number; y: number } {
@@ -1381,6 +1416,7 @@ class Game {
       });
     }
     this.deep.update(dt, this.elapsed, this.sea, this.pos.x * S, this.pos.y * S);
+    this.life.tick(dt, this.elapsed, this.sea, this.lifeHost);
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
@@ -1443,6 +1479,7 @@ class Game {
       this.elapsed += 1 / 30;
       if (this.state === 'sailing') this.simulate(1 / 30);
       this.updateWaves(1 / 30);
+      this.life.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.syncBoat(1 / 30);
       this.updateCamera(1 / 30);
     }

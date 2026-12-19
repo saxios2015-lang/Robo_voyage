@@ -11,7 +11,7 @@ export type Scene = 'title' | 'sea' | 'island' | 'silent';
 export type Sfx =
   | 'oar' | 'oarWeak' | 'waveWarn' | 'waveHit' | 'rockHit' | 'capsize' | 'breath' | 'arrive'
   | 'cast' | 'bite' | 'hooked' | 'catch' | 'escape'
-  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf';
+  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark';
 
 const MUTE_KEY = 'rowboat-voyage-muted';
 
@@ -273,6 +273,37 @@ class AudioEngine {
         this.tone(t, { type: 'sine', from: 48, to: 36, attack: 1.2, length: 4.5, gain: 0.45 }, out);
         this.tone(t + 0.4, { type: 'triangle', from: 72, to: 55, attack: 1.0, length: 3.2, gain: 0.08, lp: 300 }, out);
         this.noiseBurst(t + 0.3, { type: 'lowpass', from: 260, to: 120, q: 0.7, attack: 1.6, length: 4.0, gain: 0.3 }, out);
+        break;
+      case 'whale':
+        // A long, rising and falling whale moan, then the rush of a breach.
+        this.tone(t, { type: 'sine', from: 180, to: 320, attack: 0.6, length: 2.2, gain: 0.16 * s }, out);
+        this.tone(t + 1.4, { type: 'sine', from: 330, to: 150, attack: 0.4, length: 1.8, gain: 0.12 * s }, out);
+        this.tone(t, { type: 'triangle', from: 90, to: 160, attack: 0.6, length: 2.4, gain: 0.05 * s, lp: 500 }, out);
+        break;
+      case 'blow':
+        // A whale breaking the surface: a huge splash and the spout's hiss.
+        this.noiseBurst(t, { type: 'lowpass', from: 4000, to: 250, q: 0.5, attack: 0.02, length: 2.4, gain: 0.9 * s }, out);
+        this.noiseBurst(t + 0.1, { type: 'highpass', from: 2200, to: 900, q: 0.6, attack: 0.15, length: 1.2, gain: 0.25 * s }, out);
+        this.tone(t, { type: 'sine', from: 70, to: 28, attack: 0.02, length: 1.4, gain: 0.6 * s }, out);
+        break;
+      case 'siren': {
+        // Far-off voices without words: a slow, wavering melody in fifths.
+        const notes = [69, 72, 76, 74, 72];
+        notes.forEach((n, i) => {
+          const f = hz(n);
+          this.tone(t + i * 0.55, { type: 'sine', from: f, to: f * 1.01, attack: 0.25, length: 0.9, gain: 0.06 * s }, out);
+          this.tone(t + i * 0.55, { type: 'sine', from: f * 1.5, to: f * 1.49, attack: 0.3, length: 0.8, gain: 0.025 * s }, out);
+        });
+        break;
+      }
+      case 'cannon':
+        // A distant boom with a long rumble.
+        this.tone(t, { type: 'sine', from: 90, to: 32, attack: 0.005, length: 1.2, gain: 0.7 * s }, out);
+        this.noiseBurst(t, { type: 'lowpass', from: 1800, to: 120, q: 0.6, attack: 0.005, length: 1.6, gain: 0.6 * s }, out);
+        break;
+      case 'shark':
+        // Two low notes, again and again: something circling.
+        [40, 41, 40, 41].forEach((n, i) => this.tone(t + i * 0.32, { type: 'triangle', from: hz(n), to: hz(n), attack: 0.02, length: 0.26, gain: 0.22 * s, lp: 400 }, out));
         break;
       case 'breath':
         this.noiseBurst(t, { type: 'bandpass', from: 900, to: 700, q: 2, attack: 0.15, length: 0.5, gain: 0.08 }, out);
