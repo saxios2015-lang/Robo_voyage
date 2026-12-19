@@ -125,6 +125,8 @@ class Game {
   private deep = new DeepSquid();
   private deepDone = false;
   private deepLift = 0;
+  /** When the giant squid turns on the boat (leg 2), in game seconds; Infinity if it won't. */
+  private deepAttackAt = Infinity;
   /** Whales, sirens, the pirate sloop and sharks on this leg. */
   private life = new SeaLife(this.scene);
   private lifeHost!: LifeHost;
@@ -297,7 +299,7 @@ class Game {
       this.legObjects.push(o);
     };
     let seed = 1;
-    for (const h of leg.hazards) {
+    for (let h of leg.hazards) {
       if (h.kind === 'rocks') {
         for (const r of h.rocks) {
           const m = h.spiky ? spikes(r.r * S * 1.2, seed++) : rock(r.r * S * 1.3, seed++);
@@ -311,6 +313,11 @@ class Game {
       } else if (h.kind === 'current') {
         this.sea.bands.push({ z0: h.y * S, z1: (h.y + h.height) * S, x0: (h.x0 ?? -1e5) * S, x1: (h.x1 ?? 1e5) * S, dx: h.dx, dz: h.dy });
       } else if (h.kind === 'stormcell') {
+        // On the later legs every crossing brings its storm somewhere else, bigger or smaller.
+        if (leg.randomStorms) {
+          const speed = (6 + Math.random() * 8) * (Math.random() < 0.5 ? -1 : 1);
+          h = { ...h, x: Math.random() * leg.width, y: leg.height * (0.2 + Math.random() * 0.6), radius: Math.round(h.radius * (0.55 + Math.random() * 0.9)), speed };
+        }
         const art = stormCellArt(h.radius * S);
         add(art.g);
         this.cells.push({ h, x: h.x, dir: Math.sign(h.speed) || 1, g: art.g, rain: art.rain, bolt: art.bolt, boltT: 0, nextBolt: 2, nextSwell: 3, warned: false });
@@ -502,6 +509,7 @@ class Game {
     this.patchAt = Infinity;
     this.warnedWhirls.clear();
     this.releaseSquid();
+    this.deepAttackAt = Infinity;
     this.life.reset();
     this.north.reset();
     this.rough = null;
@@ -807,12 +815,19 @@ class Game {
 
     // Set piece: past the storm, with the island in sight, something vast glides under the boat.
     if (!this.deepDone && leg.squidPass && this.pos.y < leg.squidPass.y && !this.inCell) this.summonDeep();
+    // On leg 2 the giant squid turns on the boat as it comes alongside.
+    if (this.elapsed > this.deepAttackAt) {
+      this.deepAttackAt = Infinity;
+      if (this.deep.active && !this.grab) this.deepAttack();
+    }
 
     if (this.elapsed > this.nextRandomWave) {
       const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
       if (!nearWhirl && this.waves.length === 0) {
         const from = (['east', 'west', 'north'] as const)[Math.floor(Math.random() * 3)];
-        this.spawnWave(from, 55, 0.6);
+        // On the harder crossings some random swells come as full-size waves.
+        const big = Math.random() < (leg.waves?.bigShare ?? 0);
+        this.spawnWave(from, big ? 64 : 55, big ? 1 : 0.6);
       }
       this.scheduleRandomWave();
     }
@@ -1442,12 +1457,27 @@ class Game {
 
   private summonDeep(): void {
     this.deepDone = true;
+    if (this.leg.squidPass?.attack) this.deepAttackAt = this.elapsed + 6;
     this.deep.start(this.pos.x * S, this.pos.y * S, this.heading, Math.random() < 0.5 ? -1 : 1);
     audio.sfx('deep');
     this.hud.showBanner('Something vast is moving beneath the water...', 3200);
     setTimeout(() => {
-      if (this.deep.active) this.hud.showBanner('A giant squid! Keep still and let it pass.', 2800);
+      if (this.deep.active && !this.leg.squidPass?.attack) this.hud.showBanner('A giant squid! Keep still and let it pass.', 2800);
     }, 5000);
+  }
+
+  /** The giant squid lashes the boat (one plank) and wraps its arms round her: row hard to break free. */
+  private deepAttack(): void {
+    if (this.state !== 'sailing') return;
+    if (this.invulnerable <= 0) this.damage(1);
+    if (this.state !== 'sailing') return;
+    const h: Squid = { kind: 'squid', x: this.pos.x, y: this.pos.y, radius: 0 };
+    this.grab = { sq: { h, patch: new THREE.Mesh(), rest: 0 }, strokes: 0, t: 0 };
+    this.tentacles.visible = true;
+    this.shake = 1;
+    audio.sfx('deep');
+    audio.sfx('waveHit', { strength: 0.8 });
+    this.hud.showBanner('The giant squid attacks! Row hard to break free!', 2800);
   }
 
   private releaseSquid(): void {

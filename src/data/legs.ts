@@ -211,13 +211,15 @@ export interface LegData {
   /** One line for the boat menu on the island this leg sets off from. */
   brief?: string;
   /** Past this y (map px), a giant squid glides by under the boat, once per crossing. */
-  squidPass?: { y: number };
+  squidPass?: { y: number; /** It doesn't just pass: it lashes the boat and grabs hold until you row free. */ attack?: boolean };
   /** Scenery: two pirate ships fighting it out in the distance, at this point (map px, may lie off the chart). */
   battle?: { x: number; y: number };
   /** Cold northern water: a grey-blue sea, a paler sky, and breath you can see. */
   cold?: boolean;
   /** Waves on this leg: crest height and planks lost per hit, as multiples of the usual. */
-  waves?: { height: number; damage: number };
+  waves?: { height: number; damage: number; /** Share of random swells that come as full-size waves. */ bigShare?: number };
+  /** Storm cells land somewhere new, at a new size and drift, on every crossing. */
+  randomStorms?: boolean;
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -315,7 +317,7 @@ export const LEGS: LegData[] = [
     start: { x: 800, y: 7200 },
     islandId: 2,
     island: { x: 450, y: 160 },
-    squidPass: { y: 1100 },
+    squidPass: { y: 1100, attack: true },
     fog: { y0: 1180, y1: 1800 },
     pickups: PICKUPS_2,
     battle: { x: -60, y: 5700 },
@@ -356,7 +358,7 @@ export const LEGS: LegData[] = [
         ],
       },
       // Heavy seas: a cock-boat barely survives them; a currach or bigger rides them out.
-      { kind: 'roughsea', y0: 2650, y1: 3050, every: [5, 8], rating: 3 },
+      { kind: 'roughsea', y0: 2500, y1: 3250, every: [4, 6], rating: 3 },
       // A storm cell inside the storm: blacker cloud, lightning that can hit you.
       { kind: 'stormcell', x: 1500, y: 3000, radius: 900, speed: -10 },
       // 5. A second squid where the boat comes out of the gap.
@@ -367,7 +369,10 @@ export const LEGS: LegData[] = [
       { kind: 'wave', triggerY: 1900, from: 'east', speed: 75 },
       { kind: 'wave', triggerY: 1350, from: 'north', speed: 62 },
     ],
-    randomWaveEvery: [14, 24],
+    randomWaveEvery: [9, 15],
+    // Storm seas: higher swells, and a third of the random ones are full-size waves.
+    waves: { height: 1.5, damage: 1, bigShare: 0.35 },
+    randomStorms: true,
   },
   {
     id: 3,
@@ -397,7 +402,7 @@ export const LEGS: LegData[] = [
       { kind: 'whirlpool', x: 900, y: 3650, radius: 190, core: 16, pull: 82 },
       { kind: 'rocks', spiky: true, rocks: [{ x: 1120, y: 3600, r: 9 }, { x: 1170, y: 3660, r: 8 }, { x: 1100, y: 3720, r: 8 }, { x: 1190, y: 3560, r: 7 }] },
       // Heavy seas past the whirlpool: only a coble or bigger rides them out.
-      { kind: 'roughsea', y0: 2850, y1: 3350, every: [4.5, 7], rating: 4 },
+      { kind: 'roughsea', y0: 2700, y1: 3450, every: [3.5, 5.5], rating: 4 },
       // 6. A storm cell drifting across the middle.
       { kind: 'stormcell', x: 1400, y: 3000, radius: 950, speed: -9 },
       // 7. More sharks, and a second pod nearer the island.
@@ -407,7 +412,10 @@ export const LEGS: LegData[] = [
       // 8. A head current to finish: row hard or go round its east end.
       { kind: 'current', y: 1350, height: 260, dx: 0, dy: 1, strength: 28, x0: 0, x1: 1260 },
     ],
-    randomWaveEvery: [20, 34],
+    randomWaveEvery: [9, 14],
+    // Open-ocean swell: twice as high, often full-size, and a side-on hit costs two planks.
+    waves: { height: 2, damage: 2, bigShare: 0.5 },
+    randomStorms: true,
   },
   {
     id: 4,
@@ -419,8 +427,9 @@ export const LEGS: LegData[] = [
     from: 'Whalebone Cay',
     brief: 'North into cold water: kelp, waterspouts, and drifting ice in the fog.',
     cold: true,
-    // Northern swells: twice as high and twice as damaging (stefanos).
-    waves: { height: 2, damage: 2 },
+    // Northern swells: the biggest yet, and twice as damaging (stefanos).
+    waves: { height: 2.6, damage: 2, bigShare: 0.6 },
+    randomStorms: true,
     fog: { y0: 3500, y1: 4300 },
     pickups: PICKUPS_4,
     hazards: [
@@ -438,16 +447,18 @@ export const LEGS: LegData[] = [
       // 3. The first ice: growlers and bergs drifting west.
       { kind: 'ice', y0: 5150, y1: 6000, count: 26, drift: -7, seed: 11 },
       // Heavy seas past the ice: a coble or bigger rides them.
-      { kind: 'roughsea', y0: 4450, y1: 4950, every: [4.5, 7], rating: 4 },
+      { kind: 'roughsea', y0: 4450, y1: 4950, every: [3.5, 5.5], rating: 4 },
       // 4. Ice in the fog, drifting the other way: bergs loom out of the murk.
       { kind: 'ice', y0: 3500, y1: 4300, count: 22, drift: 6, seed: 23 },
       // 5. Whales feeding in the cold water past the fog.
       { kind: 'whale', x: 1100, y: 2950, radius: 420, every: [5, 9] },
       { kind: 'wave', triggerY: 3200, from: 'east', speed: 70 },
+      // A storm cell somewhere on the way (it moves and resizes every crossing).
+      { kind: 'stormcell', x: 300, y: 5000, radius: 900, speed: 9 },
       // 6. A last waterspout, and a head current to finish.
       { kind: 'spout', x: 800, y: 2250, radius: 220, speed: 34, x0: 200, x1: 1500 },
       { kind: 'current', y: 1450, height: 260, dx: 0, dy: 1, strength: 28, x0: 380, x1: 1700 },
     ],
-    randomWaveEvery: [18, 30],
+    randomWaveEvery: [8, 12],
   },
 ];
