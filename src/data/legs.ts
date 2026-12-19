@@ -34,7 +34,16 @@ export interface RockField {
   rocks: { x: number; y: number; r: number }[];
 }
 
-export type Hazard = CurrentBand | Whirlpool | WaveTrigger | RockField;
+/** A giant squid lurking under a dark patch. It grabs boats that come too close. */
+export interface Squid {
+  kind: 'squid';
+  x: number;
+  y: number;
+  /** Grab radius. */
+  radius: number;
+}
+
+export type Hazard = CurrentBand | Whirlpool | WaveTrigger | RockField | Squid;
 
 export interface LegData {
   id: number;
@@ -45,6 +54,8 @@ export interface LegData {
   /** World position of the island's top-left corner (island art is 240 x 136 at sea). */
   island: { x: number; y: number };
   hazards: Hazard[];
+  /** A storm darkens the sky, brings rain and lightning, and sends swells more often. */
+  weather?: 'clear' | 'storm';
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -79,5 +90,43 @@ export const LEGS: LegData[] = [
       { kind: 'wave', triggerY: 1500, from: 'west', speed: 70 },
     ],
     randomWaveEvery: [28, 45],
+  },
+  {
+    id: 2,
+    width: 1600,
+    height: 7400,
+    start: { x: 800, y: 7200 },
+    islandId: 2,
+    island: { x: 450, y: 160 },
+    weather: 'storm',
+    hazards: [
+      // 1. Out of the harbour, a current shoves you east.
+      { kind: 'current', y: 6300, height: 250, dx: 1, dy: 0.1, strength: 45 },
+      // 2. The first squid, just off the direct line.
+      { kind: 'squid', x: 860, y: 5600, radius: 110 },
+      // 3. A big wave from the west while you steer around it.
+      { kind: 'wave', triggerY: 5200, from: 'west', speed: 70 },
+      // 4. Twin whirlpools with rocks between: thread the gap or go wide.
+      { kind: 'whirlpool', x: 520, y: 4300, radius: 180, core: 16, pull: 80 },
+      { kind: 'whirlpool', x: 1100, y: 4050, radius: 180, core: 16, pull: 80 },
+      {
+        kind: 'rocks',
+        rocks: [
+          { x: 800, y: 4380, r: 12 },
+          { x: 760, y: 4020, r: 10 },
+          { x: 880, y: 3900, r: 11 },
+          { x: 300, y: 3950, r: 9 },
+          { x: 1350, y: 4400, r: 10 },
+        ],
+      },
+      // 5. A second squid where the boat comes out of the gap.
+      { kind: 'squid', x: 720, y: 3250, radius: 120 },
+      // 6. A head current: dig in and row.
+      { kind: 'current', y: 2450, height: 300, dx: 0, dy: 1, strength: 36 },
+      // 7. Two last waves from opposite sides.
+      { kind: 'wave', triggerY: 1900, from: 'east', speed: 75 },
+      { kind: 'wave', triggerY: 1350, from: 'north', speed: 62 },
+    ],
+    randomWaveEvery: [14, 24],
   },
 ];

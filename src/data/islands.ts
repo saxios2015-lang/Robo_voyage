@@ -108,6 +108,48 @@ export const ISLANDS: IslandData[] = [
     tavern: ['mara', 'teo', 'old-finn'],
     nextLeg: 2,
   },
+  {
+    id: 2,
+    name: 'Saltmarsh Key',
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~.......~~~~~~~~~~',
+      '~~~~~~~~~~...,,,,,,,...~~~~~~~',
+      '~~~~~~~...,,,T,,,,,,,,,..~~~~~',
+      '~~~~~..,,,,,,,,,R,,,,T,,,..~~~',
+      '~~~~..,,T,,,,,,,,,,,,,,,,,,..~',
+      '====..,,,,,,HH,,,,,,,,,R,,,..~',
+      '~~~..,,,,,,,,,,,,,,,,,,,,,,..~',
+      '~~..,,,,,R,,,,,,,T,,,,,,,,..~~',
+      '~~..,,T,,,,,,,,,,,,,,,,,,T..~~',
+      '~~~..,,,,,,,,,,,,,,,,,,,,,..~~',
+      '~~~~...,,,,,,,,,,,,,,,,,,...~~',
+      '~~~~~~....................~~~~',
+      '~~~~~~~~~...............~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    spawn: { col: 15, row: 13 },
+    boat: { col: 15, row: 15 },
+    // Treasure on island 2 totals 220 coin.
+    digSpots: [
+      { id: 'i2-x', col: 6, row: 9, coin: 90, clue: 'x' },
+      { id: 'i2-ridge', col: 22, row: 5, coin: 70, clue: 'glint' },
+      { id: 'i2-marsh', col: 15, row: 10, coin: 60, clue: 'glint' },
+    ],
+    npcs: [
+      { id: 'fisher2', col: 8, row: 12, kind: 'fisher', lines: ['Fisher: The clams here are fat. Want a shift?'] },
+      { id: 'shipwright2', col: 1, row: 7, kind: 'shipwright', lines: ['Shipwright: Boats for sale.'] },
+      { id: 'barkeep2', col: 13, row: 8, kind: 'barkeep', lines: ['Barkeep: Sailors inside, looking for a berth.'] },
+      { id: 'merchant2', col: 19, row: 12, kind: 'merchant', lines: ['Fishmonger: Same price as everywhere.'] },
+    ],
+    clamWage: 3,
+    clamBeach: { c0: 9, c1: 20, r0: 13, r1: 14 },
+    shipsForSale: [2],
+    tavern: ['ines', 'bo', 'pell', 'wren'],
+    nextLeg: null,
+  },
 ];
 
 export function isWalkable(ch: string | undefined): boolean {
