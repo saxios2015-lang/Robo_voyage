@@ -272,8 +272,9 @@ export class BoatModel {
 
   private stowRod(): void {
     this.body.add(this.rod);
-    this.rod.position.set(0.45, DEPTH * 0.62 + 0.06, 1.45);
-    this.rod.rotation.set(-Math.PI / 2 + 0.05, 0, 0.04);
+    // On the floorboards beside the rower's feet, under the thwarts.
+    this.rod.position.set(0.32, 0.22, 1.45);
+    this.rod.rotation.set(-Math.PI / 2, 0, 0.03);
   }
 
   /** Pick the rod up and hold the line out over the side, or put it back down. */
