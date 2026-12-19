@@ -48,7 +48,7 @@ const TUNE = {
   /** Once the burst empties the bar, it can't be used again until it refills to this. */
   recoverAt: 35,
   tiltDecay: 16,
-  maxHull: 3,
+  maxHull: 4,
 };
 
 interface Wave {
