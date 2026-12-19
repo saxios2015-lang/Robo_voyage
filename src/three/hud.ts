@@ -106,7 +106,7 @@ export class Hud {
       ${controlsPanel([
         ['A', '&larr;', 'Left oar'],
         ['D', '&rarr;', 'Right oar'],
-        ['Shift', '', 'Tap to burst (1.5x)'],
+        ['Shift', '', 'Tap to burst (2x)'],
         ['J', '', 'Fish when stopped'],
         ['X', '', 'Throw cheapest catch back'],
         ['M', '', 'Sound on / off'],

@@ -38,8 +38,8 @@ const TUNE = {
   // Rowing is free (stefanos decided); stamina only feeds the burst.
   /** Stamina per second while the burst key is held: a full bar lasts about 3.5 s. */
   burstDrain: 28,
-  /** A burst rows 1.5x the base speed (stefanos decided). */
-  burstThrust: 1.5,
+  /** A burst rows 2x the base speed (stefanos decided). */
+  burstThrust: 2,
   /** Stamina per second while not bursting: empty to full in about 8 s. */
   staminaRegen: 12,
   /** Once the burst empties the bar, it can't be used again until it refills to this. */
