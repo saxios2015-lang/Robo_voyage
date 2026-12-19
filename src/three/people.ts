@@ -21,11 +21,14 @@ export interface Look {
   apron?: number;
   body?: 'male' | 'female';
   hairStyle?: HairStyle;
+  /** No boots: bare feet and bare shins below the trousers. */
+  barefoot?: boolean;
   beard?: boolean;
 }
 
 /** The player: red shirt, dark hair and a navy cap. */
-export const HERO_LOOK: Look = { shirt: '#7d2b26', hair: 0x2e1d12, hat: 'cap', hatColour: 0x283646 };
+/** The player, a shipwreck survivor: sun-bleached linen, bare feet, unkempt hair and beard. */
+export const HERO_LOOK: Look = { shirt: '#e6dcc4', hair: 0x3a2414, hat: 'none', beard: true, hairStyle: 'long', barefoot: true };
 
 /** Where the seat is, relative to a sitting person's root (feet on the floor). */
 export const SIT_HIP = { y: 0.46, z: -0.34 };
@@ -151,7 +154,7 @@ function skinMatrix(m: THREE.SkinnedMesh, i: number, out: THREE.Matrix4): THREE.
  * Both are compared as posed by the shared skeleton, since the kits bind in different poses.
  */
 const dressedBodies = new Map<string, THREE.BufferGeometry>();
-function hideCoveredSkin(root: THREE.Object3D, cacheKey: string): void {
+function hideCoveredSkin(root: THREE.Object3D, cacheKey: string, barefoot = false): void {
   let body: THREE.SkinnedMesh | null = null;
   const cloth: THREE.Vector3[] = [];
   const clothes: THREE.SkinnedMesh[] = [];
@@ -245,7 +248,7 @@ function hideCoveredSkin(root: THREE.Object3D, cacheKey: string): void {
   // Boots cover the feet completely; drop the bare feet so toes never poke out.
   const foot = b.skeleton.bones.map((bone) => /foot|ball/.test(bone.name));
   const index = geo.getIndex();
-  if (index) {
+  if (index && !barefoot) {
     const footVert = (i: number) => {
       let top = 0;
       for (let k = 1; k < 4; k++) if (weights.getComponent(i, k) > weights.getComponent(i, top)) top = k;
@@ -270,7 +273,7 @@ function template(look: Look): Promise<THREE.Object3D> {
   const body = look.body ?? 'male';
   const outfit = 'peasant';
   const hair = look.hairStyle ?? (body === 'female' ? 'buns' : 'parted');
-  const key = `${body}|${outfit}|${hair}|${look.beard ? 1 : 0}`;
+  const key = `${body}|${outfit}|${hair}|${look.beard ? 1 : 0}|${look.barefoot ? 1 : 0}`;
   let p = templates.get(key);
   if (!p) {
     const hairFile: Record<HairStyle, string | null> = {
@@ -284,7 +287,14 @@ function template(look: Look): Promise<THREE.Object3D> {
     p = Promise.all([gltf(`body_${body}.glb`), ...parts.map(gltf)]).then(([b, ...ps]) => {
       const root = SkeletonUtils.clone(b.scene);
       for (const part of ps) attachPart(root, SkeletonUtils.clone(part.scene));
-      hideCoveredSkin(root, `${body}|${outfit}`);
+      if (look.barefoot) {
+        const boots: THREE.Object3D[] = [];
+        root.traverse((o) => {
+          if (/_Feet$/.test(o.name)) boots.push(o);
+        });
+        for (const o of boots) o.removeFromParent();
+      }
+      hideCoveredSkin(root, `${body}|${outfit}|${look.barefoot ? 'bare' : 'boots'}`, look.barefoot);
       // Drop the parts' own (now unused) armatures so animation binds to one set of bones.
       const extra: THREE.Object3D[] = [];
       const seen = new Set<string>();
