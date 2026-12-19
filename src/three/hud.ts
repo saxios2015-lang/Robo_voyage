@@ -37,6 +37,8 @@ const CSS = `
 #hud .warn.show { opacity: 1; }
 #hud .oar { position: absolute; bottom: 20px; width: 104px; height: 104px; border-radius: 50%; background: rgba(12,20,30,0.3); border: 1px solid rgba(255,255,255,0.3); pointer-events: auto; display: none; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; letter-spacing: 1px; text-align: center; touch-action: none; backdrop-filter: blur(4px); }
 #hud .oar.l { left: 20px; } #hud .oar.r { right: 20px; }
+#hud .oar.b { left: 50%; transform: translateX(-50%); width: 84px; height: 84px; bottom: 110px; }
+#hud .bar.stamina.burst i { background: linear-gradient(90deg, #ffd58a, #ff9f43) !important; }
 #hud.touch .oar { display: flex; }
 #hud .oar.press { background: rgba(255,255,255,0.25); }
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9vh 0 10vh; box-sizing: border-box; gap: 14px; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #fff; text-align: center; background: linear-gradient(rgba(5,15,25,0.45), rgba(5,15,25,0) 35%, rgba(5,15,25,0) 65%, rgba(5,15,25,0.45)); }
@@ -57,7 +59,7 @@ export function controlsPanel(rows: [string, string, string][]): string {
       .controls { position: absolute; left: 14px; width: 200px; box-sizing: border-box; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; padding: 8px 12px; color: #f3f1ea; font: 500 12px "Segoe UI", "Helvetica Neue", Arial, sans-serif; pointer-events: none; }
       .controls .h { font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; opacity: 0.7; margin-bottom: 5px; }
       .controls .r { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-      .controls .k { display: flex; gap: 3px; min-width: 52px; }
+      .controls .k { display: flex; gap: 3px; min-width: 62px; }
       .controls kbd { display: inline-block; min-width: 18px; padding: 1px 5px; text-align: center; border-radius: 4px; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-bottom-width: 2px; font: 700 11px "Segoe UI", Arial, sans-serif; color: #fff; }
     `;
     document.head.append(st);
@@ -83,6 +85,7 @@ export class Hud {
   readonly hint: HTMLElement;
   private warn: HTMLElement;
   readonly oarLeft: HTMLElement;
+  readonly burstButton: HTMLElement;
   readonly oarRight: HTMLElement;
 
   constructor(maxHull: number) {
@@ -93,7 +96,7 @@ export class Hud {
     this.root.id = 'hud';
     this.root.innerHTML = `
       <div class="panel stats">
-        <div class="row"><span class="name">Stamina</span><div class="bar stamina"><i></i></div></div>
+        <div class="row"><span class="name">Burst</span><div class="bar stamina"><i></i></div></div>
         <div class="row"><span class="name">Tilt</span><div class="bar tilt"><i></i></div></div>
         <div class="row"><span class="name">Hull</span><div class="planks"></div></div>
         <div class="row"><span class="name">Coin</span><span class="coin"></span><span class="coin-n">0</span></div>
@@ -104,14 +107,15 @@ export class Hud {
       <div class="compass-label">To island</div>
       <div class="banner"></div>
       <div class="warn"></div>
-      <div class="hint">Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way.</div>
+      <div class="hint">Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Hold <b>Shift</b> for a burst.</div>
       ${controlsPanel([
         ['A', '&larr;', 'Left oar'],
         ['D', '&rarr;', 'Right oar'],
+        ['Shift', 'W', 'Hold to burst'],
         ['J', '', 'Fish when stopped'],
         ['M', '', 'Sound on / off'],
       ])}
-      <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div>
+      <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div><div class="oar b">BURST</div>
     `;
     document.body.append(this.root);
     const q = (s: string) => this.root.querySelector(s) as HTMLElement;
@@ -127,6 +131,7 @@ export class Hud {
     this.hint = q('.hint');
     this.warn = q('.warn');
     this.oarLeft = q('.oar.l');
+    this.burstButton = q('.oar.b');
     this.oarRight = q('.oar.r');
     this.setMaxHull(maxHull);
     if ('ontouchstart' in window || navigator.maxTouchPoints > 0) this.root.classList.add('touch');
@@ -145,7 +150,7 @@ export class Hud {
     this.root.style.display = v ? '' : 'none';
   }
 
-  update(s: { stamina: number; tilt: number; hull: number; coin: number; progress: number; metres: number; compass: number; exhausted: boolean; hold: string }): void {
+  update(s: { stamina: number; tilt: number; hull: number; coin: number; progress: number; metres: number; compass: number; exhausted: boolean; bursting?: boolean; hold: string }): void {
     (this.stamina.firstElementChild as HTMLElement).style.width = `${s.stamina}%`;
     this.stamina.classList.toggle('low', s.stamina < 25 || s.exhausted);
     (this.tilt.firstElementChild as HTMLElement).style.width = `${Math.min(100, s.tilt)}%`;
@@ -156,7 +161,8 @@ export class Hud {
     this.fill.style.width = `${(s.progress * 100).toFixed(1)}%`;
     this.distText.textContent = `${Math.max(0, Math.round(s.metres))} m`;
     this.needle.style.transform = `rotate(${s.compass}rad)`;
-    this.warn.textContent = s.exhausted ? 'Out of breath! Stop rowing to rest.' : '';
+    this.stamina.classList.toggle('burst', !!s.bursting);
+    this.warn.textContent = s.exhausted ? 'Burst spent. It refills while you row.' : '';
     this.warn.classList.toggle('show', s.exhausted);
   }
 

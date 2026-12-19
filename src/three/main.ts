@@ -28,11 +28,15 @@ const TUNE = {
   spinDrag: 3.0,
   turnPerStroke: 0.95,
   wobblePerStroke: 0.32,
-  // 4 per stroke gives 25 strokes from full, 50% more than before (stefanos asked).
-  strokeCost: 4,
-  staminaRegenRowing: 5,
-  staminaRegenCoasting: 22,
-  /** Once stamina hits zero the rower is out of breath until it refills to this. */
+  // Rowing is free (stefanos decided); stamina only feeds the burst.
+  /** Stamina per second while the burst key is held: a full bar lasts about 3.5 s. */
+  burstDrain: 28,
+  /** Stroke thrust multiplier and steady forward push (px/s^2) during a burst. */
+  burstThrust: 1.8,
+  burstPush: 45,
+  /** Stamina per second while not bursting: empty to full in about 8 s. */
+  staminaRegen: 12,
+  /** Once the burst empties the bar, it can't be used again until it refills to this. */
   recoverAt: 35,
   tiltDecay: 16,
   maxHull: 3,
@@ -110,6 +114,8 @@ class Game {
   private spin = 0;
   private stamina = 100;
   private exhausted = false;
+  /** The burst key is held down. */
+  private bursting = false;
   private tilt = 0;
   private hull = TUNE.maxHull;
   private maxHull = TUNE.maxHull;
@@ -234,6 +240,14 @@ class Game {
   private bindInput(): void {
     const left = ['KeyA', 'ArrowLeft'];
     const right = ['KeyD', 'ArrowRight'];
+    const burstKeys = ['ShiftLeft', 'ShiftRight', 'KeyW', 'ArrowUp'];
+    window.addEventListener('keydown', (e) => {
+      if (this.mode === 'sea' && burstKeys.includes(e.code)) this.bursting = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (burstKeys.includes(e.code)) this.bursting = false;
+    });
+    window.addEventListener('blur', () => (this.bursting = false));
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (this.mode !== 'sea') return;
@@ -254,6 +268,18 @@ class Game {
       el.addEventListener('pointerup', up);
       el.addEventListener('pointerleave', up);
     };
+    const burst = this.hud.burstButton;
+    burst.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      burst.classList.add('press');
+      this.bursting = true;
+    });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
+      burst.addEventListener(ev, () => {
+        burst.classList.remove('press');
+        this.bursting = false;
+      });
+    }
     press(this.hud.oarLeft, 'left');
     press(this.hud.oarRight, 'right');
   }
@@ -268,7 +294,7 @@ class Game {
       <div class="bottom">
         <button class="go">${reached ? `Continue at ${reached.name}` : 'Set off'}</button>
         ${reached ? '<button class="new">New voyage</button>' : ''}
-        <p class="small">Row: tap A and D (or Left and Right) in turn</p>
+        <p class="small">Row: tap A and D (or Left and Right) in turn. Hold Shift to burst.</p>
       </div>
     `);
     this.overlay.querySelector('.go')!.addEventListener('click', () => (reached ? this.enterIsland(reached.id, false) : this.startSailing()));
@@ -313,6 +339,7 @@ class Game {
     this.spin = 0;
     this.stamina = 100;
     this.exhausted = false;
+    this.bursting = false;
     this.tilt = 0;
     this.hull = this.maxHull;
     this.warnedWhirls.clear();
@@ -360,8 +387,8 @@ class Game {
     else if (gap > TUNE.goodRhythm[1]) quality = 0.75;
     else quality = 0.35;
 
-    // Tired arms push less, and an out-of-breath rower barely moves the boat.
-    const tired = this.exhausted ? 0.08 : 0.3 + 0.7 * (this.stamina / 100);
+    // Rowing never tires you; a burst makes each stroke much stronger.
+    const tired = this.burstOn ? TUNE.burstThrust : 1;
     // A bigger boat glides faster, and every hired rower pulls with you.
     const thrust = TUNE.strokeImpulse * quality * tired * this.outfit.speedMul * (1 + 0.22 * this.outfit.rowers);
     this.vel.x += Math.sin(this.heading) * thrust;
@@ -369,16 +396,9 @@ class Game {
 
     const dir = side === 'left' ? -1 : 1;
     const turn = quality === 1 ? TUNE.wobblePerStroke : TUNE.turnPerStroke;
-    this.spin += dir * turn * (this.exhausted ? 0.35 : 0.5 + 0.5 * tired);
-
-    this.stamina = Math.max(0, this.stamina - TUNE.strokeCost * (1 - 0.15 * this.outfit.rowers));
-    if (this.stamina <= 0 && !this.exhausted) {
-      this.exhausted = true;
-      this.hud.showBanner('Out of breath!', 1200);
-      audio.sfx('breath');
-    }
+    this.spin += dir * turn;
     this.boat.stroke(side);
-    audio.sfx(quality * tired > 0.5 ? 'oar' : 'oarWeak', { pan: side === 'left' ? -0.35 : 0.35 });
+    audio.sfx(quality > 0.5 ? 'oar' : 'oarWeak', { pan: side === 'left' ? -0.35 : 0.35 });
     this.lastStroke = { side, time: now };
     this.strokes++;
     if (this.strokes === 12) this.hud.hint.style.opacity = '0';
@@ -422,6 +442,7 @@ class Game {
         metres: left * 0.5,
         compass: bearing - this.heading,
         exhausted: this.exhausted,
+        bursting: this.burstOn,
         hold: `${this.save.hold.length}/${shipByGrade(this.save.shipGrade).hold}`,
       });
     }
@@ -444,9 +465,20 @@ class Game {
     this.spin *= Math.exp(-TUNE.spinDrag * dt);
     this.heading += this.spin * dt;
 
-    const coasting = this.elapsed - this.lastStroke.time > 0.7;
-    this.stamina = Math.min(100, this.stamina + (coasting ? TUNE.staminaRegenCoasting : TUNE.staminaRegenRowing) * dt);
-    if (this.exhausted && this.stamina >= TUNE.recoverAt) this.exhausted = false;
+    // Burst: hold the key to spend stamina on a surge of speed; it refills when you let go.
+    if (this.burstOn) {
+      this.vel.x += fwdX * TUNE.burstPush * dt;
+      this.vel.y += fwdY * TUNE.burstPush * dt;
+      this.stamina = Math.max(0, this.stamina - TUNE.burstDrain * (1 - 0.15 * this.outfit.rowers) * dt);
+      if (this.stamina <= 0) {
+        this.exhausted = true;
+        this.hud.showBanner('Burst spent', 1200);
+        audio.sfx('breath');
+      }
+    } else {
+      this.stamina = Math.min(100, this.stamina + TUNE.staminaRegen * dt);
+      if (this.exhausted && this.stamina >= TUNE.recoverAt) this.exhausted = false;
+    }
     this.tilt = Math.max(0, this.tilt - TUNE.tiltDecay * dt);
     this.invulnerable = Math.max(0, this.invulnerable - dt);
 
@@ -752,7 +784,7 @@ class Game {
     }
     const blink = this.invulnerable > 0 && this.state === 'sailing' && this.hull < this.maxHull && Math.floor(t * 10) % 2 === 0;
     this.boat.root.visible = !blink;
-    this.boat.update(dt, t, this.exhausted);
+    this.boat.update(dt, t, false);
 
     // Foam trail from the stern while moving.
     this.foamTimer -= dt;
@@ -830,6 +862,11 @@ class Game {
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.6;
     }
     this.camera.lookAt(this.camLook);
+  }
+
+  /** Bursting right now: key held, stamina left, not waiting for the bar to refill. */
+  private get burstOn(): boolean {
+    return this.bursting && !this.exhausted && this.stamina > 0 && this.state === 'sailing' && !this.fishing;
   }
 
   private releaseSquid(): void {
