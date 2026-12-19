@@ -33,9 +33,11 @@ type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
  * the boat (strokes, currents, whirlpools, waves) is scaled by it so the sea stays
  * as hard to row against as before, just slower.
  */
+const PACE = 0.2;
+/** Map px of calm water at the start of each crossing, and round an island you fish off (no random swells or roaming storms). */
+const CALM_WATER = 1000;
 /** Map px from the island's centre that count as its shallows for fishing. */
 const SHALLOWS_RANGE = 450;
-const PACE = 0.2;
 
 const TUNE = {
   strokeImpulse: 24 * PACE,
@@ -152,6 +154,8 @@ class Game {
   private inCell = false;
   /** The ship going down at the start, and the wreckage bobbing round it. */
   private wreck: { g: THREE.Group; t: number } | null = null;
+  /** Set when you rowed out from an island to fish round it: where the boat starts (and washes back to). */
+  private homeWaters: { x: number; y: number } | null = null;
   private flotsam: { m: THREE.Mesh; x: number; z: number; spin: number; vx: number; vz: number }[] = [];
   private save: SaveData = loadSave() ?? freshSave();
 
@@ -235,7 +239,7 @@ class Game {
     this.scene.add(this.water.mesh, this.boat.root);
     this.boat.onDip = (p, k) => this.bladeSplash(p, k);
 
-    this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), title: () => this.toTitle() });
+    this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), fishOut: (id) => this.fishAround(id), title: () => this.toTitle() });
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
@@ -316,7 +320,7 @@ class Game {
         // On the later legs every crossing brings its storm somewhere else, bigger or smaller.
         if (leg.randomStorms) {
           const speed = (6 + Math.random() * 8) * (Math.random() < 0.5 ? -1 : 1);
-          h = { ...h, x: Math.random() * leg.width, y: leg.height * (0.12 + Math.random() * 0.76), radius: Math.round(h.radius * (0.55 + Math.random() * 0.9)), speed };
+          h = { ...h, x: Math.random() * leg.width, y: Math.min(leg.height * (0.12 + Math.random() * 0.76), leg.start.y - CALM_WATER - h.radius * 0.6), radius: Math.round(h.radius * (0.55 + Math.random() * 0.9)), speed };
         }
         const art = stormCellArt(h.radius * S);
         add(art.g);
@@ -496,9 +500,11 @@ class Game {
   }
 
   private resetToStart(washedBack: boolean): void {
-    this.pos.set(this.leg.start.x, this.leg.start.y);
+    const from = this.homeWaters ?? this.leg.start;
+    this.pos.set(from.x, from.y);
     this.vel.set(0, 0);
-    this.heading = 0;
+    // Rowing out from an island you face out to sea, the island at your back.
+    this.heading = this.homeWaters ? Math.PI : 0;
     this.spin = 0;
     this.stamina = 100;
     this.exhausted = false;
@@ -522,12 +528,24 @@ class Game {
     this.waves = [];
     this.sea.swells = [];
     this.firedWaves.clear();
+    // Fishing off an island: the crossing's set-piece waves don't come for you.
+    if (this.homeWaters) for (const h of this.leg.hazards) if (h.kind === 'wave') this.firedWaves.add(h);
     this.capsizeT = 0;
     this.boat.body.rotation.set(0, 0, 0);
     this.scheduleRandomWave();
     this.snapCamera();
     if (washedBack) this.hud.showBanner('Washed back to where you set out', 2400);
+    else if (this.homeWaters) this.hud.showBanner(`Fishing off ${this.isle.name}. J to cast`, 3600);
     else if (this.leg.wreck) this.hud.showBanner('Your ship is going down. Row for home!', 3200);
+  }
+
+  /**
+   * Calm water (stefanos): the first stretch of every crossing, and the sea round an
+   * island you rowed out from to fish, get no random swells and no roaming storms.
+   */
+  private inCalm(x = this.pos.x, y = this.pos.y): boolean {
+    if (this.homeWaters && Math.hypot(x - this.homeWaters.x, y - this.homeWaters.y) < CALM_WATER) return true;
+    return this.leg.start.y - y < CALM_WATER && !this.homeWaters;
   }
 
   private scheduleRandomWave(): void {
@@ -826,7 +844,7 @@ class Game {
 
     if (this.elapsed > this.nextRandomWave) {
       const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
-      if (!nearWhirl && this.waves.length === 0) {
+      if (!nearWhirl && this.waves.length === 0 && !this.inCalm()) {
         const from = (['east', 'west', 'north'] as const)[Math.floor(Math.random() * 3)];
         // On the harder crossings some random swells come as full-size waves.
         const big = Math.random() < (leg.waves?.bigShare ?? 0);
@@ -948,7 +966,8 @@ class Game {
         const v = Math.abs(h.speed) * 1.6;
         c.x += Math.cos(c.heading) * v * dt;
         c.y += Math.sin(c.heading) * v * dt;
-        const y0 = leg.height * 0.1, y1 = leg.height * 0.9;
+        const y0 = this.homeWaters ? Math.max(leg.height * 0.1, this.homeWaters.y + CALM_WATER + h.radius * 0.6) : leg.height * 0.1;
+        const y1 = Math.min(leg.height * 0.9, leg.start.y - CALM_WATER - h.radius * 0.6);
         if (c.x < 0 || c.x > leg.width) { c.heading = Math.PI - c.heading; c.x = Math.max(0, Math.min(leg.width, c.x)); }
         if (c.y < y0 || c.y > y1) { c.heading = -c.heading; c.y = Math.max(y0, Math.min(y1, c.y)); }
       }
@@ -1239,10 +1258,44 @@ class Game {
   }
 
   private sailFromIsland(legId: number): void {
+    this.homeWaters = null;
     this.isleMode.leave();
     this.mode = 'sea';
     this.save = loadSave() ?? freshSave();
     this.loadLeg(legId);
+    this.startSailing();
+  }
+
+  /** Row out from an island you have reached to fish round it, without starting the next leg. */
+  private fishAround(islandId: number): void {
+    const leg = LEGS.find((l) => l.islandId === islandId);
+    if (!leg) return;
+    this.isleMode.leave();
+    this.mode = 'sea';
+    this.save = loadSave() ?? freshSave();
+    this.loadLeg(leg.id);
+    // Just off the beach where the boat was pulled up, nudged clear of any rock.
+    const isle = this.isle;
+    const tile = ISLE_TILE / S;
+    const bx = leg.island.x + (isle.boat.col + 0.5) * tile;
+    const by = leg.island.y + (isle.boat.row + 4) * tile;
+    const rocks = leg.hazards.flatMap((h) => (h.kind === 'rocks' ? h.rocks : []));
+    const clear = (x: number, y: number) => rocks.every((r) => Math.hypot(r.x - x, r.y - y) > r.r * 1.3 + 45);
+    let spot = { x: bx, y: by };
+    search: for (let ring = 0; ring < 8; ring++) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI;
+        const x = bx + Math.cos(a) * ring * 40;
+        const y = by + Math.sin(a) * ring * 40;
+        if (clear(x, y)) {
+          spot = { x, y };
+          break search;
+        }
+      }
+    }
+    this.homeWaters = spot;
+    // Calmer water off the island: storms keep well away from where you fish.
+    for (const c of this.cells) c.y = Math.max(c.y, spot.y + CALM_WATER + c.h.radius * 0.6);
     this.startSailing();
   }
 
@@ -1274,7 +1327,7 @@ class Game {
     }
     if (shallows) this.hud.showBanner('Shallow water: only crabs and small fish here', 1800);
     else if (baited) this.hud.showBanner(`Baited hook. ${this.save.bait} bait left`, 1600);
-    this.fishing = new Fishing(shallows ? 'island' : 'sea', baited, (r) => {
+    this.fishing = new Fishing(shallows ? 'island' : 'sea', { baited, gear: this.save.gear }, (r) => {
       this.fishing = null;
       this.boat.setFishing(false);
       if (r.shark && this.state === 'sailing') {

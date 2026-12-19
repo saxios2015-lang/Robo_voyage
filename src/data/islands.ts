@@ -19,7 +19,7 @@ export interface Npc {
   id: string;
   col: number;
   row: number;
-  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant';
+  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant' | 'tackle';
   lines: string[];
 }
 

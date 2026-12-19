@@ -1,3 +1,4 @@
+import type { Kit } from '../data/tackle';
 import { rollCatch, type Catch, type FishData } from '../data/fish';
 import { audio } from './audio';
 import { isTouch, keyButton } from './mobile';
@@ -63,18 +64,20 @@ export class Fishing {
   private progress = 0;
   /** Seconds left before the fish breaks the line. */
   private lineLeft = 0;
+  private gear: string[] = [];
   private onKeyDown: (e: KeyboardEvent) => void;
   private braceBtn: HTMLElement | null = null;
   private onKeyUp: (e: KeyboardEvent) => void;
 
   constructor(
     private where: 'island' | 'sea',
-    /** A baited hook: a cast that would come up empty gets a second roll. */
-    baited: boolean,
+    /** Bait (a cast that would come up empty gets a second roll) and the gear you own. */
+    kit: Kit,
     private onDone: (r: FishingResult) => void,
   ) {
-    this.catch = rollCatch(where);
-    if (baited && this.catch === null) this.catch = rollCatch(where);
+    this.gear = kit.gear;
+    this.catch = rollCatch(where, Math.random, kit.gear);
+    if (kit.baited && this.catch === null) this.catch = rollCatch(where, Math.random, kit.gear);
     if (!document.getElementById('fish-css')) {
       const s = document.createElement('style');
       s.id = 'fish-css';
@@ -151,7 +154,7 @@ export class Fishing {
       this.q('.meter').style.display = 'block';
       this.q('.clock').style.display = 'block';
       // Tougher fish need longer in the box and give you less time.
-      this.lineLeft = [0, 16, 15, 15][this.fish!.fight];
+      this.lineLeft = [0, 16, 15, 15][this.fish!.fight] * (this.gear.includes('line') ? 1.4 : 1);
       this.q('.title').textContent = 'Hooked! Reel it in';
       this.q('.tip').innerHTML = isTouch
         ? this.heavy
@@ -226,7 +229,7 @@ export class Fishing {
       // A heavy fish only comes in while you brace with Space.
       const braced = !this.heavy || this.bracing;
       this.q('.tip').classList.toggle('slack', this.heavy && !this.bracing);
-      if (inside && braced) this.progress += [0, 0.25, 0.18, 0.16][f.fight] * dt;
+      if (inside && braced) this.progress += [0, 0.25, 0.18, 0.16][f.fight] * (this.gear.includes('line') ? 1.25 : 1) * dt;
       this.lineLeft -= dt;
       this.q('.clock').textContent = `Line: ${Math.max(0, Math.ceil(this.lineLeft))}s`;
       const bar = 184;
