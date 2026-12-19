@@ -764,7 +764,7 @@ class AudioEngine {
   private makeButton(): void {
     const css = document.createElement('style');
     css.textContent = `
-      .audio-toggle { position: fixed; right: 35px; top: 124px; z-index: 50; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); background: rgba(12,20,30,0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #f3f1ea; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+      .audio-toggle { position: fixed; right: 14px; top: 256px; z-index: 50; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); background: rgba(12,20,30,0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #f3f1ea; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
       .audio-toggle:hover { background: rgba(255,255,255,0.18); }
       .audio-toggle svg { width: 20px; height: 20px; }
     `;

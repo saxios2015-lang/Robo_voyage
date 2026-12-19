@@ -496,6 +496,19 @@ class Game {
         bursting: this.burstOn,
         hold: `${this.save.hold.length}/${shipByGrade(this.save.shipGrade).hold}`,
       });
+      this.hud.chart.draw(
+        {
+          x: this.pos.x,
+          y: this.pos.y,
+          heading: this.heading,
+          home: bearing,
+          leg: this.leg,
+          cells: this.cells.map((c) => ({ x: c.x, y: c.h.y, radius: c.h.radius })),
+          loot: this.cliffLoot.map((c) => c.h.loot),
+          islandName: this.isle.name,
+        },
+        this.elapsed,
+      );
     }
     this.skyDome.position.copy(this.camera.position);
     this.renderer.render(this.scene, this.camera);

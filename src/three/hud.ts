@@ -1,3 +1,4 @@
+import { Chart } from './chart';
 // HTML overlay for the 3D game: labelled bars, hull planks, coin, compass,
 // distance to the island, banners and big touch oar buttons. Chunky cartoon style.
 
@@ -22,13 +23,6 @@ const CSS = `
 #hud .dist .track { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); }
 #hud .dist .fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #7fb8d8, #e6f2f8); width: 0; }
 #hud .dist .label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 6px; opacity: 0.9; }
-#hud .compass { right: 16px; top: 14px; width: 78px; height: 78px; padding: 0; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f4ead2, #d8c79f 70%, #a88c55); border: 3px solid #8a6a2e; box-shadow: 0 6px 18px rgba(0,0,0,0.35), inset 0 0 0 2px #c9a65a; backdrop-filter: none; }
-#hud .compass .n { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); color: #8b1e1e; font-size: 9px; }
-#hud .compass .needle { position: absolute; left: 50%; top: 50%; width: 8px; height: 58px; margin: -29px 0 0 -4px; }
-#hud .compass .needle::before { content: ""; position: absolute; left: 0; top: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 29px solid #a32020; }
-#hud .compass .needle::after { content: ""; position: absolute; left: 0; bottom: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 29px solid #2b2b2b; }
-#hud .compass .cap { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: radial-gradient(#f6e3a0, #8a6a2e); }
-#hud .compass-label { position: absolute; right: 16px; top: 98px; width: 84px; text-align: center; font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
 #hud .banner { position: absolute; left: 50%; top: 28%; width: 90vw; transform: translate(-50%, -50%); font-family: Georgia, "Times New Roman", serif; font-size: clamp(20px, 3.4vw, 36px); font-weight: 400; font-style: italic; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.5s; text-align: center; }
 #hud .banner.show { opacity: 1; }
 #hud .controls { top: 168px; }
@@ -80,7 +74,6 @@ export class Hud {
   private hold: HTMLElement;
   private fill: HTMLElement;
   private distText: HTMLElement;
-  private needle: HTMLElement;
   private banner: HTMLElement;
   private bannerTimer = 0;
   readonly hint: HTMLElement;
@@ -88,6 +81,9 @@ export class Hud {
   readonly oarLeft: HTMLElement;
   readonly burstButton: HTMLElement;
   readonly oarRight: HTMLElement;
+
+  /** The sea chart with its compass dial, top right. */
+  readonly chart = new Chart();
 
   constructor(maxHull: number) {
     const style = document.createElement('style');
@@ -104,8 +100,6 @@ export class Hud {
         <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span style="opacity:.6;font-weight:500">fish &middot; J to cast</span></div>
       </div>
       <div class="panel dist"><div class="label"><span class="from-t">The wreck</span><span class="dist-t"></span><span class="to-t">Landfall</span></div><div class="track"><div class="fill"></div></div></div>
-      <div class="panel compass"><span class="n">&#9650;</span><div class="needle"></div><div class="cap"></div></div>
-      <div class="compass-label">Homeward</div>
       <div class="banner"></div>
       <div class="warn"></div>
       <div class="hint">Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Tap <b>Shift</b> for a burst.</div>
@@ -128,7 +122,6 @@ export class Hud {
     this.hold = q('.hold-n');
     this.fill = q('.fill');
     this.distText = q('.dist-t');
-    this.needle = q('.needle');
     this.banner = q('.banner');
     this.hint = q('.hint');
     this.warn = q('.warn');
@@ -150,6 +143,7 @@ export class Hud {
 
   setVisible(v: boolean): void {
     this.root.style.display = v ? '' : 'none';
+    this.chart.setVisible(v);
   }
 
   /** Name both ends of this crossing on the distance bar. */
@@ -169,7 +163,6 @@ export class Hud {
     this.fill.style.width = `${(s.progress * 100).toFixed(1)}%`;
     // About 1400: distances in fathoms (about 1.8 m).
     this.distText.textContent = `${Math.max(0, Math.round(s.metres / 1.83))} fathoms`;
-    this.needle.style.transform = `rotate(${s.compass}rad)`;
     this.stamina.classList.toggle('burst', !!s.bursting);
     this.warn.textContent = s.exhausted ? 'Burst spent. It refills while you row.' : '';
     this.warn.classList.toggle('show', s.exhausted);
