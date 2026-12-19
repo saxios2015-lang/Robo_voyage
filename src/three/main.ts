@@ -9,10 +9,13 @@ import { Fishing } from './fishing';
 import { audio } from './audio';
 import { IslandMode } from './island';
 import { shipByGrade, shortHanded } from '../data/ships';
+import { SULK, adjustAll, moraleOf } from '../systems/crewlife';
 import { crewById } from '../data/crew';
 import { crewLook } from './people';
 import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
+import { DayNight, setTimeOfDay } from './daynight';
+import type { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
 import { ISLE_TILE, S, adrift, cliffWall, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
@@ -65,6 +68,8 @@ interface Wave {
   hitAt?: number;
   age: number;
   swell: Swell;
+  /** Heavy-sea swell: boats below this grade ship water even head-on. */
+  rating?: number;
 }
 
 // Shared soft round sprite for wake foam and spray.
@@ -102,6 +107,8 @@ class Game {
   private cloudRing = clouds();
   private sun: THREE.DirectionalLight;
   private skyDome: THREE.Object3D;
+  private hemi: THREE.HemisphereLight;
+  private dayNight!: DayNight;
 
   private leg!: LegData;
   private isle!: IslandData;
@@ -123,6 +130,8 @@ class Game {
   private storm = false;
   private flash = 0;
   private rockFoam: THREE.Object3D[] = [];
+  /** The heavy-sea stretch the boat is in, if any, and when its next big swell comes. */
+  private rough: { h: object; next: number } | null = null;
   private cliffLoot: { h: Cliff; chest: THREE.Group }[] = [];
   /** Wreckage and bottles adrift on this leg that haven't been picked up. */
   private adrift: { p: Pickup; g: THREE.Group }[] = [];
@@ -158,6 +167,8 @@ class Game {
   private outfit = { key: '1|', speedMul: 1, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
   /** Planks the carpenters can still patch this crossing, and when the next patch is done. */
   private patches = 0;
+  /** Names of hands too fed up to work this crossing. */
+  private sulkers: string[] = [];
   private patchAt = Infinity;
   private warnedWhirls = new Set<object>();
   private lastStroke = { side: null as Side | null, time: -10 };
@@ -202,7 +213,8 @@ class Game {
     this.tentacles.visible = false;
     this.rain.visible = false;
     this.scene.add(this.tentacles, this.rain, this.deep.group);
-    this.scene.add(new THREE.HemisphereLight(0xbcd6ee, 0x1d3a52, 0.6));
+    this.hemi = new THREE.HemisphereLight(0xbcd6ee, 0x1d3a52, 0.6);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -220,6 +232,7 @@ class Game {
       this.isleMode.resize();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
+    this.dayNight = new DayNight(this.scene, this.renderer, this.sun, this.hemi, this.skyDome as Sky, this.water, this.sunDir, 1400, this.cloudRing);
     this.lifeHost = {
       pos: this.pos,
       vel: this.vel,
@@ -420,12 +433,15 @@ class Game {
       this.scene.add(this.boat.root);
       this.boat.onDip = (p, k) => this.bladeSplash(p, k);
     }
-    const rowers = ship.oars ? crew.filter((c) => c.stat === 'rowing').length : 0;
-    const stats = crew.map((c) => c.stat);
+    // A sulking hand (low morale) sits there and doesn't pull their weight.
+    const sulkers = crew.filter((c) => moraleOf(this.save, c.id) < SULK);
+    const stats = crew.filter((c) => !sulkers.includes(c)).map((c) => c.stat);
     const count = (k: string) => stats.filter((x) => x === k).length;
     // Every hand short of what she needs makes her slower and slower to answer the oars.
     const missing = Object.entries(ship.needs ?? {}).reduce((n, [k, want]) => n + Math.max(0, want - count(k)), 0);
     const sailors = count('sailing');
+    const rowers = ship.oars ? count('rowing') : 0;
+    this.sulkers = sulkers.map((c) => c.name);
     this.outfit = {
       key,
       speedMul: (1 + (ship.speed - 1) * 0.5) * Math.pow(0.8, missing),
@@ -450,6 +466,11 @@ class Game {
     this.resetToStart(false);
     this.state = 'sailing';
     const ship = shipByGrade(this.save.shipGrade);
+    if (this.sulkers.length) {
+      window.setTimeout(() => {
+        if (this.state === 'sailing') this.hud.showBanner(`${this.sulkers.join(' and ')} ${this.sulkers.length > 1 ? 'are' : 'is'} sulking and won't work. Low morale.`, 3200);
+      }, this.leg.wreck ? 7200 : 4200);
+    }
     if (this.outfit.short) {
       window.setTimeout(() => {
         if (this.state === 'sailing') this.hud.showBanner(`Short-handed: the ${ship.name} wants ${this.outfit.short}. Slow going.`, 3600);
@@ -472,6 +493,7 @@ class Game {
     this.warnedWhirls.clear();
     this.releaseSquid();
     this.life.reset();
+    this.rough = null;
     for (const q of this.squids) q.rest = 0;
     if (this.deep.active) {
       this.deep.stop();
@@ -547,7 +569,7 @@ class Game {
     this.updateAudio();
     if (this.mode === 'island') {
       this.isleMode.update(dt);
-      this.renderer.render(this.isleMode.scene, this.isleMode.camera);
+      this.isleMode.render();
       return;
     }
     this.elapsed += dt;
@@ -597,7 +619,11 @@ class Game {
       );
     }
     this.skyDome.position.copy(this.camera.position);
+    // Night falls over whatever the weather is doing; a lantern hangs over the boat.
+    const lamp = this.boat.root.position.clone().add(new THREE.Vector3(0, 2.2, 0));
+    this.dayNight.apply(this.camera, this.state === 'title' ? null : lamp, this.storm);
     this.renderer.render(this.scene, this.camera);
+    this.dayNight.restore();
   }
 
   private simulate(dt: number): void {
@@ -665,6 +691,18 @@ class Game {
             this.hud.showBanner(h.dy > 0.5 ? 'Strong current against you! Burst through or row round it.' : 'A current is sweeping you sideways!', 2600);
           }
         }
+      } else if (h.kind === 'roughsea') {
+        const inside = this.pos.y >= h.y0 && this.pos.y <= h.y1;
+        if (inside && this.rough?.h !== h) {
+          this.rough = { h, next: this.elapsed + 2.5 };
+          const grade = shipByGrade(this.save.shipGrade).grade;
+          this.hud.showBanner(grade >= h.rating ? 'Heavy seas! She is big enough to ride them. Meet them bow-on.' : 'Heavy seas! Too much for a boat this small. Every swell may swamp her.', 3200);
+        } else if (!inside && this.rough?.h === h) this.rough = null;
+        if (inside && this.rough && this.elapsed > this.rough.next && this.waves.length < 2) {
+          this.rough.next = this.elapsed + h.every[0] + Math.random() * (h.every[1] - h.every[0]);
+          const from = Math.random() < 0.7 ? 'north' : Math.random() < 0.5 ? 'east' : 'west';
+          this.spawnWave(from, 70, 1.5, h.rating);
+        }
       } else if (h.kind === 'cliff') {
         if (this.pos.y >= h.y0 && this.pos.y <= h.y1) {
           const face = h.x - 8;
@@ -721,6 +759,9 @@ class Game {
         }
       }
     }
+
+    // The whole sea heaves in heavy weather.
+    this.sea.calm += ((this.rough ? 2.1 : 1) - this.sea.calm) * (1 - Math.exp(-0.6 * dt));
 
     // Siren rocks are solid too.
     for (const r of this.life.rocks()) this.bumpRock(r);
@@ -785,7 +826,7 @@ class Game {
     if (this.invulnerable <= 0) this.damage(1);
   }
 
-  private spawnWave(from: 'east' | 'west' | 'north', speed: number, strength: number): void {
+  private spawnWave(from: 'east' | 'west' | 'north', speed: number, strength: number, rating?: number): void {
     // Waves start just inside the fog so the player sees them coming.
     const start = 420;
     const half = 900;
@@ -798,7 +839,7 @@ class Game {
     // The wave is a ridge in the sea surface itself (see water.ts).
     const swell: Swell = { dx: w.dx, dz: w.dy, pos: 0, amp: 0 };
     this.sea.swells.push(swell);
-    this.waves.push({ ...w, swell });
+    this.waves.push({ ...w, swell, rating });
     // Say where it comes from, relative to the bow, so the player can turn into it.
     const bearing = Math.atan2(-w.dx, w.dy) - this.heading;
     const rel = Math.atan2(Math.sin(bearing), Math.cos(bearing));
@@ -814,7 +855,7 @@ class Game {
       // The ridge builds up, then flattens out a few seconds after it passes the boat.
       const rise = Math.min(1, w.age / 2) * (w.hit ? Math.max(0, 1 - (w.age - w.hitAt!) / 4) : 1);
       w.swell.pos = (w.dx !== 0 ? w.dx : w.dy) * w.pos * S;
-      w.swell.amp = rise * (w.strength >= 1 ? 3.2 : 1.5);
+      w.swell.amp = rise * (w.strength >= 1 ? 3.2 * w.strength : 1.5);
       if (w.hit || this.state !== 'sailing') continue;
       const boatAlong = w.dy !== 0 ? this.pos.y * w.dy : this.pos.x * w.dx;
       const crestAlong = w.pos * (w.dy !== 0 ? w.dy : w.dx);
@@ -824,7 +865,14 @@ class Game {
         w.hit = true;
         w.hitAt = w.age;
         const sideOn = Math.abs(Math.sin(this.heading) * w.dy - -Math.cos(this.heading) * w.dx);
-        this.tilt += (15 + 95 * sideOn * sideOn) * w.strength * (this.outfit.helm ? 0.6 : 1);
+        const grade = shipByGrade(this.save.shipGrade).grade;
+        // Bigger boats are knocked about less.
+        this.tilt += (15 + 95 * sideOn * sideOn) * Math.min(1.2, w.strength) * (this.outfit.helm ? 0.6 : 1) * (1 - 0.08 * (grade - 1));
+        // Heavy seas swamp a boat too small for them, even bow-on.
+        if (w.rating && grade < w.rating && sideOn <= 0.5 && this.invulnerable <= 0 && Math.random() < Math.min(0.9, (w.rating - grade) * 0.3)) {
+          this.damage(1);
+          if (this.hull > 0) this.hud.showBanner('Swamped! She is too small for these seas.', 2200);
+        }
         this.vel.x += w.dx * 40 * PACE * w.strength;
         this.vel.y += w.dy * 40 * PACE * w.strength;
         this.roll += (w.dx || w.dy) * 0.6 * sideOn * w.strength;
@@ -1079,6 +1127,10 @@ class Game {
     if (this.patches > 0 && this.patchAt === Infinity) this.patchAt = this.elapsed + 8;
     // Every lost plank is a 50% chance the catch goes over the side (stefanos decided).
     this.save = loadSave() ?? this.save;
+    // And it frightens the crew.
+    this.save.crossingHits += 1;
+    adjustAll(this.save, -4);
+    writeSave(this.save);
     if (this.save.hold.length > 0 && Math.random() < 0.5) {
       const n = this.save.hold.length;
       this.save.hold = [];
@@ -1095,6 +1147,7 @@ class Game {
     this.save.coin = Math.floor(this.save.coin * 0.8);
     this.save.capsizes += 1;
     this.save.hold = [];
+    adjustAll(this.save, -15);
     writeSave(this.save);
     this.hud.showBanner(reason, 1800);
     audio.sfx('capsize');
@@ -1527,6 +1580,11 @@ class Game {
   }
 
   /** Run the simulation forward without drawing (for testing on slow machines). */
+  /** Playtesting: jump the day clock (0 midnight, 0.5 noon). */
+  timeOfDay(f: number): void {
+    setTimeOfDay(f);
+  }
+
   advance(seconds: number): void {
     for (let t = 0; t < seconds; t += 1 / 30) {
       this.elapsed += 1 / 30;

@@ -158,6 +158,20 @@ export class Chart {
           ctx.quadraticCurveTo(h.x + Math.cos(a + 0.5) * h.radius * 0.8, h.y + Math.sin(a + 0.5) * h.radius * 0.8, h.x + Math.cos(a + 0.2) * h.radius, h.y + Math.sin(a + 0.2) * h.radius);
           ctx.stroke();
         }
+      } else if (h.kind === 'roughsea') {
+        // Heavy seas: rows of crests across the whole chart.
+        ctx.fillStyle = 'rgba(60,70,90,0.16)';
+        ctx.fillRect(-200, h.y0, leg.width + 400, h.y1 - h.y0);
+        ctx.strokeStyle = 'rgba(30,40,60,0.6)';
+        ctx.lineWidth = 2.4 / k;
+        for (let y = h.y0 + 40; y < h.y1; y += 70) {
+          ctx.beginPath();
+          for (let x = -200; x < leg.width + 200; x += 60) {
+            ctx.moveTo(x, y);
+            ctx.quadraticCurveTo(x + 15, y - 22, x + 30, y);
+          }
+          ctx.stroke();
+        }
       } else if (h.kind === 'siren') {
         // The reach of their song, and the rock they sing from.
         ctx.strokeStyle = 'rgba(40,120,120,0.6)';

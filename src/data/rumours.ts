@@ -1,0 +1,38 @@
+// Tavern talk and what townsfolk say, per island. The first lines for each island
+// warn about the next crossing; the rest is colour. All of it fits about 1400.
+
+export const RUMOURS: Record<number, string[]> = {
+  1: [
+    'There is a squid off the cliffs on the way to Saltmarsh Key. Six hard strokes will break its grip.',
+    'Past the twin whirlpools the sea goes mad. In a cock-boat you will ship water on every swell. A currach rides it.',
+    'A head current runs across the way to Saltmarsh Key. Go round its east end if your arms are weak.',
+    'Two pirate crews have been fighting off the west cliffs for a week. Keep clear and let them sink each other.',
+    'My grandfather said the gulls always know where the land is. Listen for them in the fog.',
+  ],
+  2: [
+    'Sharks off this shore smell a full hold. Throw them a fish and row on while they fight over it.',
+    'A pirate sloop beats back and forth across the way to Whalebone Cay. Its gunner aims where you are, not where you are going.',
+    'The sirens sing in the fog. Row against the pull, or you will end on their rock.',
+    'The seas past the whirlpool would drown anything smaller than a coble. I would not try it in less.',
+    'They say the king is building a great ship at Southampton, bigger than any cog afloat.',
+  ],
+  3: [
+    'Whales come up under small boats here. Watch for rings of bubbles and row out of them.',
+    'Nobody has charted the sea past Whalebone Cay. Not yet.',
+    'A balinger can row into the wind and sail before it. The best boat a free man can own.',
+    'Old Aldous held the tiller of a cog through the great storm of ninety-seven.',
+    'Feed your crew and pay them on time. I have seen a hungry crew take a man\'s purse and walk.',
+  ],
+};
+
+/** Short lines for townsfolk met on the paths. */
+export const CHATTER = [
+  'Fine weather for drying nets.',
+  'Mind the tide line. It comes in faster than you think.',
+  'The barkeep waters the ale. Everyone knows.',
+  'My boy went to sea at twelve. He has not come back yet.',
+  'The shipwright cheats, but his boats float.',
+  'Bless you, traveller. You look like you swam here.',
+  'There was a wreck to the south last month. Nothing washed up but barrels.',
+  'If you see the fishmonger, tell him I want my knife back.',
+];
