@@ -4,6 +4,7 @@ import { fishById } from '../data/fish';
 import { SHIPS, shipByGrade, tradeInValue } from '../data/ships';
 import { crewById, type CrewData } from '../data/crew';
 import { earn, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
+import { audio } from './audio';
 import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
 import { Person, crewLook, type Look } from './people';
@@ -512,6 +513,7 @@ export class IslandMode {
   // ---------------------------------------------------------------- people and menus
 
   private talk(npc: Npc): void {
+    audio.sfx('talk');
     if (npc.kind === 'fisher') return this.openFisher();
     if (npc.kind === 'merchant') return this.openMarket();
     if (npc.kind === 'shipwright') return this.openShipwright();
@@ -568,6 +570,7 @@ export class IslandMode {
           price: `${total} coin`,
           pick: () => {
             earn(this.save, total);
+            audio.sfx('coin');
             this.save.hold = [];
             writeSave(this.save);
             return `Sold for ${total} coin.`;
@@ -583,6 +586,7 @@ export class IslandMode {
             icon: fishIcon(f.colour, 34),
             pick: () => {
               earn(this.save, f.price * n);
+              audio.sfx('coin');
               this.save.hold = this.save.hold.filter((h) => h !== id);
               writeSave(this.save);
               return `Sold ${n} ${f.name} for ${f.price * n} coin.`;
@@ -623,6 +627,7 @@ export class IslandMode {
           disabled: short,
           pick: () => {
             this.save.coin -= cost;
+            audio.sfx('coin');
             this.save.shipGrade = ship.grade;
             this.save.shipPaid = ship.price;
             writeSave(this.save);
@@ -682,6 +687,7 @@ export class IslandMode {
           disabled: free <= 0 || short,
           pick: () => {
             this.save.coin -= c.fee;
+            audio.sfx('coin');
             this.save.crew.push(id);
             writeSave(this.save);
             this.placeBoat();
@@ -736,6 +742,7 @@ export class IslandMode {
     const spot = this.isle.digSpots.find((s) => s.col === col && s.row === row && !this.save.dug.includes(s.id));
     const { x, z } = spot ? this.tileCentre(col, row) : { x: this.heroPos.x, z: this.heroPos.y };
     this.addHole(col, row, x, z);
+    audio.sfx('sand');
     if (!spot) {
       this.say.say('Just sand.', 1600);
       return;
@@ -747,6 +754,7 @@ export class IslandMode {
     });
     this.save.dug.push(spot.id);
     earn(this.save, spot.coin);
+    audio.sfx('treasure');
     writeSave(this.save);
     this.refreshHud();
     // A small chest rises out of the hole.
@@ -848,6 +856,7 @@ export class IslandMode {
     c.gone = true;
     c.mesh.removeFromParent();
     this.shift.caught += 1;
+    audio.sfx('clam', { pan: Math.max(-0.6, Math.min(0.6, (c.x - this.heroPos.x) * 0.3)) });
     this.popText(`+${this.isle.clamWage}`, new THREE.Vector3(c.x, this.groundY(c.x, c.z) + 1, c.z));
   }
 
@@ -863,6 +872,7 @@ export class IslandMode {
     if (s.tideT <= 0 && s.tide === 0) {
       s.tideReach = top + Math.random() * (shore - top) * 0.55;
       s.tide = 0.0001;
+      audio.sfx('tide');
     }
     if (s.tide > 0) {
       s.tide += dt / 3.2;
@@ -923,6 +933,7 @@ export class IslandMode {
     if (!pay) return;
     const coin = s.caught * this.isle.clamWage;
     earn(this.save, coin);
+    if (coin > 0) audio.sfx('coin');
     this.save.stats.clams += s.caught;
     writeSave(this.save);
     this.refreshHud();
@@ -962,6 +973,7 @@ export class IslandMode {
       this.digKey = key;
       this.digT += dt;
       digging = true;
+      audio.digging(dt);
       if (this.digT >= DIG_TIME) {
         this.digT = 0;
         this.holdingPointer = false;
@@ -971,6 +983,7 @@ export class IslandMode {
 
     let moving = false;
     if (!busy && !digging) moving = this.move(dt);
+    audio.walking(dt, moving);
     this.hero.update(dt, moving, t);
     if (digging) this.hero.dig(t);
     else if (this.shift && !moving) this.hero.crouch(0.25);

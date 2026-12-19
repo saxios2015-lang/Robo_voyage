@@ -1,6 +1,8 @@
 // HTML panels for talking and shopping: a speech box and a keyboard-friendly menu.
 // Styled to match the HUD (chunky outlines, rounded corners).
 
+import { audio } from './audio';
+
 const CSS = `
 .say { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); max-width: min(640px, 90vw); background: rgba(12,20,30,0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #f3f1ea; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 12px 18px; font: 15px/1.45 "Segoe UI", "Helvetica Neue", Arial, sans-serif; box-shadow: 0 8px 28px rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 .say.show { opacity: 1; }
@@ -123,12 +125,14 @@ export class Menu {
       e.preventDefault();
     };
     window.addEventListener('keydown', this.onKey, true);
+    audio.sfx('click');
     this.render();
   }
 
   private move(d: number): void {
     const n = this.items.length;
     if (!n) return;
+    audio.sfx('click');
     this.sel = (this.sel + d + n) % n;
     this.render();
   }
@@ -136,6 +140,7 @@ export class Menu {
   private choose(i: number): void {
     const it = this.items[i];
     if (!it || it.disabled) return;
+    audio.sfx('select');
     const r = it.pick();
     if (r === 'close') return this.close();
     this.msg = r ?? '';

@@ -1,4 +1,5 @@
 import { rollFish, type FishData } from '../data/fish';
+import { audio } from './audio';
 
 // The fishing minigame, drawn as an HTML panel over the 3D view so the boat keeps
 // drifting underneath at sea. Flow: cast, wait for a bite, hook it in time, then reel:
@@ -72,6 +73,7 @@ export class Fishing {
       <div class="result"></div>`;
     document.body.append(this.el);
     this.biteAt = 2 + Math.random() * 4;
+    audio.sfx('cast');
     const act = (down: boolean) => {
       if (down) this.press();
       this.holding = down;
@@ -105,6 +107,7 @@ export class Fishing {
       this.finish({ fish: null, cancelled: true });
     } else if (this.phase === 'bite') {
       this.phase = 'reel';
+      audio.sfx('hooked');
       this.q('.bang').style.display = 'none';
       this.q('.bob').style.display = 'none';
       this.q('.line').style.display = 'none';
@@ -133,6 +136,7 @@ export class Fishing {
         this.fish = rollFish(this.where, this.leg, this.storm);
         this.q('.bang').style.display = 'block';
         this.q('.title').textContent = 'A bite! Press J now!';
+        audio.sfx('bite');
       }
     } else if (this.phase === 'bite') {
       this.q('.bob').style.transform = `translateY(${10 + Math.sin(this.t * 30) * 4}px)`;
@@ -141,10 +145,12 @@ export class Fishing {
       r.style.transform = `scale(${1 + ((this.t * 3) % 1) * 1.5})`;
       if (this.t > 0.9) {
         this.fish = null;
+        audio.sfx('escape');
         this.showResult('It got away. Too slow!');
       }
     } else if (this.phase === 'reel') {
       const f = this.fish!;
+      audio.reeling(dt, this.holding);
       const size = [0, 0.34, 0.27, 0.21][f.fight];
       // Zone physics: hold to rise, release to fall.
       this.zoneVel += (this.holding ? 2.6 : -2.2) * dt;
@@ -169,6 +175,8 @@ export class Fishing {
       zoneEl.style.bottom = `${(this.zone - size / 2) * bar}px`;
       this.q('.fishy').style.top = `${(1 - this.fishPos) * bar}px`;
       (this.q('.meter i') as HTMLElement).style.height = `${Math.max(0, Math.min(1, this.progress)) * 100}%`;
+      if (this.progress >= 1) audio.sfx('catch');
+      else if (this.progress <= 0) audio.sfx('escape');
       if (this.progress >= 1) this.showResult(`Caught a ${f.name}!<br/>Worth ${f.price} coin${fishIcon(f.colour, 64)}`);
       else if (this.progress <= 0) {
         this.fish = null;
