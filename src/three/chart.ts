@@ -1,4 +1,4 @@
-import type { LegData } from '../data/legs';
+import { currentFlow, currentOffset, type LegData } from '../data/legs';
 import type { LifeMarks } from './creatures';
 import type { NorthMarks } from './northsea';
 
@@ -114,13 +114,21 @@ export class Chart {
       if (h.kind === 'current') {
         const x0 = Math.max(h.x0 ?? 0, 0);
         const x1 = Math.min(h.x1 ?? leg.width, leg.width);
+        // The band, following its bend.
         ctx.fillStyle = 'rgba(40,90,120,0.18)';
-        ctx.fillRect(x0, h.y, x1 - x0, h.height);
+        ctx.beginPath();
+        for (let x = x0; x <= x1; x += 40) ctx.lineTo(x, h.y + currentOffset(h, x));
+        ctx.lineTo(x1, h.y + currentOffset(h, x1));
+        for (let x = x1; x >= x0; x -= 40) ctx.lineTo(x, h.y + h.height + currentOffset(h, x));
+        ctx.lineTo(x0, h.y + h.height + currentOffset(h, x0));
+        ctx.closePath();
+        ctx.fill();
         ctx.strokeStyle = 'rgba(30,70,100,0.75)';
         ctx.lineWidth = 2.2 / k;
-        const ang = Math.atan2(h.dy, h.dx);
         for (let x = x0 + 80; x < x1; x += 170) {
-          for (let y = h.y + h.height * 0.3; y < h.y + h.height; y += h.height * 0.45) arrow(ctx, x, y, ang, 55);
+          const f = currentFlow(h, x);
+          const ang = Math.atan2(f.fy, f.fx);
+          for (let y = h.y + h.height * 0.3; y < h.y + h.height; y += h.height * 0.45) arrow(ctx, x, y + currentOffset(h, x), ang, 55);
         }
       } else if (h.kind === 'whirlpool') {
         ctx.strokeStyle = 'rgba(30,60,90,0.85)';

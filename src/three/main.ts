@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LEGS, type Cliff, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
+import { LEGS, currentFlow, currentOffset, type Cliff, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
 import { clearSave, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
@@ -311,7 +311,7 @@ class Game {
       } else if (h.kind === 'whirlpool') {
         this.sea.whirls.push({ x: h.x * S, z: h.y * S, radius: h.radius * S * 0.95, depth: 3.2 });
       } else if (h.kind === 'current') {
-        this.sea.bands.push({ z0: h.y * S, z1: (h.y + h.height) * S, x0: (h.x0 ?? -1e5) * S, x1: (h.x1 ?? 1e5) * S, dx: h.dx, dz: h.dy });
+        this.sea.bands.push({ z0: h.y * S, z1: (h.y + h.height) * S, x0: (h.x0 ?? -1e5) * S, x1: (h.x1 ?? 1e5) * S, dx: h.dx, dz: h.dy, bend: h.bend ? { amp: h.bend.amp * S, len: h.bend.len * S, phase: h.bend.phase ?? 0 } : undefined });
       } else if (h.kind === 'stormcell') {
         // On the later legs every crossing brings its storm somewhere else, bigger or smaller.
         if (leg.randomStorms) {
@@ -706,10 +706,13 @@ class Game {
     for (const h of leg.hazards) {
       if (h.kind === 'current') {
         // The water itself moves, so the boat drifts with it whichever way it points.
-        if (this.pos.y >= h.y && this.pos.y <= h.y + h.height && this.pos.x >= (h.x0 ?? -Infinity) && this.pos.x <= (h.x1 ?? Infinity)) {
+        // A curved band snakes north and south; its water follows the bend.
+        const by = this.pos.y - currentOffset(h, this.pos.x);
+        if (by >= h.y && by <= h.y + h.height && this.pos.x >= (h.x0 ?? -Infinity) && this.pos.x <= (h.x1 ?? Infinity)) {
           const hold = this.outfit.helm ? 0.7 : 1;
-          this.pos.x += h.dx * h.strength * hold * dt;
-          this.pos.y += h.dy * h.strength * hold * dt;
+          const f = currentFlow(h, this.pos.x);
+          this.pos.x += f.fx * h.strength * hold * dt;
+          this.pos.y += f.fy * h.strength * hold * dt;
           if (!this.warnedWhirls.has(h)) {
             this.warnedWhirls.add(h);
             this.hud.showBanner(h.dy > 0.5 ? 'Strong current against you! Burst through or row round it.' : 'A current is sweeping you sideways!', 2600);
