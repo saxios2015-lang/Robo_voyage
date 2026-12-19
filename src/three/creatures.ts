@@ -304,7 +304,13 @@ interface Ball {
 interface Sloop {
   h: Pirate;
   x: number;
+  /** Where she is north-south (map px): on her beat, h.y, unless she has given chase. */
+  y: number;
   dir: number;
+  /** Seconds left chasing the boat, after it came too close; 0 when beating back and forth. */
+  chase: number;
+  vx: number;
+  vy: number;
   g: THREE.Group;
   reload: number;
   warned: boolean;
@@ -379,6 +385,15 @@ const SIREN_ROCK = 16;
 const WHALE_HIT = 26;
 /** Cannonballs hit within this many px of the boat. */
 const BALL_HIT = 13;
+/** A boat inside this fraction of the cannon range makes the sloop give chase. */
+const CHASE_START = 0.6;
+/** Seconds she chases before giving up, and px beyond cannon range that lose her. */
+const CHASE_TIME = 40;
+const CHASE_LOSE = 260;
+/** Seconds after a chase before she will chase again. */
+const CHASE_REST = 25;
+/** Chase speed as a multiple of her beat speed: a little faster than steady rowing, slower than a burst. */
+const CHASE_SPEED = 0.75;
 /** Seconds a cannonball is in the air. */
 const FLIGHT = 1.5;
 /** Seconds the sharks chase a fish thrown back instead of the boat. */
@@ -452,7 +467,7 @@ export class SeaLife {
         const g = sloopMesh();
         g.rotation.y = Math.PI / 2;
         add(g);
-        this.sloops.push({ h, x: (h.x0 + h.x1) / 2, dir: 1, g, reload: 2, warned: false, smoke: [] });
+        this.sloops.push({ h, x: (h.x0 + h.x1) / 2, y: h.y, dir: 1, chase: 0, vx: h.speed, vy: 0, g, reload: 2, warned: false, smoke: [] });
       } else if (h.kind === 'sharks') {
         const sharks: Shark[] = [];
         for (let i = 0; i < h.count; i++) {
@@ -482,6 +497,11 @@ export class SeaLife {
     for (const s of this.sloops) {
       s.reload = 2;
       s.warned = false;
+      s.chase = 0;
+      s.vx = s.h.speed;
+      s.vy = 0;
+      s.y = s.h.y;
+      s.x = (s.h.x0 + s.h.x1) / 2;
     }
     for (const sc of this.schools) {
       sc.cx = sc.h.x;
@@ -506,7 +526,7 @@ export class SeaLife {
   marks(): LifeMarks {
     return {
       sharks: this.schools.flatMap((sc) => sc.sharks.map((s) => ({ x: s.x, y: s.y }))),
-      pirates: this.sloops.map((s) => ({ x: s.x, y: s.h.y, dir: s.dir, range: s.h.range })),
+      pirates: this.sloops.map((s) => ({ x: s.x, y: s.y, dir: s.vx >= 0 ? 1 : -1, range: s.h.range })),
     };
   }
 
@@ -703,14 +723,50 @@ export class SeaLife {
     const bp = host.pos;
     for (const s of this.sloops) {
       const h = s.h;
-      s.x += s.dir * h.speed * dt;
-      if (s.x > h.x1) s.dir = -1;
-      if (s.x < h.x0) s.dir = 1;
+      // Pass too close and she comes about and chases you, until she loses you or gives up.
+      const near = Math.hypot(s.x - bp.x, s.y - bp.y);
+      if (on && s.chase === 0 && near < h.range * CHASE_START) {
+        s.chase = CHASE_TIME;
+        host.banner('The pirates have seen you! They are coming about to give chase. Row!', 3000);
+        audio.sfx('cannon', { strength: 0.5 });
+      }
+      if (s.chase > 0) {
+        s.chase -= dt;
+        // Steer for a point off the boat's beam, close enough for a sure shot.
+        const side = Math.sign(s.x - bp.x) || 1;
+        const tx = bp.x + side * 90;
+        const ty = bp.y;
+        const dx = tx - s.x;
+        const dy = ty - s.y;
+        const dd = Math.hypot(dx, dy) || 1;
+        const sp = h.speed * CHASE_SPEED * Math.min(1, dd / 60);
+        s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-0.7 * dt));
+        s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-0.7 * dt));
+        const lost = near > h.range + CHASE_LOSE;
+        if (!on || lost || s.chase <= 0) {
+          // She won't come about again for a while.
+          s.chase = -CHASE_REST;
+          if (on) host.banner(lost ? 'You have lost the pirates.' : 'The pirates give up the chase.', 2200);
+        }
+      } else {
+        if (s.chase < 0) s.chase = Math.min(0, s.chase + dt);
+        // Back to her beat: sail across, drifting back to her line.
+        if (s.x > h.x1) s.dir = -1;
+        if (s.x < h.x0) s.dir = 1;
+        s.vx += (s.dir * h.speed - s.vx) * (1 - Math.exp(-0.6 * dt));
+        s.vy += (THREE.MathUtils.clamp((h.y - s.y) * 0.3, -h.speed, h.speed) - s.vy) * (1 - Math.exp(-0.6 * dt));
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
       const wx = s.x * S;
-      const wz = h.y * S;
-      // Turn smoothly at the ends of the beat.
-      const want = s.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      s.g.rotation.y += (want - s.g.rotation.y) * (1 - Math.exp(-0.8 * dt));
+      const wz = s.y * S;
+      // Turn smoothly toward where she is heading.
+      if (Math.hypot(s.vx, s.vy) > 1) {
+        const want = Math.atan2(s.vx, s.vy);
+        let turn = want - s.g.rotation.y;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        s.g.rotation.y += turn * (1 - Math.exp(-1.2 * dt));
+      }
       s.g.position.set(wx, waveHeight(wx, wz, t, sea) - 0.4, wz);
       s.g.rotation.z = Math.sin(t * 0.7) * 0.05;
       s.g.rotation.x = Math.sin(t * 0.5 + 1) * 0.03;
@@ -725,14 +781,14 @@ export class SeaLife {
       }
       s.smoke = s.smoke.filter((m) => m.life > 0);
       if (!on) continue;
-      const d = Math.hypot(s.x - bp.x, h.y - bp.y);
+      const d = near;
       if (!s.warned && d < h.range + 300) {
         s.warned = true;
         host.banner(host.lookout() ? 'Lookout: pirate sloop! Keep out of cannon shot.' : 'A pirate sloop! Slip past while it sails away from you.', 3000);
       }
       // Rammed by the sloop itself.
-      if (Math.hypot(s.x - bp.x, (h.y - bp.y) * 2.2) < 30) {
-        const away = Math.sign(bp.y - h.y) || 1;
+      if (Math.hypot(s.x - bp.x, (s.y - bp.y) * 2.2) < 30) {
+        const away = Math.sign(bp.y - s.y) || 1;
         host.vel.y += away * 30;
         host.hit('Run down by the pirate sloop!', 30);
       }
@@ -744,13 +800,13 @@ export class SeaLife {
         const gx = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
         const tx = bp.x + gx();
         const ty = bp.y + gx();
-        const side = Math.sign(bp.y - h.y) || 1;
+        const side = Math.sign(bp.y - s.y) || 1;
         const from = new THREE.Vector3(wx, 1.4, wz + side * 2);
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
         m.position.copy(from);
         this.scene.add(m);
         this.balls.push({ from, tx, ty, t: 0, m });
-        const rel = Math.atan2(s.x - bp.x, -(h.y - bp.y)) - host.heading();
+        const rel = Math.atan2(s.x - bp.x, -(s.y - bp.y)) - host.heading();
         audio.sfx('cannon', { pan: Math.max(-1, Math.min(1, Math.sin(rel))), strength: Math.max(0.4, 1 - d / 900) });
         for (let i = 0; i < 3; i++) {
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff(), color: 0xd8d4cc, transparent: true, opacity: 0.8, depthWrite: false }));
