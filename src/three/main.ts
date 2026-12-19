@@ -4,6 +4,9 @@ import { ISLANDS, type IslandData } from '../data/islands';
 import { clearSave, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
+import { Fishing } from './fishing';
+import { IslandMode } from './island';
+import { shipByGrade } from '../data/ships';
 import { HORIZON, SeaState, Water, waveHeight, type Swell } from './water';
 import { ISLE_TILE, S, clouds, island, rock, sky } from './world';
 
@@ -113,6 +116,9 @@ class Game {
   private camLook = new THREE.Vector3();
   private shake = 0;
   private overlay: HTMLDivElement | null = null;
+  private mode: 'sea' | 'island' = 'sea';
+  private isleMode: IslandMode;
+  private fishing: Fishing | null = null;
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -142,9 +148,11 @@ class Game {
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(this.water.mesh, this.boat.root);
 
+    this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), title: () => this.toTitle() });
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
+      this.isleMode.resize();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
     this.bindInput();
@@ -199,8 +207,10 @@ class Game {
     const right = ['KeyD', 'ArrowRight'];
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
+      if (this.mode !== 'sea') return;
       if (left.includes(e.code)) this.stroke('left');
       else if (right.includes(e.code)) this.stroke('right');
+      else if (e.code === 'KeyF' && this.state === 'sailing' && !this.fishing) this.startFishing();
       else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
         (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
       }
@@ -222,16 +232,21 @@ class Game {
   private showTitle(): void {
     this.state = 'title';
     this.hud.setVisible(false);
-    const canContinue = this.save.islandReached > 0;
+    this.save = loadSave() ?? freshSave();
+    const reached = ISLANDS.find((i) => i.id === this.save.islandReached);
     this.overlay = screen(`
       <div class="top"><h1>Rowboat Voyage</h1><p>one small boat, one very big sea</p></div>
       <div class="bottom">
-        <button class="go">Set off</button>
-        ${canContinue ? '<p class="small">Your coin and treasure finds are kept.</p>' : ''}
+        <button class="go">${reached ? `Continue at ${reached.name}` : 'Set off'}</button>
+        ${reached ? '<button class="new">New voyage</button>' : ''}
         <p class="small">Row: tap A and D (or Left and Right) in turn</p>
       </div>
     `);
-    this.overlay.querySelector('.go')!.addEventListener('click', () => this.startSailing());
+    this.overlay.querySelector('.go')!.addEventListener('click', () => (reached ? this.enterIsland(reached.id, false) : this.startSailing()));
+    this.overlay.querySelector('.new')?.addEventListener('click', () => {
+      this.newVoyage();
+      this.startSailing();
+    });
   }
 
   private startSailing(): void {
@@ -270,7 +285,7 @@ class Game {
   // ------------------------------------------------------------- rowing
 
   private stroke(side: Side): void {
-    if (this.state !== 'sailing') return;
+    if (this.state !== 'sailing' || this.fishing) return;
     const now = this.elapsed;
     const gap = now - this.lastStroke.time;
     const alternate = this.lastStroke.side !== null && this.lastStroke.side !== side;
@@ -307,7 +322,13 @@ class Game {
   private frame(): void {
     this.clock.update();
     const dt = Math.min(this.clock.getDelta(), 0.05);
+    if (this.mode === 'island') {
+      this.isleMode.update(dt);
+      this.renderer.render(this.isleMode.scene, this.isleMode.camera);
+      return;
+    }
     this.elapsed += dt;
+    this.fishing?.update(dt);
     if (this.state === 'sailing') this.simulate(dt);
     else if (this.state === 'landing') {
       this.vel.multiplyScalar(Math.exp(-2 * dt));
@@ -333,6 +354,7 @@ class Game {
         metres: left * 0.5,
         compass: bearing - this.heading,
         exhausted: this.exhausted,
+        hold: `${this.save.hold.length}/${shipByGrade(this.save.shipGrade).hold}`,
       });
     }
     this.skyDome.position.copy(this.camera.position);
@@ -486,6 +508,7 @@ class Game {
   private capsize(reason: string): void {
     if (this.state !== 'sailing') return;
     this.state = 'capsized';
+    this.fishing?.finish({ fish: null, cancelled: true });
     this.save = loadSave() ?? this.save;
     this.save.coin = Math.floor(this.save.coin * 0.8);
     this.save.capsizes += 1;
@@ -513,16 +536,52 @@ class Game {
   }
 
   private showArrived(): void {
+    this.enterIsland(this.isle.id, true);
+  }
+
+  private enterIsland(id: number, arrived: boolean): void {
+    this.overlay?.remove();
+    this.overlay = null;
     this.state = 'arrived';
     this.hud.setVisible(false);
-    this.overlay = screen(`
-      <div class="top"><h1>${this.isle.name}</h1><p>Land ho! Walking the island in the new 3D look comes in the next build.</p></div>
-      <div class="bottom">
-        <button class="go">Row leg 1 again</button>
-        <p class="small">Capsizes this voyage: ${this.save.capsizes}</p>
-      </div>
-    `);
-    this.overlay.querySelector('.go')!.addEventListener('click', () => this.startSailing());
+    this.mode = 'island';
+    this.isleMode.enter(id, arrived);
+  }
+
+  private sailFromIsland(legId: number): void {
+    this.isleMode.leave();
+    this.mode = 'sea';
+    this.save = loadSave() ?? freshSave();
+    this.loadLeg(legId);
+    this.startSailing();
+  }
+
+  private toTitle(): void {
+    this.isleMode.leave();
+    this.mode = 'sea';
+    this.showTitle();
+  }
+
+  /** At sea: stop rowing, then F casts. The boat keeps drifting while the line is out. */
+  private startFishing(): void {
+    if (this.vel.length() > 15) {
+      this.hud.showBanner('Stop rowing to fish', 1400);
+      return;
+    }
+    this.save = loadSave() ?? this.save;
+    const cap = shipByGrade(this.save.shipGrade).hold;
+    if (this.save.hold.length >= cap) {
+      this.hud.showBanner('Your hold is full', 1400);
+      return;
+    }
+    this.fishing = new Fishing('sea', this.leg.id, false, (r) => {
+      this.fishing = null;
+      if (!r.fish || this.state !== 'sailing') return;
+      this.save = loadSave() ?? this.save;
+      this.save.hold.push(r.fish.id);
+      this.save.stats.fish += 1;
+      writeSave(this.save);
+    });
   }
 
   private islandTarget(): { x: number; y: number } {
@@ -691,6 +750,16 @@ class Game {
   newVoyage(): void {
     clearSave();
     this.save = freshSave();
+    writeSave(this.save);
+  }
+
+  /** The island scene, for testing from the console. */
+  get island(): IslandMode {
+    return this.isleMode;
+  }
+
+  goIsland(id = 1): void {
+    this.enterIsland(id, false);
   }
 }
 

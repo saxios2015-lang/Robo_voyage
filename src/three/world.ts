@@ -195,10 +195,17 @@ function hut(width: number): THREE.Group {
   const walls = inked(new THREE.BoxGeometry(width, 2.4, 3), toon(0xffffff, { map: planks, roughness: 0.9 }));
   walls.position.y = 1.2;
   const thatch = grainTexture('#b39a62', 60, 'thatch');
-  const roof = inked(new THREE.ConeGeometry(Math.max(width, 3) * 0.78, 2.2, 4), toon(0xffffff, { map: thatch, roughness: 1 }));
-  roof.position.y = 3.4;
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(width / 3, 1, 1);
+  // A pitched roof: a triangular prism along the length of the hut, overhanging a little.
+  const tri = new THREE.Shape();
+  tri.moveTo(-1.9, 0);
+  tri.lineTo(1.9, 0);
+  tri.lineTo(0, 1.6);
+  tri.lineTo(-1.9, 0);
+  const roofGeo = new THREE.ExtrudeGeometry(tri, { depth: width + 0.6, bevelEnabled: false });
+  roofGeo.translate(0, 0, -(width + 0.6) / 2);
+  roofGeo.rotateY(Math.PI / 2);
+  const roof = inked(roofGeo, toon(0xffffff, { map: thatch, roughness: 1 }));
+  roof.position.y = 2.4;
   const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.7), toon(0x2a1c10, { roughness: 0.9 }));
   door.position.set(width / 2 - 0.8, 0.85, 1.51);
   g.add(walls, roof, door);
@@ -215,22 +222,35 @@ function grassAt(isle: IslandData, c: number, r: number): number {
   return ch && ch !== '~' && ch !== '.' && ch !== '=' ? 1 : 0;
 }
 
-/** Ground height at a point in island-local world units, from a small blur of the land mask. */
+/** A map mask sampled smoothly between tile centres (bilinear), so slopes have no steps. */
+function smoothMask(isle: IslandData, fn: (isle: IslandData, c: number, r: number) => number, x: number, z: number): number {
+  const fx = x - 0.5;
+  const fz = z - 0.5;
+  const c = Math.floor(fx);
+  const r = Math.floor(fz);
+  const tx = fx - c;
+  const tz = fz - r;
+  const a = fn(isle, c, r) * (1 - tx) + fn(isle, c + 1, r) * tx;
+  const b = fn(isle, c, r + 1) * (1 - tx) + fn(isle, c + 1, r + 1) * tx;
+  return a * (1 - tz) + b * tz;
+}
+
+/** Ground height at a point in island-local world units, from a soft blur of the land mask. */
 function islandHeightInfo(isle: IslandData, wx: number, wz: number): { y: number; m: number; gm: number } {
   const x = wx / ISLE_TILE;
   const z = wz / ISLE_TILE;
   let m = 0;
   let gm = 0;
   let n = 0;
-  for (let dz = -1; dz <= 1; dz += 0.5) {
-    for (let dx = -1; dx <= 1; dx += 0.5) {
-      m += landAt(isle, Math.floor(x + dx - 0.5), Math.floor(z + dz - 0.5));
-      gm += grassAt(isle, Math.floor(x + dx - 0.5), Math.floor(z + dz - 0.5));
+  for (let dz = -0.75; dz <= 0.75; dz += 0.375) {
+    for (let dx = -0.75; dx <= 0.75; dx += 0.375) {
+      m += smoothMask(isle, landAt, x + dx, z + dz);
+      gm += smoothMask(isle, grassAt, x + dx, z + dz);
       n++;
     }
   }
-  m /= n;
-  gm /= n;
+  m = THREE.MathUtils.smootherstep(m / n, 0, 1);
+  gm = THREE.MathUtils.smootherstep(gm / n, 0, 1);
   return { y: -3 + m * 4.6 + gm * 2.2, m, gm };
 }
 

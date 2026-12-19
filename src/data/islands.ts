@@ -31,6 +31,8 @@ export interface IslandData {
   npcs: Npc[];
   /** Coin paid per clam in the clam job. */
   clamWage: number;
+  /** Beach tiles where clams pop up; the sea is just past row r1 (south). */
+  clamBeach: { c0: number; c1: number; r0: number; r1: number };
   /** Ship grades the shipwright sells here (see data/ships.ts). */
   shipsForSale: number[];
   /** Crew ids waiting in the tavern (see data/crew.ts). */
@@ -101,6 +103,7 @@ export const ISLANDS: IslandData[] = [
       },
     ],
     clamWage: 2,
+    clamBeach: { c0: 10, c1: 21, r0: 13, r1: 14 },
     shipsForSale: [2],
     tavern: ['mara', 'teo', 'old-finn'],
     nextLeg: 2,
