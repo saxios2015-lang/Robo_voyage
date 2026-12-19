@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
-import { shipByGrade } from '../data/ships';
+import { SHIPS, shipByGrade, tradeInValue } from '../data/ships';
+import { crewById, type CrewData } from '../data/crew';
 import { earn, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
 import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
-import { Person, type Look } from './people';
+import { Person, crewLook, type Look } from './people';
 import { grainTexture, inked, toon } from './toon';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { HORIZON, SeaState, Water } from './water';
@@ -30,7 +31,7 @@ const LOOKS: Record<Npc['kind'], Look> = {
 interface Interactable {
   x: number;
   z: number;
-  key: 'E' | 'F';
+  key: 'E' | 'J';
   label: string;
   hold?: boolean;
   act: () => void;
@@ -66,6 +67,9 @@ export class IslandMode {
   private heroPos = new THREE.Vector2();
   private heroFacing = Math.PI;
   private npcs: { npc: Npc; person: Person }[] = [];
+  /** Your boat on the beach and your hired hands waiting beside it. */
+  private boatProps: THREE.Object3D[] = [];
+  private crewAshore: Person[] = [];
   private keys = new Set<string>();
   private moveTarget: THREE.Vector2 | null = null;
   private say = new SpeechBox();
@@ -156,7 +160,7 @@ export class IslandMode {
     this.hud.innerHTML = `
       <div class="panel stats"><span><span class="coin"></span>Coin<b class="c">0</b></span><span>Hold<b class="h">0/3</b></span></div>
       <div class="panel name"></div>
-      <div class="panel help">Walk: WASD or arrows, or tap the ground &nbsp;·&nbsp; E: talk, hold E: dig &nbsp;·&nbsp; F: fish</div>
+      <div class="panel help">Walk: WASD or arrows, or tap the ground &nbsp;·&nbsp; E: talk, hold E: dig &nbsp;·&nbsp; J: fish</div>
       <div class="arrive"></div>`;
     document.body.append(this.hud);
 
@@ -181,6 +185,12 @@ export class IslandMode {
     this.q('.name').textContent = isle.name;
     this.refreshHud();
     if (arrived) {
+      const wages = this.payWages();
+      if (wages) {
+        this.placeBoat();
+        this.refreshHud();
+        window.setTimeout(() => this.say.say(wages, 4200), 1200);
+      }
       const a = this.q('.arrive');
       a.textContent = `You reached ${isle.name}`;
       a.classList.add('show');
@@ -210,12 +220,7 @@ export class IslandMode {
     this.world = island(isle);
     this.addProp(this.world);
 
-    // Your boat, pulled up on the beach, bow onto the sand.
-    const boat = new BoatModel();
-    boat.root.position.set((isle.boat.col + 0.5) * T, -0.35, (isle.boat.row + 0.15) * T);
-    boat.body.rotation.x = -0.06;
-    boat.update(1, 0, false);
-    this.addProp(boat.root);
+    this.placeBoat();
 
     for (const spot of isle.digSpots) {
       if (this.save.dug.includes(spot.id)) {
@@ -374,8 +379,8 @@ export class IslandMode {
       if (e.code === 'KeyE') {
         const it = this.nearest('E');
         if (it && !it.hold) it.act();
-      } else if (e.code === 'KeyF') {
-        this.nearest('F')?.act();
+      } else if (e.code === 'KeyJ') {
+        this.nearest('J')?.act();
       } else if (e.code === 'Escape') {
         this.openPause();
       }
@@ -403,7 +408,7 @@ export class IslandMode {
       if (hit) this.moveTarget = new THREE.Vector2(hit.point.x - this.world!.position.x, hit.point.z - this.world!.position.z);
     });
     this.prompt.onClick = () => {
-      const it = this.nearest('E') ?? this.nearest('F');
+      const it = this.nearest('E') ?? this.nearest('J');
       if (!it) return;
       if (it.hold) this.holdingPointer = true;
       else it.act();
@@ -428,13 +433,13 @@ export class IslandMode {
     // Fishing from the dock, or from the beach at the water's edge.
     const nearWater = [-1, 0, 1].some((dc) => [-1, 0, 1].some((dr) => this.isle.map[tile.row + dr]?.[tile.col + dc] === '~'));
     if (tile.ch === '=' || (tile.ch === '.' && nearWater)) {
-      list.push({ x: this.heroPos.x, z: this.heroPos.y, key: 'F', label: 'fish', act: () => this.startFishing() });
+      list.push({ x: this.heroPos.x, z: this.heroPos.y, key: 'J', label: 'fish', act: () => this.startFishing() });
     }
     return list;
   }
 
   /** The closest thing to use with this key. People and the boat win over digging. */
-  private nearest(key: 'E' | 'F'): Interactable | null {
+  private nearest(key: 'E' | 'J'): Interactable | null {
     const list = this.interactables().filter((it) => it.key === key);
     let best: Interactable | null = null;
     let bestD = 4.2;
@@ -454,13 +459,63 @@ export class IslandMode {
     return this.isle.digSpots.some((s) => s.col === t.col && s.row === t.row && !this.save.dug.includes(s.id));
   }
 
+  /** Your boat, pulled up on the beach bow onto the sand, with your crew standing by. */
+  private placeBoat(): void {
+    for (const o of this.boatProps) {
+      this.scene.remove(o);
+      this.props = this.props.filter((p) => p !== o);
+    }
+    this.boatProps = [];
+    this.crewAshore = [];
+    const isle = this.isle;
+    const boat = new BoatModel({ grade: this.save.shipGrade });
+    boat.root.position.set((isle.boat.col + 0.5) * T, -0.35, (isle.boat.row + 0.15) * T);
+    boat.body.rotation.x = -0.06;
+    boat.update(1, 0, false);
+    this.boatProps.push(boat.root);
+    this.save.crew.forEach((id, i) => {
+      const c = crewById(id);
+      if (!c) return;
+      const p = new Person(crewLook(c));
+      const x = (isle.boat.col + 0.5 + (i % 2 === 0 ? -0.7 : 0.7)) * T;
+      const z = (isle.boat.row - 0.9 - Math.floor(i / 2) * 0.4) * T;
+      p.root.position.set(x, this.groundY(x, z), z);
+      p.root.traverse((o) => (o.castShadow = true));
+      this.crewAshore.push(p);
+      this.boatProps.push(p.root);
+    });
+    for (const o of this.boatProps) this.addProp(o);
+  }
+
+  /** Wages fall due on every landing. A hand you cannot pay goes ashore for good. */
+  private payWages(): string | null {
+    if (this.save.crew.length === 0) return null;
+    let paid = 0;
+    const left: string[] = [];
+    this.save.crew = this.save.crew.filter((id) => {
+      const c = crewById(id);
+      if (!c) return false;
+      if (this.save.coin >= c.wage) {
+        this.save.coin -= c.wage;
+        paid += c.wage;
+        return true;
+      }
+      left.push(c.name);
+      return false;
+    });
+    writeSave(this.save);
+    let msg = paid > 0 ? `You paid your crew <b>${paid} coin</b> in wages.` : '';
+    if (left.length) msg += ` You couldn't pay ${left.join(' and ')}, so they stayed ashore.`;
+    return msg.trim();
+  }
+
   // ---------------------------------------------------------------- people and menus
 
   private talk(npc: Npc): void {
     if (npc.kind === 'fisher') return this.openFisher();
     if (npc.kind === 'merchant') return this.openMarket();
-    if (npc.kind === 'shipwright') return this.say.say('<b>Shipwright:</b> I have a two-seat rowboat on the slip. The yard opens for business in the next build.');
-    if (npc.kind === 'barkeep') return this.say.say('<b>Barkeep:</b> A few sailors are looking for a berth. Hiring opens in the next build.');
+    if (npc.kind === 'shipwright') return this.openShipwright();
+    if (npc.kind === 'barkeep') return this.openTavern();
     this.say.say(npc.lines[0]);
   }
 
@@ -493,7 +548,7 @@ export class IslandMode {
       {
         title: 'Ask about fishing',
         detail: 'Where are the fish?',
-        pick: () => 'Stand on the dock or at the water’s edge and press F. At sea, stop rowing and press F. Rarer fish live out in open water.',
+        pick: () => 'Stand on the dock or at the water’s edge and press J. At sea, stop rowing and press J. Rarer fish live out in open water.',
       },
       { title: 'Leave', pick: () => 'close' },
     ]);
@@ -506,7 +561,7 @@ export class IslandMode {
       const total = this.save.hold.reduce((s, id) => s + (fishById(id)?.price ?? 0), 0);
       const items: MenuItem[] = [];
       if (counts.size === 0) {
-        items.push({ title: 'Your hold is empty', detail: 'Fish from the dock with F, or at sea when you stop rowing.', disabled: true, pick: () => undefined });
+        items.push({ title: 'Your hold is empty', detail: 'Fish from the dock with J, or at sea when you stop rowing.', disabled: true, pick: () => undefined });
       } else {
         items.push({
           title: `Sell everything (${this.save.hold.length} fish)`,
@@ -534,6 +589,106 @@ export class IslandMode {
             },
           });
         }
+      }
+      items.push({ title: 'Leave', pick: () => 'close' });
+      return items;
+    });
+  }
+
+  private openShipwright(): void {
+    this.openMenu('The shipwright', '“Bigger boat, more seats, more hold. I take your old one in part exchange.”', () => {
+      const cur = shipByGrade(this.save.shipGrade);
+      const credit = tradeInValue(this.save.shipPaid);
+      const items: MenuItem[] = [
+        {
+          title: `You have: ${cur.name}`,
+          detail: `${cur.seats} seat${cur.seats > 1 ? 's' : ''} · hold ${cur.hold} fish · hull ${cur.hull} · trade-in ${credit} coin`,
+          disabled: true,
+          pick: () => undefined,
+        },
+      ];
+      for (const grade of this.isle.shipsForSale) {
+        const ship = SHIPS.find((sh) => sh.grade === grade);
+        if (!ship) continue;
+        if (ship.grade <= cur.grade) {
+          items.push({ title: ship.name, detail: 'You already sail something as good.', disabled: true, pick: () => undefined });
+          continue;
+        }
+        const cost = Math.max(0, ship.price - credit);
+        const short = this.save.coin < cost;
+        items.push({
+          title: `Buy the ${ship.name}`,
+          detail: `${ship.blurb} ${ship.seats} seats · hold ${ship.hold} fish · hull ${ship.hull} · faster.${credit ? ` ${ship.price} less ${credit} trade-in.` : ''}${short ? ` You need ${cost - this.save.coin} more coin.` : ''}`,
+          price: `${cost} coin`,
+          disabled: short,
+          pick: () => {
+            this.save.coin -= cost;
+            this.save.shipGrade = ship.grade;
+            this.save.shipPaid = ship.price;
+            writeSave(this.save);
+            this.placeBoat();
+            this.refreshHud();
+            return `She's yours. The ${ship.name} is on the beach. The barkeep knows sailors who want a seat.`;
+          },
+        });
+      }
+      items.push({ title: 'Leave', pick: () => 'close' });
+      return items;
+    });
+  }
+
+  private openTavern(): void {
+    const statText: Record<CrewData['stat'], string> = {
+      rowing: 'Rower: pulls with you, so the boat goes faster and you tire slower.',
+      sailing: 'Sailor: fills a sail faster. Useful from the sail skiff up.',
+      lookout: 'Lookout: spots big waves and whirlpools early and calls them out.',
+    };
+    this.openMenu('The tavern', '“Sailors looking for a berth. Pay the fee now, and wages every time you land.”', () => {
+      const ship = shipByGrade(this.save.shipGrade);
+      const free = ship.seats - 1 - this.save.crew.length;
+      const items: MenuItem[] = [];
+      if (free <= 0 && this.save.crew.length === 0) {
+        items.push({
+          title: `No seat in your ${ship.name}`,
+          detail: 'The shipwright sells bigger boats with room for a hand.',
+          disabled: true,
+          pick: () => undefined,
+        });
+      }
+      for (const id of this.save.crew) {
+        const c = crewById(id);
+        if (!c) continue;
+        items.push({
+          title: `${c.name} (your crew)`,
+          detail: `${statText[c.stat]} Wage ${c.wage} coin a landing. Pick to let them go.`,
+          price: 'Let go',
+          pick: () => {
+            this.save.crew = this.save.crew.filter((x) => x !== id);
+            writeSave(this.save);
+            this.placeBoat();
+            return `${c.name} shakes your hand and goes back to the bar.`;
+          },
+        });
+      }
+      for (const id of this.isle.tavern) {
+        if (this.save.crew.includes(id)) continue;
+        const c = crewById(id);
+        if (!c) continue;
+        const short = this.save.coin < c.fee;
+        items.push({
+          title: `${c.name}: “${c.line}”`,
+          detail: `${statText[c.stat]} Wage ${c.wage} coin a landing.${free <= 0 ? ' No free seat.' : ''}`,
+          price: `${c.fee} coin`,
+          disabled: free <= 0 || short,
+          pick: () => {
+            this.save.coin -= c.fee;
+            this.save.crew.push(id);
+            writeSave(this.save);
+            this.placeBoat();
+            this.refreshHud();
+            return `${c.name} grabs their bag and heads for your boat.`;
+          },
+        });
       }
       items.push({ title: 'Leave', pick: () => 'close' });
       return items;
@@ -798,7 +953,7 @@ export class IslandMode {
     const busy = !!this.menu || !!this.fishing;
 
     // Digging: hold E (or hold the prompt) on sand or grass.
-    const near = busy ? null : this.nearest('E') ?? this.nearest('F');
+    const near = busy ? null : this.nearest('E') ?? this.nearest('J');
     const holding = this.keys.has('KeyE') || this.holdingPointer;
     let digging = false;
     if (!busy && near?.hold && holding) {
@@ -831,6 +986,12 @@ export class IslandMode {
       const want = d < 8 ? Math.atan2(hx - p.x, hz - p.z) : 0;
       person.root.rotation.y += Math.atan2(Math.sin(want - person.root.rotation.y), Math.cos(want - person.root.rotation.y)) * Math.min(1, dt * 4);
       person.update(dt, false, t + p.x);
+    }
+    for (const person of this.crewAshore) {
+      const p = person.root.position;
+      const want = Math.atan2(hx - p.x, hz - p.z);
+      person.root.rotation.y += Math.atan2(Math.sin(want - person.root.rotation.y), Math.cos(want - person.root.rotation.y)) * Math.min(1, dt * 3);
+      person.update(dt, false, t + p.z);
     }
 
     // Glints on hidden treasure catch the sun now and then.

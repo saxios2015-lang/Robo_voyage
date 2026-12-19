@@ -76,7 +76,7 @@ export class Hud {
         <div class="row"><span class="name">Tilt</span><div class="bar tilt"><i></i></div></div>
         <div class="row"><span class="name">Hull</span><div class="planks"></div></div>
         <div class="row"><span class="name">Coin</span><span class="coin"></span><span class="coin-n">0</span></div>
-        <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span style="opacity:.6;font-weight:500">fish &middot; F to cast</span></div>
+        <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span style="opacity:.6;font-weight:500">fish &middot; J to cast</span></div>
       </div>
       <div class="panel dist"><div class="label"><span>Harbour</span><span class="dist-t"></span><span>Island</span></div><div class="track"><div class="fill"></div></div></div>
       <div class="panel compass"><span class="n">&#9650;</span><div class="needle"></div><div class="cap"></div></div>
@@ -101,12 +101,17 @@ export class Hud {
     this.warn = q('.warn');
     this.oarLeft = q('.oar.l');
     this.oarRight = q('.oar.r');
-    for (let i = 0; i < maxHull; i++) {
+    this.setMaxHull(maxHull);
+    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) this.root.classList.add('touch');
+  }
+
+  setMaxHull(n: number): void {
+    this.planks.replaceChildren();
+    for (let i = 0; i < n; i++) {
       const p = document.createElement('div');
       p.className = 'plank';
       this.planks.append(p);
     }
-    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) this.root.classList.add('touch');
   }
 
   setVisible(v: boolean): void {

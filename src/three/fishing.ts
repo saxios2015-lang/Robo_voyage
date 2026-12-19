@@ -2,7 +2,7 @@ import { rollFish, type FishData } from '../data/fish';
 
 // The fishing minigame, drawn as an HTML panel over the 3D view so the boat keeps
 // drifting underneath at sea. Flow: cast, wait for a bite, hook it in time, then reel:
-// hold F (or Space, or press the panel) to lift the green zone, let go to drop it,
+// hold J (or Space, or press the panel) to lift the green zone, let go to drop it,
 // and keep the fish inside it until the catch meter fills.
 
 const CSS = `
@@ -78,12 +78,12 @@ export class Fishing {
     };
     this.onKeyDown = (e) => {
       if (e.code === 'Escape') return this.finish({ fish: null, cancelled: true });
-      if (e.code !== 'KeyF' && e.code !== 'Space') return;
+      if (e.code !== 'KeyJ' && e.code !== 'Space') return;
       e.preventDefault();
       if (!e.repeat) act(true);
     };
     this.onKeyUp = (e) => {
-      if (e.code === 'KeyF' || e.code === 'Space') act(false);
+      if (e.code === 'KeyJ' || e.code === 'Space') act(false);
     };
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
@@ -112,7 +112,7 @@ export class Fishing {
       this.q('.bar').style.display = 'block';
       this.q('.meter').style.display = 'block';
       this.q('.title').textContent = 'Hooked! Reel it in';
-      this.q('.tip').innerHTML = 'Hold <b>F</b> to lift the green zone. Let go to drop it. Keep the fish inside!';
+      this.q('.tip').innerHTML = 'Hold <b>J</b> to lift the green zone. Let go to drop it. Keep the fish inside!';
       this.q('.fishy').innerHTML = fishIcon(this.fish!.colour, 28);
     }
   }
@@ -132,7 +132,7 @@ export class Fishing {
         this.t = 0;
         this.fish = rollFish(this.where, this.leg, this.storm);
         this.q('.bang').style.display = 'block';
-        this.q('.title').textContent = 'A bite! Press F now!';
+        this.q('.title').textContent = 'A bite! Press J now!';
       }
     } else if (this.phase === 'bite') {
       this.q('.bob').style.transform = `translateY(${10 + Math.sin(this.t * 30) * 4}px)`;

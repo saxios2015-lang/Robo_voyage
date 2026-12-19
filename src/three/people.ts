@@ -14,6 +14,13 @@ export interface Look {
   apron?: number;
 }
 
+const hex = (css: string): number => parseInt(css.replace('#', ''), 16);
+
+/** A hired hand's look from the crew data (css colours). */
+export function crewLook(c: { look: { shirt: string; hair: string; skin: string } }): Look {
+  return { shirt: c.look.shirt, hair: hex(c.look.hair), skin: hex(c.look.skin), hat: 'none' };
+}
+
 export class Person {
   readonly root = new THREE.Group();
   private hips = new THREE.Group();
@@ -117,6 +124,16 @@ export class Person {
     this.arms[0].rotation.x = a;
     this.arms[1].rotation.x = a;
     this.upper.rotation.x = 0.35 + Math.sin(t * 9) * 0.12;
+  }
+
+  /** Seated on a thwart facing the stern, arms forward on the oars; `lean` follows the stroke. */
+  sit(lean = 0): void {
+    this.hips.position.y = 0;
+    this.legs[0].rotation.x = -1.25;
+    this.legs[1].rotation.x = -1.25;
+    this.upper.rotation.x = lean;
+    this.arms[0].rotation.x = -1.25 - lean;
+    this.arms[1].rotation.x = -1.25 - lean;
   }
 
   /** Crouch toward the ground (picking up clams). */
