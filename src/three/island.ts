@@ -1,0 +1,976 @@
+import * as THREE from 'three';
+import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
+import { fishById } from '../data/fish';
+import { shipByGrade } from '../data/ships';
+import { earn, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
+import { BoatModel } from './boat';
+import { Fishing, fishIcon } from './fishing';
+import { Person, type Look } from './people';
+import { grainTexture, inked, toon } from './toon';
+import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
+import { HORIZON, SeaState, Water } from './water';
+import { ISLE_TILE, clouds, island, islandHeight, sky } from './world';
+
+// Walking on an island: the hero explores with a camera behind them, talks to
+// people, digs for treasure, works a clam shift on the beach, fishes from the dock
+// and sells the catch. Landing already saved the game; everything here saves as it happens.
+
+const T = ISLE_TILE;
+const WALK_SPEED = 5.5;
+const DIG_TIME = 2;
+const SHIFT_SECONDS = 60;
+
+const LOOKS: Record<Npc['kind'], Look> = {
+  fisher: { shirt: '#3d5a6c', trousers: '#4a4436', hair: 0x6b6b6b, hat: 'straw' },
+  shipwright: { shirt: '#5a4a3a', hair: 0x2e1d12, hat: 'cap', hatColour: 0x3a3a3a, apron: 0x6b4a2a },
+  barkeep: { shirt: '#7a3a2a', hair: 0x4a2a16, apron: 0xddd5c3, skin: 0xc08a64 },
+  merchant: { shirt: '#c8b88a', trousers: '#5a3a2a', hair: 0x1a1a1a, hat: 'straw', hatColour: 0x9a6a3a, skin: 0x8a5a3a },
+};
+
+interface Interactable {
+  x: number;
+  z: number;
+  key: 'E' | 'F';
+  label: string;
+  hold?: boolean;
+  act: () => void;
+}
+
+interface Clam {
+  mesh: THREE.Group;
+  x: number;
+  z: number;
+  age: number;
+  gone: boolean;
+}
+
+export interface IslandHooks {
+  /** Leave the island on the boat, rowing the given leg. */
+  sail: (legId: number) => void;
+  /** Back to the title screen. */
+  title: () => void;
+}
+
+export class IslandMode {
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  private sunDir = new THREE.Vector3(0.42, 0.33, -0.84).normalize();
+  private water = new Water(this.sunDir, 900, 180);
+  private sea = new SeaState();
+  private sun: THREE.DirectionalLight;
+  private isle!: IslandData;
+  private save: SaveData = freshSave();
+  private world: THREE.Group | null = null;
+  private props: THREE.Object3D[] = [];
+  private hero = new Person({ shirt: '#7d2b26', hair: 0x2e1d12, hat: 'cap', hatColour: 0x283646 });
+  private heroPos = new THREE.Vector2();
+  private heroFacing = Math.PI;
+  private npcs: { npc: Npc; person: Person }[] = [];
+  private keys = new Set<string>();
+  private moveTarget: THREE.Vector2 | null = null;
+  private say = new SpeechBox();
+  private prompt = new Prompt();
+  private menu: Menu | null = null;
+  private fishing: Fishing | null = null;
+  private digT = 0;
+  private digKey = '';
+  private holdingPointer = false;
+  private holes = new Set<string>();
+  private clues = new Map<string, THREE.Object3D>();
+  private glints: { spot: DigSpot; mesh: THREE.Mesh; next: number }[] = [];
+  private elapsed = 0;
+  private camPos = new THREE.Vector3();
+  private camLook = new THREE.Vector3();
+  /** 0: camera south of the hero looking north; PI: north of the hero looking out to sea. */
+  private camYaw = 0;
+  private hud: HTMLDivElement;
+  private active = false;
+  private raycaster = new THREE.Raycaster();
+  private pops: { el: HTMLDivElement; pos: THREE.Vector3; life: number }[] = [];
+  private chest: { mesh: THREE.Group; life: number } | null = null;
+
+  // Clam shift state.
+  private shift: { left: number; clams: Clam[]; caught: number; nextClam: number; tide: number; tideT: number; tideReach: number; ui: HTMLDivElement } | null = null;
+  private tideSheet: THREE.Mesh;
+
+  constructor(
+    renderer: THREE.WebGLRenderer,
+    private hooks: IslandHooks,
+  ) {
+    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 2000);
+    this.scene.fog = new THREE.Fog(HORIZON, 160, 700);
+    this.water.setFog(160, 700);
+    const s = sky(this.scene, renderer, this.sunDir);
+    s.scale.setScalar(1500);
+    this.scene.add(s, clouds());
+    this.scene.add(new THREE.HemisphereLight(0xbcd6ee, 0x3a3326, 0.6));
+    this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -40;
+    sc.right = sc.top = 40;
+    sc.far = 300;
+    this.sun.shadow.bias = -0.0005;
+    this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root);
+    this.hero.root.traverse((o) => (o.castShadow = true));
+
+    // The tide for the clam job: a thin wash of water that hugs the sand, with foam on its edge.
+    const wash = document.createElement('canvas');
+    wash.width = 8;
+    wash.height = 128;
+    const wctx = wash.getContext('2d')!;
+    const grad = wctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.06, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.16, 'rgba(235,245,245,0.75)');
+    grad.addColorStop(0.35, 'rgba(90,150,160,0.55)');
+    grad.addColorStop(1, 'rgba(40,100,120,0.35)');
+    wctx.fillStyle = grad;
+    wctx.fillRect(0, 0, 8, 128);
+    const washTex = new THREE.CanvasTexture(wash);
+    washTex.colorSpace = THREE.SRGBColorSpace;
+    this.tideSheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 48, 12), new THREE.MeshBasicMaterial({ map: washTex, transparent: true, depthWrite: false }));
+    this.tideSheet.frustumCulled = false;
+    this.tideSheet.visible = false;
+    this.scene.add(this.tideSheet);
+
+    this.hud = document.createElement('div');
+    this.hud.className = 'isle-hud';
+    const style = document.createElement('style');
+    style.textContent = `
+      .isle-hud { position: fixed; inset: 0; pointer-events: none; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #f3f1ea; display: none; }
+      .isle-hud .panel { position: absolute; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; padding: 8px 14px; font-size: 11px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; }
+      .isle-hud .stats { left: 14px; top: 14px; display: flex; gap: 18px; align-items: center; }
+      .isle-hud .stats b { font-size: 14px; letter-spacing: 0; margin-left: 6px; }
+      .isle-hud .coin { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff1b0, #d4a52c 60%, #8f6b16); vertical-align: -1px; margin-right: 6px; }
+      .isle-hud .name { right: 14px; top: 14px; font: italic 400 18px Georgia, serif; letter-spacing: 0.04em; text-transform: none; }
+      .isle-hud .help { left: 14px; bottom: 14px; font-weight: 500; text-transform: none; letter-spacing: 0.02em; font-size: 12px; opacity: 0.85; }
+      .isle-hud .arrive { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); font: italic 400 clamp(26px, 4.5vw, 46px) Georgia, serif; text-shadow: 0 2px 14px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.8s; white-space: nowrap; }
+      .isle-hud .arrive.show { opacity: 1; }
+      .shift { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); display: flex; gap: 22px; background: rgba(12,20,30,0.55); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 10px 18px; font: 600 12px "Segoe UI", Arial, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: #f3f1ea; pointer-events: none; }
+      .shift b { font-size: 18px; letter-spacing: 0; display: block; text-align: center; }
+      .pop { position: fixed; transform: translate(-50%, -100%); font: 700 16px "Segoe UI", Arial, sans-serif; color: #f0cf7a; text-shadow: 0 1px 6px rgba(0,0,0,0.7); pointer-events: none; }
+    `;
+    document.head.append(style);
+    this.hud.innerHTML = `
+      <div class="panel stats"><span><span class="coin"></span>Coin<b class="c">0</b></span><span>Hold<b class="h">0/3</b></span></div>
+      <div class="panel name"></div>
+      <div class="panel help">Walk: WASD or arrows, or tap the ground &nbsp;·&nbsp; E: talk, hold E: dig &nbsp;·&nbsp; F: fish</div>
+      <div class="arrive"></div>`;
+    document.body.append(this.hud);
+
+    this.bindInput(renderer.domElement);
+  }
+
+  // ---------------------------------------------------------------- enter / leave
+
+  enter(islandId: number, arrived: boolean, spawn?: 'boat'): void {
+    const isle = ISLANDS.find((i) => i.id === islandId);
+    if (!isle) throw new Error(`No island ${islandId}`);
+    this.isle = isle;
+    this.save = loadSave() ?? freshSave();
+    this.active = true;
+    this.buildIsland();
+    const sp = spawn === 'boat' || arrived ? { col: isle.boat.col, row: isle.boat.row - 1.6 } : isle.spawn;
+    this.heroPos.set((sp.col + 0.5) * T, (sp.row + 0.5) * T);
+    this.heroFacing = Math.PI;
+    this.moveTarget = null;
+    this.updateCamera(1, true);
+    this.hud.style.display = 'block';
+    this.q('.name').textContent = isle.name;
+    this.refreshHud();
+    if (arrived) {
+      const a = this.q('.arrive');
+      a.textContent = `You reached ${isle.name}`;
+      a.classList.add('show');
+      window.setTimeout(() => a.classList.remove('show'), 3200);
+      window.setTimeout(() => this.say.say('Look for a cracked <b>X</b> in the sand and hold <b>E</b> to dig. People here have work and wares too.', 5200), 3600);
+    }
+  }
+
+  leave(): void {
+    this.active = false;
+    this.hud.style.display = 'none';
+    this.prompt.hide();
+    this.say.hide();
+    this.menu?.close();
+    this.fishing?.finish({ fish: null, cancelled: true });
+    this.endShift(false);
+  }
+
+  private buildIsland(): void {
+    for (const o of this.props) this.scene.remove(o);
+    this.props = [];
+    this.npcs = [];
+    this.clues.clear();
+    this.glints = [];
+    this.holes.clear();
+    const isle = this.isle;
+    this.world = island(isle);
+    this.addProp(this.world);
+
+    // Your boat, pulled up on the beach, bow onto the sand.
+    const boat = new BoatModel();
+    boat.root.position.set((isle.boat.col + 0.5) * T, -0.35, (isle.boat.row + 0.15) * T);
+    boat.body.rotation.x = -0.06;
+    boat.update(1, 0, false);
+    this.addProp(boat.root);
+
+    for (const spot of isle.digSpots) {
+      if (this.save.dug.includes(spot.id)) {
+        this.addHole(spot.col, spot.row);
+        continue;
+      }
+      const { x, z } = this.tileCentre(spot.col, spot.row);
+      if (spot.clue === 'x') {
+        const g = new THREE.Group();
+        const mat = toon(0x6b5236, { roughness: 1 });
+        for (const a of [Math.PI / 4, -Math.PI / 4]) {
+          // Two scuffed strokes with a crack in the middle of one.
+          for (const half of [-1, 1]) {
+            const stroke = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.22), mat);
+            stroke.rotation.set(-Math.PI / 2, 0, a);
+            stroke.position.set(Math.cos(a) * 0.5 * half, 0.03, -Math.sin(a) * 0.5 * half);
+            if (a > 0 && half > 0) stroke.scale.x = 0.7;
+            g.add(stroke);
+          }
+        }
+        g.position.set(x, this.groundY(x, z), z);
+        this.clues.set(spot.id, g);
+        this.addProp(g);
+      } else {
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
+        star.position.set(x + 0.4, this.groundY(x, z) + 0.15, z + 0.3);
+        this.glints.push({ spot, mesh: star, next: 1 + Math.random() * 3 });
+        this.addProp(star);
+      }
+    }
+
+    for (const npc of isle.npcs) {
+      const p = new Person(LOOKS[npc.kind]);
+      const { x, z } = this.tileCentre(npc.col, npc.row);
+      p.root.position.set(x, this.groundY(x, z), z);
+      p.root.traverse((o) => (o.castShadow = true));
+      this.npcs.push({ npc, person: p });
+      this.addProp(p.root);
+    }
+    // A little market stall by the fishmonger.
+    const m = isle.npcs.find((n) => n.kind === 'merchant');
+    if (m) this.addProp(this.stall(m));
+  }
+
+  private stall(m: Npc): THREE.Group {
+    const g = new THREE.Group();
+    const { x, z } = this.tileCentre(m.col, m.row);
+    const wood = toon(0xffffff, { map: grainTexture('#7a5a3a', 30, 'stall'), roughness: 0.9 });
+    const table = inked(new THREE.BoxGeometry(2.2, 0.08, 0.9), wood);
+    table.position.y = 0.85;
+    for (const dx of [-1, 1]) {
+      for (const dz of [-1, 1]) {
+        const leg = inked(new THREE.BoxGeometry(0.08, 0.85, 0.08), wood);
+        leg.position.set(dx * 1.0, 0.42, dz * 0.38);
+        g.add(leg);
+      }
+    }
+    const awning = inked(new THREE.BoxGeometry(2.5, 0.05, 1.3), toon(0xffffff, { map: grainTexture('#b04a3a', 25, 'awning'), roughness: 0.95 }));
+    awning.position.set(0, 2.1, -0.15);
+    awning.rotation.x = 0.2;
+    for (const dx of [-1.15, 1.15]) {
+      const pole = inked(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6), wood);
+      pole.position.set(dx, 1.05, -0.6);
+      g.add(pole);
+    }
+    // A few fish on the table.
+    for (let i = 0; i < 4; i++) {
+      const f = inked(new THREE.SphereGeometry(0.12, 10, 6), toon([0xa3a7b0, 0x3f7fae, 0xc0503a, 0xa3a7b0][i], { roughness: 0.3, metalness: 0.3 }));
+      f.scale.set(2.4, 0.6, 1);
+      f.position.set(-0.7 + i * 0.45, 0.93, 0.1 * (i % 2));
+      g.add(f);
+    }
+    g.add(table, awning);
+    g.position.set(x + 1.6, this.groundY(x + 1.6, z - 1), z - 1);
+    return g;
+  }
+
+  private addProp(o: THREE.Object3D): void {
+    this.scene.add(o);
+    this.props.push(o);
+  }
+
+  private addHole(col: number, row: number, x?: number, z?: number): void {
+    const c = this.tileCentre(col, row);
+    const hx = x ?? c.x;
+    const hz = z ?? c.z;
+    const hole = new THREE.Group();
+    const pit = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20), toon(0x4a3a26, { roughness: 1 }));
+    pit.rotation.x = -Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.85, 20), toon(0xb09a72, { roughness: 1 }));
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.y = 0.02;
+    hole.add(pit, rim);
+    hole.position.set(hx, this.groundY(hx, hz) + 0.04, hz);
+    this.addProp(hole);
+    this.holes.add(`${col},${row}`);
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  private q(sel: string): HTMLElement {
+    return this.hud.querySelector(sel) as HTMLElement;
+  }
+
+  private tileCentre(col: number, row: number): { x: number; z: number } {
+    return { x: (col + 0.5) * T, z: (row + 0.5) * T };
+  }
+
+  private tileAt(x: number, z: number): { col: number; row: number; ch: string | undefined } {
+    const col = Math.floor(x / T);
+    const row = Math.floor(z / T);
+    return { col, row, ch: this.isle.map[row]?.[col] };
+  }
+
+  private groundY(x: number, z: number): number {
+    const t = this.tileAt(x, z);
+    if (t.ch === '=') return 1.62;
+    return islandHeight(this.isle, x, z);
+  }
+
+  private canStand(x: number, z: number): boolean {
+    const r = 0.35;
+    const pts = [
+      [x - r, z - r],
+      [x + r, z - r],
+      [x - r, z + r],
+      [x + r, z + r],
+    ];
+    return pts.every(([px, pz]) => isWalkable(this.tileAt(px, pz).ch));
+  }
+
+  private holdCap(): number {
+    return shipByGrade(this.save.shipGrade).hold;
+  }
+
+  private refreshHud(): void {
+    this.q('.c').textContent = `${this.save.coin}`;
+    this.q('.h').textContent = `${this.save.hold.length}/${this.holdCap()}`;
+  }
+
+  private popText(text: string, pos: THREE.Vector3): void {
+    const el = document.createElement('div');
+    el.className = 'pop';
+    el.textContent = text;
+    document.body.append(el);
+    this.pops.push({ el, pos: pos.clone(), life: 1.4 });
+  }
+
+  // ---------------------------------------------------------------- input
+
+  private bindInput(canvas: HTMLCanvasElement): void {
+    window.addEventListener('keydown', (e) => {
+      if (!this.active || this.menu || this.fishing) return;
+      this.keys.add(e.code);
+      if (e.repeat) return;
+      if (e.code === 'KeyE') {
+        const it = this.nearest('E');
+        if (it && !it.hold) it.act();
+      } else if (e.code === 'KeyF') {
+        this.nearest('F')?.act();
+      } else if (e.code === 'Escape') {
+        this.openPause();
+      }
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!this.active || this.menu || this.fishing) return;
+      const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+      this.raycaster.setFromCamera(ndc, this.camera);
+      // Tapping a clam grabs it if you're close enough to reach it.
+      if (this.shift) {
+        const hits = this.raycaster.intersectObjects(this.shift.clams.filter((c) => !c.gone).map((c) => c.mesh), true);
+        if (hits.length) {
+          const clam = this.shift.clams.find((c) => c.mesh === hits[0].object.parent || c.mesh === hits[0].object.parent?.parent);
+          if (clam && Math.hypot(clam.x - this.heroPos.x, clam.z - this.heroPos.y) < 4) {
+            this.collectClam(clam);
+            return;
+          }
+        }
+      }
+      const ground = this.world?.getObjectByName('ground');
+      if (!ground) return;
+      const hit = this.raycaster.intersectObject(ground, false)[0];
+      if (hit) this.moveTarget = new THREE.Vector2(hit.point.x - this.world!.position.x, hit.point.z - this.world!.position.z);
+    });
+    this.prompt.onClick = () => {
+      const it = this.nearest('E') ?? this.nearest('F');
+      if (!it) return;
+      if (it.hold) this.holdingPointer = true;
+      else it.act();
+    };
+    window.addEventListener('pointerup', () => (this.holdingPointer = false));
+  }
+
+  private interactables(): Interactable[] {
+    const list: Interactable[] = [];
+    if (this.shift) return list;
+    for (const { npc } of this.npcs) {
+      const { x, z } = this.tileCentre(npc.col, npc.row);
+      list.push({ x, z, key: 'E', label: `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
+    }
+    const b = this.isle.boat;
+    list.push({ x: (b.col + 0.5) * T, z: (b.row - 0.5) * T, key: 'E', label: 'your boat', act: () => this.openBoat() });
+    // Digging: anywhere on sand or grass; the prompt only shows on a hidden spot.
+    const tile = this.tileAt(this.heroPos.x, this.heroPos.y);
+    if ((tile.ch === '.' || tile.ch === ',') && !this.holes.has(`${tile.col},${tile.row}`)) {
+      list.push({ x: this.heroPos.x, z: this.heroPos.y, key: 'E', label: 'hold to dig', hold: true, act: () => this.finishDig(tile.col, tile.row) });
+    }
+    // Fishing from the dock, or from the beach at the water's edge.
+    const nearWater = [-1, 0, 1].some((dc) => [-1, 0, 1].some((dr) => this.isle.map[tile.row + dr]?.[tile.col + dc] === '~'));
+    if (tile.ch === '=' || (tile.ch === '.' && nearWater)) {
+      list.push({ x: this.heroPos.x, z: this.heroPos.y, key: 'F', label: 'fish', act: () => this.startFishing() });
+    }
+    return list;
+  }
+
+  /** The closest thing to use with this key. People and the boat win over digging. */
+  private nearest(key: 'E' | 'F'): Interactable | null {
+    const list = this.interactables().filter((it) => it.key === key);
+    let best: Interactable | null = null;
+    let bestD = 4.2;
+    for (const it of list) {
+      if (it.hold) continue;
+      const d = Math.hypot(it.x - this.heroPos.x, it.z - this.heroPos.y);
+      if (d < bestD) {
+        bestD = d;
+        best = it;
+      }
+    }
+    return best ?? list.find((it) => it.hold) ?? null;
+  }
+
+  private onDigSpot(): boolean {
+    const t = this.tileAt(this.heroPos.x, this.heroPos.y);
+    return this.isle.digSpots.some((s) => s.col === t.col && s.row === t.row && !this.save.dug.includes(s.id));
+  }
+
+  // ---------------------------------------------------------------- people and menus
+
+  private talk(npc: Npc): void {
+    if (npc.kind === 'fisher') return this.openFisher();
+    if (npc.kind === 'merchant') return this.openMarket();
+    if (npc.kind === 'shipwright') return this.say.say('<b>Shipwright:</b> I have a two-seat rowboat on the slip. The yard opens for business in the next build.');
+    if (npc.kind === 'barkeep') return this.say.say('<b>Barkeep:</b> A few sailors are looking for a berth. Hiring opens in the next build.');
+    this.say.say(npc.lines[0]);
+  }
+
+  private openMenu(title: string, sub: string, items: () => MenuItem[]): void {
+    this.prompt.hide();
+    this.keys.clear();
+    this.menu = new Menu({
+      title,
+      sub,
+      coin: () => this.save.coin,
+      items,
+      onClose: () => {
+        this.menu = null;
+        this.refreshHud();
+      },
+    });
+  }
+
+  private openFisher(): void {
+    const wage = this.isle.clamWage;
+    this.openMenu('The fisher', '“Clams wash up between the waves. Want a shift?”', () => [
+      {
+        title: 'Take a clam shift',
+        detail: `60 seconds on the beach. ${wage} coin a clam. Grab them before the tide does.`,
+        pick: () => {
+          window.setTimeout(() => this.startShift(), 50);
+          return 'close';
+        },
+      },
+      {
+        title: 'Ask about fishing',
+        detail: 'Where are the fish?',
+        pick: () => 'Stand on the dock or at the water’s edge and press F. At sea, stop rowing and press F. Rarer fish live out in open water.',
+      },
+      { title: 'Leave', pick: () => 'close' },
+    ]);
+  }
+
+  private openMarket(): void {
+    this.openMenu('Fish market', '“Same price on every island. I buy it all.”', () => {
+      const counts = new Map<string, number>();
+      for (const id of this.save.hold) counts.set(id, (counts.get(id) ?? 0) + 1);
+      const total = this.save.hold.reduce((s, id) => s + (fishById(id)?.price ?? 0), 0);
+      const items: MenuItem[] = [];
+      if (counts.size === 0) {
+        items.push({ title: 'Your hold is empty', detail: 'Fish from the dock with F, or at sea when you stop rowing.', disabled: true, pick: () => undefined });
+      } else {
+        items.push({
+          title: `Sell everything (${this.save.hold.length} fish)`,
+          price: `${total} coin`,
+          pick: () => {
+            earn(this.save, total);
+            this.save.hold = [];
+            writeSave(this.save);
+            return `Sold for ${total} coin.`;
+          },
+        });
+        for (const [id, n] of counts) {
+          const f = fishById(id);
+          if (!f) continue;
+          items.push({
+            title: `${f.name} ×${n}`,
+            detail: `${f.price} coin each`,
+            price: `${f.price * n} coin`,
+            icon: fishIcon(f.colour, 34),
+            pick: () => {
+              earn(this.save, f.price * n);
+              this.save.hold = this.save.hold.filter((h) => h !== id);
+              writeSave(this.save);
+              return `Sold ${n} ${f.name} for ${f.price * n} coin.`;
+            },
+          });
+        }
+      }
+      items.push({ title: 'Leave', pick: () => 'close' });
+      return items;
+    });
+  }
+
+  private openBoat(): void {
+    const next = this.isle.nextLeg;
+    this.openMenu('Your boat', `${shipByGrade(this.save.shipGrade).name} · hold ${this.save.hold.length}/${this.holdCap()}`, () => [
+      {
+        title: 'Set off for the next island',
+        detail: next ? 'The route beyond here is still being charted. It opens in the next build.' : 'There is no further route from here.',
+        disabled: true,
+        pick: () => undefined,
+      },
+      {
+        title: 'Row the last leg again',
+        detail: 'Practice the crossing. Your coin and finds are kept.',
+        pick: () => {
+          window.setTimeout(() => this.hooks.sail(1), 50);
+          return 'close';
+        },
+      },
+      { title: 'Stay on the island', pick: () => 'close' },
+    ]);
+  }
+
+  private openPause(): void {
+    this.openMenu('Paused', this.isle.name, () => [
+      { title: 'Back to the island', pick: () => 'close' },
+      {
+        title: 'Title screen',
+        detail: 'Your progress is saved.',
+        pick: () => {
+          window.setTimeout(() => this.hooks.title(), 50);
+          return 'close';
+        },
+      },
+    ]);
+  }
+
+  // ---------------------------------------------------------------- digging
+
+  private finishDig(col: number, row: number): void {
+    const spot = this.isle.digSpots.find((s) => s.col === col && s.row === row && !this.save.dug.includes(s.id));
+    const { x, z } = spot ? this.tileCentre(col, row) : { x: this.heroPos.x, z: this.heroPos.y };
+    this.addHole(col, row, x, z);
+    if (!spot) {
+      this.say.say('Just sand.', 1600);
+      return;
+    }
+    this.clues.get(spot.id)?.removeFromParent();
+    this.glints = this.glints.filter((g) => {
+      if (g.spot.id === spot.id) g.mesh.removeFromParent();
+      return g.spot.id !== spot.id;
+    });
+    this.save.dug.push(spot.id);
+    earn(this.save, spot.coin);
+    writeSave(this.save);
+    this.refreshHud();
+    // A small chest rises out of the hole.
+    const chest = new THREE.Group();
+    const wood = toon(0xffffff, { map: grainTexture('#6b4426', 30, 'chest'), roughness: 0.8 });
+    const brass = toon(0xb08a3a, { roughness: 0.35, metalness: 0.85 });
+    const box = inked(new THREE.BoxGeometry(0.8, 0.45, 0.5), wood);
+    const lid = inked(new THREE.CylinderGeometry(0.25, 0.25, 0.8, 12, 1, false, 0, Math.PI), wood);
+    lid.rotation.z = Math.PI / 2;
+    lid.position.y = 0.22;
+    const band = inked(new THREE.BoxGeometry(0.82, 0.06, 0.52), brass);
+    band.position.y = 0.12;
+    const lock = inked(new THREE.BoxGeometry(0.1, 0.12, 0.04), brass);
+    lock.position.set(0, 0.2, 0.27);
+    chest.add(box, lid, band, lock);
+    chest.position.set(x, this.groundY(x, z) - 0.4, z);
+    this.scene.add(chest);
+    this.chest = { mesh: chest, life: 2.4 };
+    this.popText(`+${spot.coin} coin`, new THREE.Vector3(x, this.groundY(x, z) + 1.6, z));
+    const left = this.isle.digSpots.filter((s) => !this.save.dug.includes(s.id)).length;
+    this.say.say(left > 0 ? `Treasure! <b>${spot.coin} coin</b>. There may be more hidden here.` : `Treasure! <b>${spot.coin} coin</b>. That feels like all of it.`);
+  }
+
+  // ---------------------------------------------------------------- fishing
+
+  private startFishing(): void {
+    if (this.save.hold.length >= this.holdCap()) {
+      this.say.say(`Your hold is full (${this.holdCap()} fish). Sell your catch at the fish market.`);
+      return;
+    }
+    this.prompt.hide();
+    this.keys.clear();
+    this.fishing = new Fishing('island', this.isle.id, false, (r) => {
+      this.fishing = null;
+      if (!r.fish) return;
+      this.save.hold.push(r.fish.id);
+      this.save.stats.fish += 1;
+      writeSave(this.save);
+      this.refreshHud();
+      this.say.say(`${r.fish.name} in the hold. <b>${this.save.hold.length}/${this.holdCap()}</b>`, 2200);
+    });
+  }
+
+  // ---------------------------------------------------------------- clam shift
+
+  private startShift(): void {
+    const ui = document.createElement('div');
+    ui.className = 'shift';
+    document.body.append(ui);
+    this.shift = { left: SHIFT_SECONDS, clams: [], caught: 0, nextClam: 1.5, tide: 0, tideT: 2, tideReach: 0, ui };
+    const b = this.isle.clamBeach;
+    this.heroPos.set(((b.c0 + b.c1 + 1) / 2) * T, (b.r0 + 0.3) * T);
+    this.heroFacing = 0;
+    this.moveTarget = null;
+    this.tideSheet.visible = true;
+    this.say.say('Grab the clams before the tide takes them. Walk over them, or tap them.', 3000);
+  }
+
+  private spawnClam(): void {
+    const s = this.shift!;
+    const b = this.isle.clamBeach;
+    for (let tries = 0; tries < 10; tries++) {
+      const x = (b.c0 + Math.random() * (b.c1 - b.c0 + 1)) * T;
+      const z = (b.r0 + 0.2 + Math.random() * (b.r1 - b.r0 + 0.6)) * T;
+      // Only on wet sand that's actually above the sea.
+      if (this.tileAt(x, z).ch !== '.' || this.groundY(x, z) < 0.2 || z > this.shoreZ(x) - 0.4) continue;
+      const g = new THREE.Group();
+      const shell = toon(0xe8dcc4, { roughness: 0.55 });
+      for (const sgn of [-1, 1]) {
+        const half = inked(new THREE.SphereGeometry(0.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), shell);
+        half.scale.set(1, 0.35, 0.85);
+        half.rotation.x = sgn > 0 ? 0 : Math.PI;
+        half.position.y = sgn > 0 ? 0.02 : 0.02;
+        g.add(half);
+      }
+      // A ring of wet sand and bubbles around a fresh clam.
+      const wet = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), new THREE.MeshStandardMaterial({ color: 0x6f5f45, roughness: 0.25, transparent: true, opacity: 0.6 }));
+      wet.rotation.x = -Math.PI / 2;
+      wet.position.y = -0.03;
+      g.add(wet);
+      g.position.set(x, this.groundY(x, z) + 0.05, z);
+      g.rotation.y = Math.random() * Math.PI;
+      g.scale.setScalar(0.01);
+      this.scene.add(g);
+      s.clams.push({ mesh: g, x, z, age: 0, gone: false });
+      return;
+    }
+  }
+
+  /** Where the sea meets the sand, walking south from the clam beach at this x. */
+  private shoreZ(x: number): number {
+    const b = this.isle.clamBeach;
+    for (let z = b.r0 * T; z < (b.r1 + 2) * T; z += 0.25) if (this.groundY(x, z) < 0.05) return z;
+    return (b.r1 + 1) * T;
+  }
+
+  private collectClam(c: Clam): void {
+    if (c.gone || !this.shift) return;
+    c.gone = true;
+    c.mesh.removeFromParent();
+    this.shift.caught += 1;
+    this.popText(`+${this.isle.clamWage}`, new THREE.Vector3(c.x, this.groundY(c.x, c.z) + 1, c.z));
+  }
+
+  private updateShift(dt: number): void {
+    const s = this.shift!;
+    const b = this.isle.clamBeach;
+    s.left -= dt;
+    // Tide: every few seconds a wave runs up the beach and takes the clams it covers.
+    const cxs = ((b.c0 + b.c1 + 1) / 2) * T;
+    const shore = this.shoreZ(cxs);
+    const top = Math.max(b.r0 * T + 1, shore - 9);
+    s.tideT -= dt;
+    if (s.tideT <= 0 && s.tide === 0) {
+      s.tideReach = top + Math.random() * (shore - top) * 0.55;
+      s.tide = 0.0001;
+    }
+    if (s.tide > 0) {
+      s.tide += dt / 3.2;
+      if (s.tide >= 1) {
+        s.tide = 0;
+        s.tideT = 2.5 + Math.random() * 2.5;
+      }
+    }
+    const run = s.tide > 0 ? Math.sin(Math.min(1, s.tide) * Math.PI) : 0;
+    const front = shore - (shore - s.tideReach) * run;
+    // Drape the wash over the sand from its front edge down to the sea.
+    const x0 = (b.c0 - 1) * T;
+    const x1 = (b.c1 + 2) * T;
+    const z1 = shore + 2;
+    const pos = this.tideSheet.geometry.attributes.position as THREE.BufferAttribute;
+    for (let j = 0; j <= 12; j++) {
+      for (let i = 0; i <= 48; i++) {
+        const x = x0 + ((x1 - x0) * i) / 48;
+        // A wavy front edge so it doesn't look like a ruler.
+        const z = front + Math.sin(x * 0.35 + this.elapsed) * 0.5 * run + ((z1 - front) * j) / 12;
+        pos.setXYZ(j * 49 + i, x, Math.max(this.groundY(x, z), 0) + 0.05, z);
+      }
+    }
+    pos.needsUpdate = true;
+    this.tideSheet.geometry.computeBoundingSphere();
+    (this.tideSheet.material as THREE.MeshBasicMaterial).opacity = Math.min(1, run * 3);
+    this.tideSheet.visible = run > 0.02;
+
+    // Clams pop up between waves, and only where the water has just been.
+    s.nextClam -= dt;
+    if (s.nextClam <= 0 && s.left > 1) {
+      s.nextClam = 0.9 + Math.random() * 0.9;
+      this.spawnClam();
+    }
+    for (const c of s.clams) {
+      if (c.gone) continue;
+      c.age += dt;
+      c.mesh.scale.setScalar(Math.min(1, c.age * 4));
+      if (Math.hypot(c.x - this.heroPos.x, c.z - this.heroPos.y) < 0.9) this.collectClam(c);
+      else if (run > 0.05 && c.z > front + 0.3 && c.age > 0.6) {
+        c.gone = true;
+        c.mesh.removeFromParent();
+      }
+    }
+    s.clams = s.clams.filter((c) => !c.gone);
+    const secs = Math.max(0, Math.ceil(s.left));
+    s.ui.innerHTML = `<span>Time<b>0:${String(secs).padStart(2, '0')}</b></span><span>Clams<b>${s.caught}</b></span><span>Coin<b>${s.caught * this.isle.clamWage}</b></span>`;
+    if (s.left <= 0) this.endShift(true);
+  }
+
+  private endShift(pay: boolean): void {
+    const s = this.shift;
+    if (!s) return;
+    this.shift = null;
+    s.ui.remove();
+    for (const c of s.clams) c.mesh.removeFromParent();
+    this.tideSheet.visible = false;
+    if (!pay) return;
+    const coin = s.caught * this.isle.clamWage;
+    earn(this.save, coin);
+    this.save.stats.clams += s.caught;
+    writeSave(this.save);
+    this.refreshHud();
+    this.openMenu('Shift over', `${s.caught} clams × ${this.isle.clamWage} coin = ${coin} coin`, () => [
+      {
+        title: 'Back to the boat?',
+        detail: 'Head back up the beach.',
+        pick: () => 'close',
+      },
+      {
+        title: 'Another shift',
+        detail: '60 more seconds on the beach.',
+        pick: () => {
+          window.setTimeout(() => this.startShift(), 50);
+          return 'close';
+        },
+      },
+    ]);
+  }
+
+  // ---------------------------------------------------------------- update
+
+  update(dt: number): void {
+    this.elapsed += dt;
+    const t = this.elapsed;
+    this.fishing?.update(dt);
+    if (this.shift && !this.menu) this.updateShift(dt);
+    const busy = !!this.menu || !!this.fishing;
+
+    // Digging: hold E (or hold the prompt) on sand or grass.
+    const near = busy ? null : this.nearest('E') ?? this.nearest('F');
+    const holding = this.keys.has('KeyE') || this.holdingPointer;
+    let digging = false;
+    if (!busy && near?.hold && holding) {
+      const key = `${Math.floor(this.heroPos.x / T)},${Math.floor(this.heroPos.y / T)}`;
+      if (key !== this.digKey) this.digT = 0;
+      this.digKey = key;
+      this.digT += dt;
+      digging = true;
+      if (this.digT >= DIG_TIME) {
+        this.digT = 0;
+        this.holdingPointer = false;
+        near.act();
+      }
+    } else this.digT = 0;
+
+    let moving = false;
+    if (!busy && !digging) moving = this.move(dt);
+    this.hero.update(dt, moving, t);
+    if (digging) this.hero.dig(t);
+    else if (this.shift && !moving) this.hero.crouch(0.25);
+    const hx = this.heroPos.x;
+    const hz = this.heroPos.y;
+    this.hero.root.position.set(hx, this.groundY(hx, hz), hz);
+    this.hero.root.rotation.y += Math.atan2(Math.sin(this.heroFacing - this.hero.root.rotation.y), Math.cos(this.heroFacing - this.hero.root.rotation.y)) * Math.min(1, dt * 12);
+
+    // NPCs idle and turn to face you when you come close.
+    for (const { person } of this.npcs) {
+      const p = person.root.position;
+      const d = Math.hypot(p.x - hx, p.z - hz);
+      const want = d < 8 ? Math.atan2(hx - p.x, hz - p.z) : 0;
+      person.root.rotation.y += Math.atan2(Math.sin(want - person.root.rotation.y), Math.cos(want - person.root.rotation.y)) * Math.min(1, dt * 4);
+      person.update(dt, false, t + p.x);
+    }
+
+    // Glints on hidden treasure catch the sun now and then.
+    for (const g of this.glints) {
+      g.next -= dt;
+      const m = g.mesh.material as THREE.MeshBasicMaterial;
+      if (g.next < 0) {
+        m.opacity = Math.max(0, Math.sin((-g.next / 0.5) * Math.PI));
+        g.mesh.rotation.y += dt * 6;
+        if (g.next < -0.5) g.next = 3 + Math.random() * 3;
+      } else m.opacity = 0;
+    }
+
+    if (this.chest) {
+      this.chest.life -= dt;
+      const m = this.chest.mesh;
+      m.position.y += Math.max(0, (this.chest.life - 1.6) * 1.2) * dt * 2;
+      m.rotation.y += dt;
+      if (this.chest.life <= 0) {
+        m.removeFromParent();
+        this.chest = null;
+      }
+    }
+
+    this.updateCamera(dt);
+    this.water.update(t, this.camera.position, this.sea);
+    this.sun.position.set(hx, 0, hz).addScaledVector(this.sunDir, 120);
+    this.sun.target.position.set(hx, 0, hz);
+
+    // Prompt above the hero.
+    if (near && !busy && (!near.hold || this.onDigSpot())) {
+      const p = new THREE.Vector3(hx, this.groundY(hx, hz) + 2.2, hz).project(this.camera);
+      const label = near.hold && digging ? `Digging… ${Math.round((this.digT / DIG_TIME) * 100)}%` : `<kbd>${near.key}</kbd>${near.label}`;
+      this.prompt.show(((p.x + 1) / 2) * window.innerWidth, ((1 - p.y) / 2) * window.innerHeight, label);
+    } else if (digging) {
+      const p = new THREE.Vector3(hx, this.groundY(hx, hz) + 2.2, hz).project(this.camera);
+      this.prompt.show(((p.x + 1) / 2) * window.innerWidth, ((1 - p.y) / 2) * window.innerHeight, `Digging… ${Math.round((this.digT / DIG_TIME) * 100)}%`);
+    } else this.prompt.hide();
+
+    for (const pop of this.pops) {
+      pop.life -= dt;
+      pop.pos.y += dt * 0.8;
+      const p = pop.pos.clone().project(this.camera);
+      pop.el.style.left = `${((p.x + 1) / 2) * window.innerWidth}px`;
+      pop.el.style.top = `${((1 - p.y) / 2) * window.innerHeight}px`;
+      pop.el.style.opacity = `${Math.min(1, pop.life)}`;
+      if (pop.life <= 0) pop.el.remove();
+    }
+    this.pops = this.pops.filter((p) => p.life > 0);
+  }
+
+  /** Move with keys (camera-relative: up is away from the camera) or toward a tapped point. */
+  private move(dt: number): boolean {
+    const k = this.keys;
+    let mx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    let mz = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
+    if (mx !== 0 || mz !== 0) this.moveTarget = null;
+    else if (this.moveTarget) {
+      const dx = this.moveTarget.x - this.heroPos.x;
+      const dz = this.moveTarget.y - this.heroPos.y;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.3) {
+        this.moveTarget = null;
+        return false;
+      }
+      mx = dx / d;
+      mz = dz / d;
+    }
+    if (mx === 0 && mz === 0) return false;
+    if (!this.moveTarget) {
+      // Keys move relative to the camera: up is always away from it.
+      const c = Math.cos(this.camYaw);
+      const sn = Math.sin(this.camYaw);
+      [mx, mz] = [mx * c + mz * sn, -mx * sn + mz * c];
+    }
+    const len = Math.hypot(mx, mz);
+    const step = (WALK_SPEED * dt) / len;
+    const nx = this.heroPos.x + mx * step;
+    const nz = this.heroPos.y + mz * step;
+    let moved = false;
+    // Each axis separately, so you slide along coastlines and walls.
+    if (this.canStand(nx, this.heroPos.y)) {
+      this.heroPos.x = nx;
+      moved = true;
+    }
+    if (this.canStand(this.heroPos.x, nz)) {
+      this.heroPos.y = nz;
+      moved = true;
+    }
+    if (!moved) this.moveTarget = null;
+    this.heroFacing = Math.atan2(mx, mz);
+    return moved;
+  }
+
+  private updateCamera(dt: number, snap = false): void {
+    const hx = this.heroPos.x;
+    const hz = this.heroPos.y;
+    const gy = this.isle ? this.groundY(hx, hz) : 0;
+    // On a clam shift the camera swings round to look down the beach at the sea.
+    const wantYaw = this.shift ? Math.PI : 0;
+    this.camYaw += (wantYaw - this.camYaw) * (snap ? 1 : 1 - Math.exp(-2.5 * dt));
+    const bx = Math.sin(this.camYaw);
+    const bz = Math.cos(this.camYaw);
+    // Higher and closer on the beach so the clams in the sand are easy to see.
+    const back = this.shift ? 6 : 7.5;
+    const up = this.shift ? 9 : 5;
+    const ahead = this.shift ? 1.5 : 2.5;
+    const desired = new THREE.Vector3(hx + bx * back, Math.max(gy, 0) + up, hz + bz * back);
+    const look = new THREE.Vector3(hx - bx * ahead, gy + 0.6, hz - bz * ahead);
+    const k = snap ? 1 : 1 - Math.exp(-4 * dt);
+    this.camPos.lerp(desired, k);
+    this.camLook.lerp(look, k);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  resize(): void {
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Testing helper: run game time without drawing. */
+  advance(seconds: number): void {
+    for (let t = 0; t < seconds; t += 1 / 30) this.update(1 / 30);
+  }
+
+  debugState(): Record<string, unknown> {
+    return { x: this.heroPos.x, z: this.heroPos.y, tile: this.tileAt(this.heroPos.x, this.heroPos.y), coin: this.save.coin, hold: this.save.hold, shift: this.shift ? { left: this.shift.left, caught: this.shift.caught, clams: this.shift.clams.length } : null };
+  }
+
+  /** Testing helper: put the hero on a tile. */
+  teleport(col: number, row: number): void {
+    this.heroPos.set(col * T, row * T);
+    this.updateCamera(1, true);
+  }
+
+  /** Testing helper: press or release a key as if from the keyboard. */
+  key(code: string, down: boolean): void {
+    if (down) this.keys.add(code);
+    else this.keys.delete(code);
+  }
+}
+

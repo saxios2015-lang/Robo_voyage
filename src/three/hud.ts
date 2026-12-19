@@ -17,7 +17,7 @@ const CSS = `
 #hud .plank { width: 20px; height: 8px; border-radius: 2px; background: linear-gradient(#b98a5a, #7a5230); box-shadow: inset 0 -1px 0 rgba(0,0,0,0.4); }
 #hud .plank.gone { background: rgba(255,255,255,0.12); box-shadow: none; }
 #hud .coin { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff1b0, #d4a52c 60%, #8f6b16); vertical-align: middle; }
-#hud .coin-n { font-size: 13px; letter-spacing: 0; text-transform: none; }
+#hud .coin-n, #hud .hold-n { font-size: 13px; letter-spacing: 0; text-transform: none; }
 #hud .dist { left: 50%; top: 14px; transform: translateX(-50%); width: min(380px, 46vw); padding: 8px 14px; }
 #hud .dist .track { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); }
 #hud .dist .fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #7fb8d8, #e6f2f8); width: 0; }
@@ -53,6 +53,7 @@ export class Hud {
   private tilt: HTMLElement;
   private planks: HTMLElement;
   private coin: HTMLElement;
+  private hold: HTMLElement;
   private fill: HTMLElement;
   private distText: HTMLElement;
   private needle: HTMLElement;
@@ -75,6 +76,7 @@ export class Hud {
         <div class="row"><span class="name">Tilt</span><div class="bar tilt"><i></i></div></div>
         <div class="row"><span class="name">Hull</span><div class="planks"></div></div>
         <div class="row"><span class="name">Coin</span><span class="coin"></span><span class="coin-n">0</span></div>
+        <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span style="opacity:.6;font-weight:500">fish &middot; F to cast</span></div>
       </div>
       <div class="panel dist"><div class="label"><span>Harbour</span><span class="dist-t"></span><span>Island</span></div><div class="track"><div class="fill"></div></div></div>
       <div class="panel compass"><span class="n">&#9650;</span><div class="needle"></div><div class="cap"></div></div>
@@ -90,6 +92,7 @@ export class Hud {
     this.tilt = q('.tilt');
     this.planks = q('.planks');
     this.coin = q('.coin-n');
+    this.hold = q('.hold-n');
     this.fill = q('.fill');
     this.distText = q('.dist-t');
     this.needle = q('.needle');
@@ -110,13 +113,14 @@ export class Hud {
     this.root.style.display = v ? '' : 'none';
   }
 
-  update(s: { stamina: number; tilt: number; hull: number; coin: number; progress: number; metres: number; compass: number; exhausted: boolean }): void {
+  update(s: { stamina: number; tilt: number; hull: number; coin: number; progress: number; metres: number; compass: number; exhausted: boolean; hold: string }): void {
     (this.stamina.firstElementChild as HTMLElement).style.width = `${s.stamina}%`;
     this.stamina.classList.toggle('low', s.stamina < 25 || s.exhausted);
     (this.tilt.firstElementChild as HTMLElement).style.width = `${Math.min(100, s.tilt)}%`;
     this.tilt.classList.toggle('high', s.tilt > 60);
     [...this.planks.children].forEach((p, i) => p.classList.toggle('gone', i >= s.hull));
     this.coin.textContent = `${s.coin}`;
+    this.hold.textContent = s.hold;
     this.fill.style.width = `${(s.progress * 100).toFixed(1)}%`;
     this.distText.textContent = `${Math.max(0, Math.round(s.metres))} m`;
     this.needle.style.transform = `rotate(${s.compass}rad)`;
