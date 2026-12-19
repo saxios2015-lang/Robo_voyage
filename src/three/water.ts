@@ -39,6 +39,8 @@ export interface WhirlSpec {
 export interface BandSpec {
   z0: number;
   z1: number;
+  x0: number;
+  x1: number;
   dx: number;
   dz: number;
 }
@@ -256,13 +258,20 @@ export class Water {
           for (int i = 0; i < ${MAX_BANDS}; i++) {
             if (i >= uBandCount) break;
             vec4 b = uBands[i];
-            if (p.y > b.x && p.y < b.y) {
+            if (p.y > b.x && p.y < b.y && p.x > b.z && p.x < b.w) {
               vec2 d = uBandDirs[i];
               vec2 q = vec2(dot(p, d), dot(p, vec2(-d.y, d.x)));
-              float edge = smoothstep(0.0, 6.0, p.y - b.x) * smoothstep(0.0, 6.0, b.y - p.y);
-              float streak = texture2D(uNormals, vec2((q.x - uTime * 9.0) / 40.0, q.y / 2.5)).r;
-              foam = max(foam, smoothstep(0.68, 0.85, streak) * 0.55 * edge);
-              col *= 1.0 - 0.18 * edge;
+              float edge = smoothstep(0.0, 6.0, p.y - b.x) * smoothstep(0.0, 6.0, b.y - p.y)
+                * smoothstep(0.0, 6.0, p.x - b.z) * smoothstep(0.0, 6.0, b.w - p.x);
+              // Fast-moving foam streaks and a darker, choppier band show where the water runs.
+              float streak = texture2D(uNormals, vec2((q.x - uTime * 7.0) / 30.0, q.y / 2.0)).r;
+              float streak2 = texture2D(uNormals, vec2((q.x - uTime * 9.5) / 18.0 + 0.37, q.y / 1.3 + 0.61)).g;
+              foam = max(foam, smoothstep(0.6, 0.8, streak) * 0.85 * edge);
+              foam = max(foam, smoothstep(0.7, 0.85, streak2) * 0.6 * edge);
+              col = mix(col, col * vec3(0.7, 0.82, 0.86), edge);
+              // Bright edges where it meets still water.
+              float rim = (1.0 - smoothstep(0.0, 3.0, min(min(p.y - b.x, b.y - p.y), min(p.x - b.z, b.w - p.x)))) * 0.6;
+              foam = max(foam, rim * smoothstep(0.4, 0.7, streak));
             }
           }
           col = mix(col, vec3(0.93, 0.96, 0.98), clamp(foam, 0.0, 1.0));
@@ -302,7 +311,7 @@ export class Water {
     const bd = u.uBands.value as THREE.Vector4[];
     const dirs = u.uBandDirs.value as THREE.Vector2[];
     sea.bands.slice(0, MAX_BANDS).forEach((b, i) => {
-      bd[i].set(b.z0, b.z1, 0, 0);
+      bd[i].set(b.z0, b.z1, b.x0, b.x1);
       dirs[i].set(b.dx, b.dz).normalize();
     });
     u.uBandCount.value = Math.min(MAX_BANDS, sea.bands.length);

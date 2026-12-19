@@ -107,11 +107,11 @@ export class Hud {
       <div class="compass-label">To island</div>
       <div class="banner"></div>
       <div class="warn"></div>
-      <div class="hint">Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Hold <b>Shift</b> for a burst.</div>
+      <div class="hint">Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Tap <b>Shift</b> for a burst.</div>
       ${controlsPanel([
         ['A', '&larr;', 'Left oar'],
         ['D', '&rarr;', 'Right oar'],
-        ['Shift', '', 'Hold to burst'],
+        ['Shift', '', 'Tap to burst (1.5x)'],
         ['J', '', 'Fish when stopped'],
         ['X', '', 'Throw cheapest catch back'],
         ['M', '', 'Sound on / off'],
