@@ -11,7 +11,7 @@ import { shipByGrade } from '../data/ships';
 import { crewById } from '../data/crew';
 import { crewLook } from './people';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
-import { ISLE_TILE, S, cliffWall, clouds, island, rock, sky, spikes, wedgedChest } from './world';
+import { ISLE_TILE, S, cliffWall, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
 // Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
@@ -115,6 +115,9 @@ class Game {
   /** Drifting storm cells: where each is now, its art, and its lightning clock. */
   private cells: { h: StormCell; x: number; dir: number; g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line; boltT: number; nextBolt: number; nextSwell: number; warned: boolean }[] = [];
   private inCell = false;
+  /** The ship going down at the start, and the wreckage bobbing round it. */
+  private wreck: { g: THREE.Group; t: number } | null = null;
+  private flotsam: { m: THREE.Mesh; x: number; z: number; spin: number; vx: number; vz: number }[] = [];
   private save: SaveData = loadSave() ?? freshSave();
 
   // Boat state (map units)
@@ -209,6 +212,8 @@ class Game {
     this.cliffLoot = [];
     this.cells = [];
     this.inCell = false;
+    this.wreck = null;
+    this.flotsam = [];
     this.rockFoam = [];
     this.sea = new SeaState();
     const leg = LEGS.find((l) => l.id === id);
@@ -217,6 +222,7 @@ class Game {
     const isle = ISLANDS.find((i) => i.id === leg.islandId);
     if (!isle) throw new Error(`No island ${leg.islandId}`);
     this.isle = isle;
+    this.hud.setRoute(leg.from, isle.name);
 
     const add = (o: THREE.Object3D) => {
       this.scene.add(o);
@@ -258,6 +264,24 @@ class Game {
         patch.position.set(h.x * S, 0.1, h.y * S);
         add(patch);
         this.squids.push({ h, patch, rest: 0 });
+      }
+    }
+    if (leg.wreck) {
+      const w = shipwreck();
+      w.position.set(leg.wreck.x * S, 0, leg.wreck.y * S);
+      w.rotation.set(0, 0.9, 0);
+      add(w);
+      this.wreck = { g: w, t: 0 };
+      // Wreckage scattered between the ship and the rowboat, and drifting.
+      for (let i = 0; i < 46; i++) {
+        const m = flotsam(i % 4);
+        const a = Math.random() * Math.PI * 2;
+        const d = 8 + Math.random() * 60;
+        const x = (leg.wreck.x + leg.start.x) * 0.5 * S + Math.cos(a) * d;
+        const z = (leg.wreck.y + leg.start.y) * 0.5 * S + Math.sin(a) * d;
+        m.rotation.y = Math.random() * Math.PI * 2;
+        add(m);
+        this.flotsam.push({ m, x, z, spin: (Math.random() - 0.5) * 0.2, vx: (Math.random() - 0.5) * 0.3, vz: (Math.random() - 0.5) * 0.3 });
       }
     }
     this.setWeather(leg.weather ?? 'clear');
@@ -315,11 +339,14 @@ class Game {
     this.save = loadSave() ?? freshSave();
     const reached = ISLANDS.find((i) => i.id === this.save.islandReached);
     this.overlay = screen(`
-      <div class="top"><h1>Rowboat Voyage</h1><p>one small boat, one very big sea</p></div>
+      <div class="top"><h1>Rowboat Voyage</h1><p>the year of our Lord 1400</p></div>
       <div class="bottom">
-        <button class="go">${reached ? `Continue at ${reached.name}` : 'Set off'}</button>
+        <p class="story">${reached
+          ? 'The wreck is far behind you now. Home still lies across the ocean.'
+          : 'A storm broke your ship apart in the middle of the ocean. Everything went down with her: your purse, your goods, the letters that said who you are. All you have is a little rowboat and a pair of oars. Home lies across the sea. Row for it.'}</p>
+        <button class="go">${reached ? `Continue at ${reached.name}` : 'Take up the oars'}</button>
         ${reached ? '<button class="new">New voyage</button>' : ''}
-        <p class="small">Row: tap A and D (or Left and Right) in turn. Hold Shift to burst.</p>
+        <p class="small">Row: tap A and D (or Left and Right) in turn. Tap Shift to burst.</p>
       </div>
     `);
     this.overlay.querySelector('.go')!.addEventListener('click', () => (reached ? this.enterIsland(reached.id, false) : this.startSailing()));
@@ -378,7 +405,8 @@ class Game {
     this.boat.body.rotation.set(0, 0, 0);
     this.scheduleRandomWave();
     this.snapCamera();
-    if (washedBack) this.hud.showBanner('Washed back to the harbour', 2400);
+    if (washedBack) this.hud.showBanner('Washed back to where you set out', 2400);
+    else if (this.leg.wreck) this.hud.showBanner('Your ship is going down. Row for home!', 3200);
   }
 
   private scheduleRandomWave(): void {
@@ -1089,6 +1117,22 @@ class Game {
       const l = c.chest.getObjectByName('glintLight') as THREE.PointLight | undefined;
       if (l) l.intensity = 3 + pulse * 6;
     }
+    // The ship settles by the stern and slips under over a couple of minutes; wreckage bobs.
+    if (this.wreck) {
+      const w = this.wreck;
+      if (this.state === 'sailing') w.t += dt;
+      const k = Math.min(1, w.t / 140);
+      w.g.position.y = -1.2 - k * 13 + Math.sin(this.elapsed * 0.6) * 0.2;
+      w.g.rotation.x = 0.12 + k * 0.35;
+      w.g.rotation.z = 0.32 + k * 0.1 + Math.sin(this.elapsed * 0.5) * 0.02;
+      w.g.visible = k < 1;
+    }
+    for (const f of this.flotsam) {
+      f.x += f.vx * dt;
+      f.z += f.vz * dt;
+      f.m.position.set(f.x, waveHeight(f.x, f.z, this.elapsed, this.sea) - 0.05, f.z);
+      f.m.rotation.y += f.spin * dt;
+    }
     // Storm cells drift; their rain falls and bolts fade.
     for (const c of this.cells) {
       c.g.position.set(c.x * S, 0, c.h.y * S);
@@ -1270,16 +1314,16 @@ function rainDrops(): THREE.LineSegments {
 function stormCellArt(r: number): { g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line } {
   const g = new THREE.Group();
   const tex = softDot();
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 140; i++) {
     const a = Math.random() * Math.PI * 2;
     const rr = Math.sqrt(Math.random()) * r * 0.95;
     const shade = 0.16 + Math.random() * 0.14;
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(shade, shade * 1.05, shade * 1.15), transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
     m.position.set(Math.cos(a) * rr, 44 + Math.random() * 14, Math.sin(a) * rr);
-    m.scale.set(r * (0.45 + Math.random() * 0.35), r * (0.22 + Math.random() * 0.15), 1);
+    m.scale.set(r * (0.22 + Math.random() * 0.18), r * (0.1 + Math.random() * 0.07), 1);
     g.add(m);
   }
-  const n = 2400;
+  const n = 9000;
   const pts = new Float32Array(n * 6);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;

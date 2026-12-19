@@ -47,6 +47,7 @@ const CSS = `
 .screen p { margin: 0; font-size: 16px; font-family: Georgia, serif; font-style: italic; text-shadow: 0 1px 8px rgba(0,0,0,0.6); }
 .screen button { pointer-events: auto; font: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: #fff; background: rgba(12,20,30,0.45); border: 1px solid rgba(255,255,255,0.55); border-radius: 4px; padding: 12px 34px; cursor: pointer; backdrop-filter: blur(6px); transition: background 0.2s; }
 .screen button:hover { background: rgba(255,255,255,0.18); }
+.screen .story { max-width: 620px; padding: 0 24px; font-size: 17px; line-height: 1.55; }
 .screen .small { font-size: 12px; font-family: "Segoe UI", Arial, sans-serif; font-style: normal; letter-spacing: 0.05em; opacity: 0.85; }
 `;
 
@@ -102,9 +103,9 @@ export class Hud {
         <div class="row"><span class="name">Coin</span><span class="coin"></span><span class="coin-n">0</span></div>
         <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span style="opacity:.6;font-weight:500">fish &middot; J to cast</span></div>
       </div>
-      <div class="panel dist"><div class="label"><span>Harbour</span><span class="dist-t"></span><span>Island</span></div><div class="track"><div class="fill"></div></div></div>
+      <div class="panel dist"><div class="label"><span class="from-t">The wreck</span><span class="dist-t"></span><span class="to-t">Landfall</span></div><div class="track"><div class="fill"></div></div></div>
       <div class="panel compass"><span class="n">&#9650;</span><div class="needle"></div><div class="cap"></div></div>
-      <div class="compass-label">To island</div>
+      <div class="compass-label">Homeward</div>
       <div class="banner"></div>
       <div class="warn"></div>
       <div class="hint">Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Tap <b>Shift</b> for a burst.</div>
@@ -151,6 +152,12 @@ export class Hud {
     this.root.style.display = v ? '' : 'none';
   }
 
+  /** Name both ends of this crossing on the distance bar. */
+  setRoute(from: string, to: string): void {
+    (this.root.querySelector('.from-t') as HTMLElement).textContent = from;
+    (this.root.querySelector('.to-t') as HTMLElement).textContent = to;
+  }
+
   update(s: { stamina: number; tilt: number; hull: number; coin: number; progress: number; metres: number; compass: number; exhausted: boolean; bursting?: boolean; hold: string }): void {
     (this.stamina.firstElementChild as HTMLElement).style.width = `${s.stamina}%`;
     this.stamina.classList.toggle('low', s.stamina < 25 || s.exhausted);
@@ -160,7 +167,8 @@ export class Hud {
     this.coin.textContent = `${s.coin}`;
     this.hold.textContent = s.hold;
     this.fill.style.width = `${(s.progress * 100).toFixed(1)}%`;
-    this.distText.textContent = `${Math.max(0, Math.round(s.metres))} m`;
+    // About 1400: distances in fathoms (about 1.8 m).
+    this.distText.textContent = `${Math.max(0, Math.round(s.metres / 1.83))} fathoms`;
     this.needle.style.transform = `rotate(${s.compass}rad)`;
     this.stamina.classList.toggle('burst', !!s.bursting);
     this.warn.textContent = s.exhausted ? 'Burst spent. It refills while you row.' : '';

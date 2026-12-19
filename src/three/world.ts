@@ -202,6 +202,96 @@ export function wedgedChest(): THREE.Group {
   return g;
 }
 
+/**
+ * The wrecked ship, about 1400: a broad-beamed cog listing hard and going down
+ * by the stern, with a snapped mast, torn sail and trailing rigging. Local +z is
+ * the stern. Its waterline is y = 0 before it starts to sink.
+ */
+export function shipwreck(): THREE.Group {
+  const g = new THREE.Group();
+  const hullWood = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.85, map: woodTexture('#5e3d22', 14, 'wreck') });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2c1c10, roughness: 0.9 });
+  const sailMat = new THREE.MeshStandardMaterial({ color: 0xd8cbb0, roughness: 1, side: THREE.DoubleSide });
+  // Hull: a lathed bowl, stretched long and lifted at both ends like a cog.
+  const pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    pts.push(new THREE.Vector2(Math.sin(t * Math.PI * 0.5) * 5.2 + 0.01, -3.6 + t * 7));
+  }
+  const hullGeo = new THREE.LatheGeometry(pts, 28);
+  const p = hullGeo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i);
+    const y = p.getY(i);
+    p.setZ(i, z * 3.2);
+    p.setY(i, y + Math.pow(Math.abs(z * 3.2) / 16, 2) * 2.4);
+  }
+  hullGeo.computeVertexNormals();
+  const hull = inked(hullGeo, new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.85, map: hullWood.map, side: THREE.DoubleSide }));
+  g.add(hull);
+  // Deck, castles fore and aft.
+  const deck = inked(new THREE.BoxGeometry(9, 0.4, 28), hullWood);
+  deck.position.y = 2.6;
+  g.add(deck);
+  const aft = inked(new THREE.BoxGeometry(8.6, 3, 6), hullWood);
+  aft.position.set(0, 4.2, 11);
+  g.add(aft);
+  const fore = inked(new THREE.BoxGeometry(7, 2.4, 4.5), hullWood);
+  fore.position.set(0, 3.9, -12.5);
+  g.add(fore);
+  // Snapped mast and a yard hanging askew with the torn sail.
+  const mast = inked(new THREE.CylinderGeometry(0.45, 0.6, 13, 10), dark);
+  mast.position.set(0, 9, -1);
+  g.add(mast);
+  const top = inked(new THREE.CylinderGeometry(0.35, 0.45, 9, 10), dark);
+  top.position.set(4.5, 6.5, 3);
+  top.rotation.set(0.3, 0, 1.15);
+  g.add(top);
+  const yard = inked(new THREE.CylinderGeometry(0.22, 0.22, 12, 8), dark);
+  yard.position.set(0, 13.5, -1);
+  yard.rotation.set(0, 0.3, Math.PI / 2 - 0.35);
+  g.add(yard);
+  const sailGeo = new THREE.PlaneGeometry(10, 8, 10, 8);
+  const sp = sailGeo.attributes.position;
+  for (let i = 0; i < sp.count; i++) {
+    const x = sp.getX(i);
+    const y = sp.getY(i);
+    sp.setZ(i, Math.sin(x * 0.5) * 0.8 + Math.sin(y * 0.7 + x) * 0.4);
+    // Ragged lower edge.
+    if (y < -3) sp.setY(i, y + Math.abs(Math.sin(x * 2.3)) * 2.5);
+  }
+  sailGeo.computeVertexNormals();
+  const sail = new THREE.Mesh(sailGeo, sailMat);
+  sail.position.set(0.4, 9.6, -0.4);
+  sail.rotation.set(0.15, 0.3, -0.35);
+  sail.castShadow = true;
+  g.add(sail);
+  // A few lines of rigging trailing into the sea.
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x2a2018 });
+  for (const [x, z] of [[4, -6], [-4.5, 3], [3.5, 8]]) {
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 14, -1), new THREE.Vector3(x * 0.8, 6, z * 0.8), new THREE.Vector3(x * 1.4, -1, z * 1.3)]);
+    g.add(new THREE.Line(geo, lineMat));
+  }
+  g.name = 'wreck';
+  return g;
+}
+
+/** One piece of floating wreckage: a plank, a barrel, a crate or a spar. */
+export function flotsam(kind: number): THREE.Mesh {
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.9, map: woodTexture('#6b4a2c', 4, 'flotsam') });
+  let m: THREE.Mesh;
+  if (kind === 0) m = inked(new THREE.BoxGeometry(0.5, 0.14, 3 + Math.random() * 2), wood);
+  else if (kind === 1) {
+    m = inked(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 12), wood);
+    m.rotation.z = Math.PI / 2;
+  } else if (kind === 2) m = inked(new THREE.BoxGeometry(1.1, 0.9, 1.1), wood);
+  else {
+    m = inked(new THREE.CylinderGeometry(0.14, 0.18, 6, 6), new THREE.MeshStandardMaterial({ color: 0x2c1c10, roughness: 0.9 }));
+    m.rotation.z = Math.PI / 2;
+  }
+  return m;
+}
+
 // ------------------------------------------------------------------ island
 
 function frondTexture(): THREE.CanvasTexture {
