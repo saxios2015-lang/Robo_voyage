@@ -75,7 +75,53 @@ export interface StormCell {
   speed: number;
 }
 
-export type Hazard = CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell;
+/**
+ * A pod of whales. Now and then one breaches somewhere inside the radius, often
+ * close to the boat: rings of bubbles warn where it will come up, and a boat on
+ * top of it when it breaks the surface is thrown about and loses a plank.
+ */
+export interface WhalePod {
+  kind: 'whale';
+  x: number;
+  y: number;
+  radius: number;
+  /** Seconds between breaches while the boat is near. */
+  every: [number, number];
+}
+
+/** Sirens on a rock. Inside the radius their song drags the bow toward the rock. */
+export interface Siren {
+  kind: 'siren';
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/** A hostile ship sailing back and forth across the route, firing its cannon at boats in range. */
+export interface Pirate {
+  kind: 'pirate';
+  y: number;
+  x0: number;
+  x1: number;
+  /** px/s along its beat. */
+  speed: number;
+  /** Cannon range in px. */
+  range: number;
+}
+
+/**
+ * Sharks circling in open water. They close in on a boat that rows through, and
+ * if there are fish in the hold they ram it. Throwing a fish back (X) distracts them.
+ */
+export interface Sharks {
+  kind: 'sharks';
+  x: number;
+  y: number;
+  radius: number;
+  count: number;
+}
+
+export type Hazard = CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -105,6 +151,8 @@ export interface LegData {
   fog?: { y0: number; y1: number };
   /** Things adrift to row up to and grab: wreckage from your ship, and a message in a bottle. */
   pickups?: Pickup[];
+  /** One line for the boat menu on the island this leg sets off from. */
+  brief?: string;
   /** Past this y (map px), a giant squid glides by under the boat, once per crossing. */
   squidPass?: { y: number };
   /** Seconds between random swells; 0 turns them off. */
@@ -119,6 +167,14 @@ const PICKUPS_1: Pickup[] = [
   { id: 'l1-barrel-b', kind: 'barrel', x: 420, y: 1460 },
   { id: 'l1-crate-c', kind: 'crate', x: 1010, y: 1330 },
   { id: 'l1-bottle', kind: 'bottle', x: 600, y: 1250, map: 'map-1' },
+];
+
+const PICKUPS_3: Pickup[] = [
+  { id: 'l3-crate-a', kind: 'crate', x: 620, y: 7000 },
+  { id: 'l3-barrel-a', kind: 'barrel', x: 1180, y: 5200 },
+  { id: 'l3-crate-b', kind: 'crate', x: 760, y: 4650 },
+  { id: 'l3-barrel-b', kind: 'barrel', x: 400, y: 3300 },
+  { id: 'l3-crate-c', kind: 'crate', x: 1000, y: 1700 },
 ];
 
 const PICKUPS_2: Pickup[] = [
@@ -236,5 +292,43 @@ export const LEGS: LegData[] = [
       { kind: 'wave', triggerY: 1350, from: 'north', speed: 62 },
     ],
     randomWaveEvery: [14, 24],
+  },
+  {
+    id: 3,
+    width: 1600,
+    height: 8400,
+    start: { x: 800, y: 8200 },
+    islandId: 3,
+    island: { x: 680, y: 160 },
+    from: 'Saltmarsh Key',
+    brief: 'Sailors talk of sharks, whales, sirens and a pirate sloop on this crossing.',
+    fog: { y0: 4250, y1: 4950 },
+    pickups: PICKUPS_3,
+    hazards: [
+      // Rocks strewn across the approach to the island.
+      { kind: 'rocks', rocks: [{ x: 640, y: 360, r: 10 }, { x: 960, y: 350, r: 11 }, { x: 550, y: 440, r: 9 }, { x: 1060, y: 460, r: 10 }, { x: 720, y: 520, r: 8 }, { x: 900, y: 560, r: 9 }, { x: 460, y: 600, r: 10 }, { x: 1160, y: 620, r: 9 }, { x: 780, y: 680, r: 11 }, { x: 600, y: 740, r: 9 }, { x: 1010, y: 760, r: 10 }, { x: 380, y: 500, r: 8 }, { x: 1230, y: 420, r: 9 }, { x: 840, y: 420, r: 7 }] },
+      // 1. Sharks circle off Saltmarsh Key. Empty hold, and they only look.
+      { kind: 'sharks', x: 800, y: 7450, radius: 380, count: 5 },
+      // 2. A pod of whales: watch for the rings of bubbles.
+      { kind: 'whale', x: 700, y: 6650, radius: 430, every: [5, 9] },
+      { kind: 'wave', triggerY: 6100, from: 'east', speed: 66 },
+      // 3. A pirate sloop beating back and forth across the route.
+      { kind: 'pirate', y: 5650, x0: 180, x1: 1420, speed: 38, range: 340 },
+      // 4. In the fog, two siren rocks sing you toward them.
+      { kind: 'siren', x: 560, y: 4620, radius: 330 },
+      { kind: 'siren', x: 1120, y: 4480, radius: 300 },
+      // 5. A whirlpool with spikes on its east side.
+      { kind: 'whirlpool', x: 900, y: 3650, radius: 190, core: 16, pull: 82 },
+      { kind: 'rocks', spiky: true, rocks: [{ x: 1120, y: 3600, r: 9 }, { x: 1170, y: 3660, r: 8 }, { x: 1100, y: 3720, r: 8 }, { x: 1190, y: 3560, r: 7 }] },
+      // 6. A storm cell drifting across the middle.
+      { kind: 'stormcell', x: 1400, y: 3000, radius: 950, speed: -9 },
+      // 7. More sharks, and a second pod nearer the island.
+      { kind: 'sharks', x: 520, y: 2350, radius: 330, count: 4 },
+      { kind: 'whale', x: 1120, y: 2050, radius: 380, every: [6, 10] },
+      { kind: 'wave', triggerY: 2700, from: 'west', speed: 70 },
+      // 8. A head current to finish: row hard or go round its east end.
+      { kind: 'current', y: 1350, height: 260, dx: 0, dy: 1, strength: 28, x0: 0, x1: 1260 },
+    ],
+    randomWaveEvery: [20, 34],
   },
 ];

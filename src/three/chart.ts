@@ -1,4 +1,5 @@
 import type { LegData } from '../data/legs';
+import type { LifeMarks } from './creatures';
 
 // The sea chart in the top-right corner: a round parchment map drawn heading-up
 // around the boat, in the style of a 1400s portolan chart. A dial ring round the
@@ -27,6 +28,8 @@ export interface ChartState {
   /** Wreckage adrift, to row over and grab. */
   adrift?: { x: number; y: number }[];
   islandName: string;
+  /** Sharks and pirate ships where they are right now. */
+  life?: LifeMarks;
 }
 
 const CSS = `
@@ -155,6 +158,37 @@ export class Chart {
           ctx.quadraticCurveTo(h.x + Math.cos(a + 0.5) * h.radius * 0.8, h.y + Math.sin(a + 0.5) * h.radius * 0.8, h.x + Math.cos(a + 0.2) * h.radius, h.y + Math.sin(a + 0.2) * h.radius);
           ctx.stroke();
         }
+      } else if (h.kind === 'siren') {
+        // The reach of their song, and the rock they sing from.
+        ctx.strokeStyle = 'rgba(40,120,120,0.6)';
+        ctx.setLineDash([10 / k, 12 / k]);
+        ctx.lineWidth = 2.2 / k;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#4a3a2a';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#5fb8b0';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y - 30, 12, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (h.kind === 'whale') {
+        ctx.fillStyle = 'rgba(40,60,80,0.12)';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.fill();
+        whaleGlyph(ctx, h.x, h.y, 70, k);
+      } else if (h.kind === 'sharks') {
+        ctx.strokeStyle = 'rgba(120,30,30,0.45)';
+        ctx.setLineDash([14 / k, 10 / k]);
+        ctx.lineWidth = 2.2 / k;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       } else if (h.kind === 'cliff') {
         ctx.fillStyle = '#6b5236';
         ctx.fillRect(h.x, h.y0, leg.width + 400 - h.x, h.y1 - h.y0);
@@ -164,6 +198,41 @@ export class Chart {
         for (let y = h.y0; y <= h.y1; y += 30) ctx.lineTo(h.x + ((y / 30) % 2 ? -8 : 8), y);
         ctx.stroke();
       }
+    }
+    // Sharks: a little fin each, where they are now.
+    for (const f of s.life?.sharks ?? []) {
+      ctx.fillStyle = '#3a434b';
+      ctx.beginPath();
+      ctx.moveTo(f.x - 14, f.y + 8);
+      ctx.quadraticCurveTo(f.x, f.y - 6, f.x + 6, f.y - 22);
+      ctx.lineTo(f.x + 14, f.y + 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Pirate ships: a black sail, and how far the cannon reach.
+    for (const p of s.life?.pirates ?? []) {
+      ctx.strokeStyle = 'rgba(140,20,20,0.5)';
+      ctx.setLineDash([16 / k, 12 / k]);
+      ctx.lineWidth = 2 / k;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.range, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#2a1a0c';
+      ctx.beginPath();
+      ctx.moveTo(p.x - 44 * p.dir, p.y);
+      ctx.lineTo(p.x + 44 * p.dir, p.y);
+      ctx.lineTo(p.x + 30 * p.dir, p.y + 16);
+      ctx.lineTo(p.x - 36 * p.dir, p.y + 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 4);
+      ctx.lineTo(p.x, p.y - 64);
+      ctx.lineTo(p.x - 34 * p.dir, p.y - 4);
+      ctx.closePath();
+      ctx.fill();
     }
     // Storm cells: a grey wash with rain hatching.
     for (const c of s.cells) {
@@ -287,6 +356,23 @@ export class Chart {
 
     this.label.textContent = this.fog > 0.4 ? 'Fog: steer by the gulls and surf' : `Homeward: ${s.islandName}`;
   }
+}
+
+/** A whale's tail flukes, as old charts drew sea monsters. */
+function whaleGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, k: number): void {
+  ctx.fillStyle = '#2f3d4a';
+  ctx.strokeStyle = '#1a242c';
+  ctx.lineWidth = 2 / k;
+  ctx.beginPath();
+  ctx.moveTo(x, y + w * 0.5);
+  ctx.lineTo(x, y);
+  ctx.bezierCurveTo(x + w * 0.3, y - w * 0.1, x + w * 0.6, y - w * 0.3, x + w * 0.7, y - w * 0.5);
+  ctx.bezierCurveTo(x + w * 0.4, y - w * 0.35, x + w * 0.15, y - w * 0.35, x, y - w * 0.2);
+  ctx.bezierCurveTo(x - w * 0.15, y - w * 0.35, x - w * 0.4, y - w * 0.35, x - w * 0.7, y - w * 0.5);
+  ctx.bezierCurveTo(x - w * 0.6, y - w * 0.3, x - w * 0.3, y - w * 0.1, x, y);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillRect(x - w * 0.06, y, w * 0.12, w * 0.5);
 }
 
 function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, len: number): void {

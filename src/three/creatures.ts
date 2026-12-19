@@ -1,0 +1,852 @@
+import * as THREE from 'three';
+import type { LegData, Pirate, Sharks, Siren, WhalePod } from '../data/legs';
+import { audio } from './audio';
+import { inked, grainTexture } from './toon';
+import { waveHeight, type SeaState } from './water';
+import { S, rock } from './world';
+
+// Life at sea on the later crossings: whales that breach under the boat, sirens
+// whose song drags the bow toward their rock, a pirate sloop that fires its cannon,
+// and sharks that circle and ram a boat with fish in the hold.
+//
+// Everything is simulated in map px like the rest of the sea (see main.ts), and
+// drawn in world metres (px * S). Main hands in a small host so this file can hurt
+// the boat, steer it and show banners without knowing about the rest of the game.
+
+export interface LifeHost {
+  /** Live boat position and velocity in map px (main mutates them in place). */
+  pos: THREE.Vector2;
+  vel: THREE.Vector2;
+  heading(): number;
+  /** Turn the bow by this many radians. */
+  turn(rad: number): void;
+  /** The player is at the oars (not capsized, landing or on the title screen). */
+  sailing(): boolean;
+  /** Fish in the hold right now. */
+  hold(): number;
+  lookout(): boolean;
+  /** Knock a plank off (if not just hit), rock the boat, and say why. */
+  hit(banner: string, tilt: number): void;
+  banner(text: string, ms: number): void;
+  splash(at: THREE.Vector3, k: number): void;
+  shake(k: number): void;
+}
+
+/** What the chart needs to draw creatures where they are right now. */
+export interface LifeMarks {
+  sharks: { x: number; y: number }[];
+  pirates: { x: number; y: number; dir: number; range: number }[];
+}
+
+// ------------------------------------------------------------------ art
+
+let puffTex: THREE.CanvasTexture | null = null;
+function puff(): THREE.CanvasTexture {
+  if (puffTex) return puffTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  puffTex = new THREE.CanvasTexture(c);
+  return puffTex;
+}
+
+/** A humpback about 14 m long, lying along +z (nose at +z), pale underneath. */
+function whaleMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 24; i++) {
+    const s = i / 24; // 0 = tail stock, 1 = nose
+    // Slim tail stock, deep chest two-thirds along, rounded head closing to a point.
+    const r = 1.9 * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.7)), 0.6);
+    pts.push(new THREE.Vector2(s < 0.5 ? Math.max(0.22, r) : r, (s - 0.5) * 14));
+  }
+  const geo = new THREE.LatheGeometry(pts, 20);
+  geo.rotateX(Math.PI / 2); // length along z
+  geo.scale(1, 0.82, 1);
+  // Dark back, pale grooved belly.
+  const p = geo.attributes.position;
+  const cols: number[] = [];
+  const back = new THREE.Color(0x3a4956);
+  const belly = new THREE.Color(0xb9c2c4);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const k = THREE.MathUtils.smoothstep(-y, 0.2, 1.2);
+    const c = back.clone().lerp(belly, k * (Math.sin(p.getX(i) * 9) > 0.3 ? 0.85 : 1));
+    cols.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.05, map: grainTexture('#8a9096', 18, 'whale') });
+  g.add(inked(geo, skin));
+  const dark = new THREE.MeshStandardMaterial({ color: 0x232c33, roughness: 0.5 });
+  // Tail flukes.
+  const fluke = new THREE.Shape();
+  fluke.moveTo(0, 0);
+  fluke.bezierCurveTo(1.6, -0.6, 3.4, -1.8, 3.8, -2.6);
+  fluke.bezierCurveTo(2.6, -2.1, 1.2, -2.2, 0, -1.4);
+  fluke.bezierCurveTo(-1.2, -2.2, -2.6, -2.1, -3.8, -2.6);
+  fluke.bezierCurveTo(-3.4, -1.8, -1.6, -0.6, 0, 0);
+  const fg = new THREE.ExtrudeGeometry(fluke, { depth: 0.18, bevelEnabled: false });
+  fg.rotateX(Math.PI / 2);
+  const tail = inked(fg, dark);
+  tail.position.set(0, 0, -6.9);
+  g.add(tail);
+  // Long pectoral flippers, the humpback's mark.
+  for (const side of [-1, 1]) {
+    const f = inked(new THREE.BoxGeometry(4.2, 0.14, 0.9), skin);
+    f.geometry.translate(2.1, 0, 0);
+    f.position.set(side * 1.3, -0.6, 3.2);
+    f.rotation.set(0, side > 0 ? 0.5 : Math.PI - 0.5, side * -0.5);
+    g.add(f);
+  }
+  // A small dorsal hump.
+  const fin = inked(new THREE.ConeGeometry(0.35, 0.7, 6), dark);
+  fin.position.set(0, 1.45, -2.6);
+  fin.rotation.x = -0.6;
+  g.add(fin);
+  return g;
+}
+
+/** A shark: a dorsal fin cutting the water, and the dark shape of its body just under. */
+function sharkMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const s = new THREE.Shape();
+  s.moveTo(-0.45, 0);
+  s.bezierCurveTo(-0.2, 0.4, 0.05, 0.75, 0.35, 0.95);
+  s.bezierCurveTo(0.25, 0.6, 0.3, 0.25, 0.5, 0);
+  s.lineTo(-0.45, 0);
+  const fg = new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false });
+  fg.translate(0, -0.15, -0.03);
+  fg.rotateY(-Math.PI / 2); // fin points along +z
+  const fin = inked(fg, new THREE.MeshStandardMaterial({ color: 0x3a434b, roughness: 0.4 }));
+  fin.name = 'fin';
+  g.add(fin);
+  // Body seen through the water: a long dark shadow.
+  const body = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 24),
+    new THREE.MeshBasicMaterial({ map: puff(), color: 0x0a1820, transparent: true, opacity: 0.6, depthWrite: false }),
+  );
+  body.rotation.x = -Math.PI / 2;
+  body.scale.set(0.55, 2.0, 1);
+  body.position.set(0, -0.05, -0.2);
+  body.name = 'shadow';
+  g.add(body);
+  // A thin wake off the fin.
+  const wake = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.5, 2.2),
+    new THREE.MeshBasicMaterial({ map: puff(), color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }),
+  );
+  wake.rotation.x = -Math.PI / 2;
+  wake.position.set(0, 0.02, -1.1);
+  wake.name = 'wake';
+  g.add(wake);
+  return g;
+}
+
+/** A rock with three pale singers on it, glowing faintly in the murk. */
+function sirenRock(seed: number): { g: THREE.Group; singers: THREE.Object3D[]; light: THREE.PointLight } {
+  const g = rock(4.2, seed);
+  const skin = new THREE.MeshStandardMaterial({ color: 0xcfe6e2, roughness: 0.5, emissive: 0x7fd8d0, emissiveIntensity: 0.55 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x2b4a44, roughness: 0.7, emissive: 0x153a34, emissiveIntensity: 0.4 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x3f7f78, roughness: 0.35, metalness: 0.3, emissive: 0x1a4a44, emissiveIntensity: 0.5 });
+  const singers: THREE.Object3D[] = [];
+  const spots: [number, number, number, number][] = [
+    [0, 4.6, 0, 0],
+    [2.0, 3.2, 1.4, 1.2],
+    [-2.1, 3.0, 0.9, -1.4],
+  ];
+  for (const [x, y, z, a] of spots) {
+    const f = new THREE.Group();
+    const body = inked(new THREE.CapsuleGeometry(0.28, 0.75, 4, 10), skin);
+    body.position.y = 0.75;
+    const tail = inked(new THREE.ConeGeometry(0.32, 1.3, 10), tailMat);
+    tail.position.set(0, 0.05, 0.4);
+    tail.rotation.x = Math.PI / 2 + 0.4;
+    const head = inked(new THREE.SphereGeometry(0.24, 14, 10), skin);
+    head.position.y = 1.5;
+    const locks = inked(new THREE.ConeGeometry(0.3, 1.1, 10, 1, true), hair);
+    locks.position.set(0, 1.15, -0.08);
+    locks.rotation.x = Math.PI + 0.15;
+    const arm = inked(new THREE.CapsuleGeometry(0.07, 0.6, 3, 6), skin);
+    arm.position.set(0.3, 1.2, 0.1);
+    arm.rotation.z = -2.3;
+    f.add(body, tail, head, locks, arm);
+    f.position.set(x, y, z);
+    f.rotation.y = a;
+    f.scale.setScalar(1.6);
+    g.add(f);
+    singers.push(f);
+  }
+  const light = new THREE.PointLight(0x9ff0e8, 6, 30, 1.6);
+  light.position.set(0, 6, 0);
+  g.add(light);
+  return { g, singers, light };
+}
+
+/** A single-masted sloop about 12 m long with a black sail, bow along +z. */
+function sloopMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x3c2716, roughness: 0.8, map: grainTexture('#4a3020', 26, 'sloop') });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x7a1c16, roughness: 0.7 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x1d1d1f, roughness: 0.4, metalness: 0.7 });
+  const sail = new THREE.MeshStandardMaterial({ color: 0x1b1a1c, roughness: 1, side: THREE.DoubleSide });
+  // Hull: a box with its plan pinched to a bow and its sheer swept up at the ends.
+  const geo = new THREE.BoxGeometry(3.4, 2.0, 12, 4, 2, 16);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i) / 6; // -1 stern .. 1 bow
+    let x = p.getX(i);
+    let y = p.getY(i);
+    const plan = z > 0 ? 1 - Math.pow(z, 1.8) * 0.95 : 1 - Math.pow(-z, 3) * 0.35;
+    const keel = y < 0 ? 1 - (-y / 1.0) * 0.55 : 1;
+    x *= plan * keel;
+    if (y > 0) y += Math.pow(Math.abs(z), 2) * 0.7;
+    p.setXYZ(i, x, y, p.getZ(i));
+  }
+  geo.computeVertexNormals();
+  const hull = inked(geo, wood);
+  hull.position.y = 0.3;
+  g.add(hull);
+  const rail = inked(new THREE.BoxGeometry(3.0, 0.18, 9.5), trim);
+  rail.position.set(0, 1.35, -0.6);
+  g.add(rail);
+  // Mast, boom and a gaff mainsail, plus a jib.
+  const mast = inked(new THREE.CylinderGeometry(0.13, 0.18, 12, 8), wood);
+  mast.position.set(0, 7, 1);
+  g.add(mast);
+  const boom = inked(new THREE.CylinderGeometry(0.09, 0.09, 6.5, 6), wood);
+  boom.rotation.x = Math.PI / 2;
+  boom.position.set(0, 2.6, -2.1);
+  g.add(boom);
+  const main = new THREE.Shape();
+  main.moveTo(0, 0);
+  main.lineTo(-6.2, 0);
+  main.lineTo(-4.8, 7.2);
+  main.lineTo(0, 9.2);
+  main.lineTo(0, 0);
+  const ms = new THREE.Mesh(new THREE.ShapeGeometry(main), sail);
+  ms.rotation.y = -Math.PI / 2;
+  ms.position.set(0.05, 2.7, 1);
+  ms.castShadow = true;
+  g.add(ms);
+  const jib = new THREE.Shape();
+  jib.moveTo(0, 0);
+  jib.lineTo(5.2, 0);
+  jib.lineTo(0, 9);
+  jib.lineTo(0, 0);
+  const js = new THREE.Mesh(new THREE.ShapeGeometry(jib), sail);
+  js.rotation.y = -Math.PI / 2;
+  js.position.set(0, 2.2, 1.2);
+  g.add(js);
+  // A ragged pennant at the masthead.
+  const pen = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshStandardMaterial({ color: 0x8a1010, side: THREE.DoubleSide, roughness: 1 }));
+  pen.position.set(0, 12.8, 0.2);
+  pen.rotation.y = Math.PI / 2;
+  pen.name = 'pennant';
+  g.add(pen);
+  // Cannon poking out of both sides.
+  for (const side of [-1, 1]) {
+    for (const z of [-2.5, 1.5]) {
+      const c = inked(new THREE.CylinderGeometry(0.16, 0.2, 1.2, 8), iron);
+      c.rotation.z = Math.PI / 2;
+      c.position.set(side * 1.75, 1.0, z);
+      g.add(c);
+    }
+  }
+  return g;
+}
+
+// ------------------------------------------------------------------ state
+
+interface Breach {
+  x: number;
+  y: number;
+  dir: number;
+  t: number;
+  hitDone: boolean;
+  splashDone: boolean;
+}
+
+interface Pod {
+  h: WhalePod;
+  next: number;
+  breach: Breach | null;
+  whale: THREE.Group;
+  ring: THREE.Mesh;
+  bubbles: THREE.Points;
+  spout: THREE.Sprite;
+  spoutT: number;
+  warned: boolean;
+}
+
+interface SirenRock {
+  h: Siren;
+  singers: THREE.Object3D[];
+  light: THREE.PointLight;
+  nextSong: number;
+  warned: boolean;
+}
+
+interface Ball {
+  from: THREE.Vector3;
+  tx: number;
+  ty: number;
+  t: number;
+  m: THREE.Mesh;
+}
+
+interface Sloop {
+  h: Pirate;
+  x: number;
+  dir: number;
+  g: THREE.Group;
+  reload: number;
+  warned: boolean;
+  smoke: { s: THREE.Sprite; life: number }[];
+}
+
+interface Shark {
+  g: THREE.Group;
+  /** Position in map px. */
+  x: number;
+  y: number;
+  a: number;
+  r: number;
+  speed: number;
+  heading: number;
+  /** A run at the boat in progress, 0..1. */
+  ram: number;
+}
+
+interface School {
+  h: Sharks;
+  sharks: Shark[];
+  cx: number;
+  cy: number;
+  nextRam: number;
+  warned: boolean;
+  hungryWarned: boolean;
+  nextHum: number;
+}
+
+/** Column of white water left by a cannonball or a falling whale. */
+interface Plume {
+  s: THREE.Sprite;
+  life: number;
+  max: number;
+  size: number;
+}
+
+/** Collision radius of a siren rock, in px. */
+const SIREN_ROCK = 16;
+/** Whales come up this close to the boat to hit it, in px. */
+const WHALE_HIT = 26;
+/** Cannonballs hit within this many px of the boat. */
+const BALL_HIT = 13;
+/** Seconds a cannonball is in the air. */
+const FLIGHT = 1.5;
+/** Seconds the sharks chase a fish thrown back instead of the boat. */
+const DISTRACT = 10;
+
+export class SeaLife {
+  private pods: Pod[] = [];
+  private sirens: SirenRock[] = [];
+  private sloops: Sloop[] = [];
+  private balls: Ball[] = [];
+  private schools: School[] = [];
+  private plumes: Plume[] = [];
+  private distracted = 0;
+  private bait = { x: 0, y: 0 };
+  private scene: THREE.Scene;
+
+  constructor(scene: THREE.Scene) {
+    this.scene = scene;
+  }
+
+  /** Build the creatures for a leg. `add` puts objects in the scene for this leg only. Returns rock foam to animate. */
+  load(leg: LegData, add: (o: THREE.Object3D) => void): THREE.Object3D[] {
+    this.clearTransient();
+    this.pods = [];
+    this.sirens = [];
+    this.sloops = [];
+    this.schools = [];
+    const foam: THREE.Object3D[] = [];
+    let seed = 40;
+    for (const h of leg.hazards) {
+      if (h.kind === 'whale') {
+        const whale = whaleMesh();
+        whale.visible = false;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.75, 1, 40),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        const pts = new Float32Array(90 * 3);
+        const bubbles = new THREE.Points(
+          new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pts, 3)),
+          new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, map: puff(), transparent: true, opacity: 0, depthWrite: false }),
+        );
+        const spout = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff(), color: 0xf2f6f8, transparent: true, opacity: 0, depthWrite: false }));
+        add(whale);
+        add(ring);
+        add(bubbles);
+        add(spout);
+        this.pods.push({ h, next: 2 + Math.random() * 2, breach: null, whale, ring, bubbles, spout, spoutT: 0, warned: false });
+      } else if (h.kind === 'siren') {
+        const r = sirenRock(seed++);
+        r.g.position.set(h.x * S, -0.2, h.y * S);
+        const f = r.g.getObjectByName('foam');
+        if (f) foam.push(f);
+        add(r.g);
+        this.sirens.push({ h, singers: r.singers, light: r.light, nextSong: 0, warned: false });
+      } else if (h.kind === 'pirate') {
+        const g = sloopMesh();
+        g.rotation.y = Math.PI / 2;
+        add(g);
+        this.sloops.push({ h, x: (h.x0 + h.x1) / 2, dir: 1, g, reload: 2, warned: false, smoke: [] });
+      } else if (h.kind === 'sharks') {
+        const sharks: Shark[] = [];
+        for (let i = 0; i < h.count; i++) {
+          const g = sharkMesh();
+          add(g);
+          const a = (i / h.count) * Math.PI * 2;
+          const r = h.radius * (0.35 + Math.random() * 0.4);
+          sharks.push({ g, x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r, a, r, speed: 0.22 + Math.random() * 0.12, heading: 0, ram: 0 });
+        }
+        this.schools.push({ h, sharks, cx: h.x, cy: h.y, nextRam: 6, warned: false, hungryWarned: false, nextHum: 0 });
+      }
+    }
+    return foam;
+  }
+
+  /** Back to the start of the leg: no breach, shell or attack under way. */
+  reset(): void {
+    this.clearTransient();
+    this.distracted = 0;
+    for (const p of this.pods) {
+      p.breach = null;
+      p.whale.visible = false;
+      p.next = 3;
+      p.warned = false;
+    }
+    for (const s of this.sirens) s.warned = false;
+    for (const s of this.sloops) {
+      s.reload = 2;
+      s.warned = false;
+    }
+    for (const sc of this.schools) {
+      sc.cx = sc.h.x;
+      sc.cy = sc.h.y;
+      sc.nextRam = 6;
+      sc.warned = false;
+      sc.hungryWarned = false;
+      for (const sh of sc.sharks) sh.ram = 0;
+    }
+  }
+
+  /** A fish went over the side at (x, y): sharks chase it for a while instead of the boat. */
+  distract(x: number, y: number): boolean {
+    const near = this.schools.some((sc) => Math.hypot(sc.cx - x, sc.cy - y) < sc.h.radius + 200);
+    if (!near) return false;
+    this.distracted = DISTRACT;
+    this.bait = { x, y };
+    for (const sc of this.schools) for (const sh of sc.sharks) sh.ram = 0;
+    return true;
+  }
+
+  marks(): LifeMarks {
+    return {
+      sharks: this.schools.flatMap((sc) => sc.sharks.map((s) => ({ x: s.x, y: s.y }))),
+      pirates: this.sloops.map((s) => ({ x: s.x, y: s.h.y, dir: s.dir, range: s.h.range })),
+    };
+  }
+
+  /** Siren rocks are solid: the caller treats them like rocks. */
+  rocks(): { x: number; y: number; r: number }[] {
+    return this.sirens.map((s) => ({ x: s.h.x, y: s.h.y, r: SIREN_ROCK }));
+  }
+
+  tick(dt: number, t: number, sea: SeaState, host: LifeHost): void {
+    const on = host.sailing();
+    this.distracted = Math.max(0, this.distracted - dt);
+    this.tickWhales(dt, t, sea, host, on);
+    this.tickSirens(dt, t, host, on);
+    this.tickPirates(dt, t, sea, host, on);
+    this.tickSharks(dt, t, sea, host, on);
+    // White water columns settle back into the sea.
+    for (const p of this.plumes) {
+      p.life -= dt;
+      const k = 1 - p.life / p.max;
+      p.s.scale.set(p.size * (0.6 + k * 0.6), p.size * (1.6 - k * 0.9), 1);
+      p.s.position.y -= dt * p.size * 0.15;
+      (p.s.material as THREE.SpriteMaterial).opacity = Math.max(0, 1 - k) * 0.9;
+      if (p.life <= 0) this.scene.remove(p.s);
+    }
+    this.plumes = this.plumes.filter((p) => p.life > 0);
+  }
+
+  // -------------------------------------------------------------- whales
+
+  private tickWhales(dt: number, t: number, sea: SeaState, host: LifeHost, on: boolean): void {
+    const bp = host.pos;
+    for (const pod of this.pods) {
+      const h = pod.h;
+      const d = Math.hypot(h.x - bp.x, h.y - bp.y);
+      if (on && !pod.warned && d < h.radius + 350) {
+        pod.warned = true;
+        host.banner(host.lookout() ? 'Lookout: whales! Watch for rings of bubbles.' : 'Whales! Rings of bubbles mean one is coming up.', 2800);
+        audio.sfx('whale', { strength: 0.8 });
+      }
+      // Breach only while the boat is near enough to see it.
+      if (!pod.breach && d < h.radius + 900) {
+        pod.next -= dt;
+        if (pod.next <= 0) {
+          const [lo, hi] = h.every;
+          pod.next = lo + Math.random() * (hi - lo);
+          let x: number;
+          let y: number;
+          if (on && d < h.radius + 200 && Math.random() < 0.6) {
+            // Right where the boat will be: row clear of the ring!
+            const a = Math.random() * Math.PI * 2;
+            const off = 6 + Math.random() * 22;
+            x = bp.x + host.vel.x * 2.2 + Math.cos(a) * off;
+            y = bp.y + host.vel.y * 2.2 + Math.sin(a) * off;
+          } else {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.sqrt(Math.random()) * h.radius;
+            x = h.x + Math.cos(a) * r;
+            y = h.y + Math.sin(a) * r;
+          }
+          pod.breach = { x, y, dir: Math.random() * Math.PI * 2, t: 0, hitDone: false, splashDone: false };
+          if (on && d < h.radius + 200) audio.sfx('whale', { strength: 0.5, pan: Math.sin(Math.atan2(x - bp.x, -(y - bp.y)) - host.heading()) * 0.8 });
+        }
+      }
+      const b = pod.breach;
+      const ringMat = pod.ring.material as THREE.MeshBasicMaterial;
+      const bubMat = pod.bubbles.material as THREE.PointsMaterial;
+      if (!b) {
+        ringMat.opacity = 0;
+        bubMat.opacity = 0;
+        pod.whale.visible = false;
+      } else {
+        b.t += dt;
+        const wx = b.x * S;
+        const wz = b.y * S;
+        const sy = waveHeight(wx, wz, t, sea);
+        // 0 - 2.5 s: bubbles boil up in a widening ring.
+        const warn = Math.min(1, b.t / 2.5);
+        pod.ring.position.set(wx, sy + 0.12, wz);
+        pod.ring.scale.setScalar(1.5 + warn * 4.5);
+        ringMat.opacity = b.t < 2.5 ? 0.25 + 0.5 * warn : Math.max(0, 0.75 - (b.t - 2.5));
+        const pts = pod.bubbles.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < pts.count; i++) {
+          const a = i * 2.39996 + t * 0.6;
+          const rr = (1.5 + warn * 4.5) * (0.4 + ((i * 37) % 60) / 100);
+          pts.setXYZ(i, wx + Math.cos(a) * rr, sy + 0.15 + Math.abs(Math.sin(t * 6 + i)) * 0.25, wz + Math.sin(a) * rr);
+        }
+        pts.needsUpdate = true;
+        bubMat.opacity = b.t < 3 ? 0.9 * warn : 0;
+        // 2.5 - 6 s: the whale bursts up, hangs, and crashes down on its side.
+        const u = (b.t - 2.5) / 3.5;
+        if (u >= 0 && u <= 1) {
+          pod.whale.visible = true;
+          const fx = Math.sin(b.dir);
+          const fz = -Math.cos(b.dir);
+          const along = (u - 0.35) * 9;
+          pod.whale.position.set(wx + fx * along, sy - 8.5 + 14 * Math.sin(Math.PI * Math.min(1, u * 1.1)), wz + fz * along);
+          pod.whale.rotation.set(0, 0, 0);
+          pod.whale.rotation.order = 'YXZ';
+          pod.whale.rotation.y = -b.dir + Math.PI;
+          pod.whale.rotation.x = -(1.15 - u * 2.1);
+          pod.whale.rotation.z = u * 1.4;
+        } else pod.whale.visible = false;
+        if (!b.hitDone && b.t >= 2.5) {
+          b.hitDone = true;
+          audio.sfx('blow', { strength: Math.max(0.3, 1 - Math.hypot(b.x - bp.x, b.y - bp.y) / 900) });
+          this.plume(wx, sy, wz, 5, 1.6);
+          if (on && Math.hypot(b.x - bp.x, b.y - bp.y) < WHALE_HIT) {
+            const away = Math.atan2(bp.x - b.x, bp.y - b.y);
+            host.vel.x += Math.sin(away) * 14;
+            host.vel.y += Math.cos(away) * 14;
+            host.hit('A whale burst up under the boat!', 45);
+          } else if (on && Math.hypot(b.x - bp.x, b.y - bp.y) < WHALE_HIT * 2.5) {
+            host.shake(0.6);
+            host.splash(new THREE.Vector3(wx, sy, wz), 1.5);
+          }
+        }
+        if (!b.splashDone && u >= 0.8) {
+          b.splashDone = true;
+          const fx = Math.sin(b.dir);
+          const fz = -Math.cos(b.dir);
+          this.plume(wx + fx * 4, sy, wz + fz * 4, 7, 2.2);
+          audio.sfx('waveHit', { strength: Math.max(0.15, 0.8 - Math.hypot(b.x - bp.x, b.y - bp.y) / 900) });
+          pod.spoutT = 0;
+        }
+        if (b.t > 6.5) pod.breach = null;
+      }
+      // Between breaches a spout shows where the pod is, seen from far off.
+      pod.spoutT += dt;
+      const sm = pod.spout.material as THREE.SpriteMaterial;
+      if (!pod.breach && d < h.radius + 1400) {
+        const cyc = pod.spoutT % 7;
+        if (cyc < 1.8) {
+          const k = cyc / 1.8;
+          const sx = (h.x + Math.cos(pod.spoutT * 0.13) * h.radius * 0.5) * S;
+          const sz = (h.y + Math.sin(pod.spoutT * 0.13) * h.radius * 0.5) * S;
+          pod.spout.position.set(sx, 2 + k * 3, sz);
+          pod.spout.scale.set(2 + k * 3, 4 + k * 4, 1);
+          sm.opacity = Math.sin(k * Math.PI) * 0.8;
+        } else sm.opacity = 0;
+      } else sm.opacity = 0;
+    }
+  }
+
+  // -------------------------------------------------------------- sirens
+
+  private tickSirens(dt: number, t: number, host: LifeHost, on: boolean): void {
+    const bp = host.pos;
+    for (const s of this.sirens) {
+      const h = s.h;
+      const dx = h.x - bp.x;
+      const dy = h.y - bp.y;
+      const d = Math.hypot(dx, dy) || 1;
+      // They sway and the glow breathes as they sing.
+      s.singers.forEach((f, i) => (f.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.12));
+      s.light.intensity = 5 + Math.sin(t * 1.3) * 2;
+      if (!on) continue;
+      if (d < h.radius + 220 && t > s.nextSong) {
+        s.nextSong = t + 3.2;
+        const rel = Math.atan2(dx, -dy) - host.heading();
+        audio.sfx('siren', { pan: Math.max(-1, Math.min(1, Math.sin(rel))), strength: 0.5 + 0.8 * Math.max(0, 1 - d / (h.radius + 220)) });
+      }
+      if (d < h.radius) {
+        if (!s.warned) {
+          s.warned = true;
+          host.banner('Sirens! Their song drags your bow toward the rock. Row against it!', 3200);
+        }
+        // Turn the bow toward the rock, harder the closer the boat is. One-sided
+        // rowing (about 0.6 rad/s) can just beat it, even at the rock.
+        const k = 1 - d / h.radius;
+        const want = Math.atan2(dx, -dy);
+        let diff = want - host.heading();
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        const rate = 0.5 * Math.pow(k, 0.7);
+        host.turn(THREE.MathUtils.clamp(diff, -rate * dt, rate * dt));
+        // And the water itself draws a little toward them.
+        host.vel.x += (dx / d) * 3 * k * dt;
+        host.vel.y += (dy / d) * 3 * k * dt;
+      } else if (d > h.radius + 400) s.warned = false;
+    }
+  }
+
+  // -------------------------------------------------------------- pirates
+
+  private tickPirates(dt: number, t: number, sea: SeaState, host: LifeHost, on: boolean): void {
+    const bp = host.pos;
+    for (const s of this.sloops) {
+      const h = s.h;
+      s.x += s.dir * h.speed * dt;
+      if (s.x > h.x1) s.dir = -1;
+      if (s.x < h.x0) s.dir = 1;
+      const wx = s.x * S;
+      const wz = h.y * S;
+      // Turn smoothly at the ends of the beat.
+      const want = s.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      s.g.rotation.y += (want - s.g.rotation.y) * (1 - Math.exp(-0.8 * dt));
+      s.g.position.set(wx, waveHeight(wx, wz, t, sea) - 0.4, wz);
+      s.g.rotation.z = Math.sin(t * 0.7) * 0.05;
+      s.g.rotation.x = Math.sin(t * 0.5 + 1) * 0.03;
+      const pen = s.g.getObjectByName('pennant');
+      if (pen) pen.rotation.x = Math.sin(t * 6) * 0.3;
+      for (const m of s.smoke) {
+        m.life -= dt;
+        m.s.position.y += dt * 1.2;
+        m.s.scale.multiplyScalar(1 + dt * 0.6);
+        (m.s.material as THREE.SpriteMaterial).opacity = Math.max(0, m.life / 2.5) * 0.8;
+        if (m.life <= 0) this.scene.remove(m.s);
+      }
+      s.smoke = s.smoke.filter((m) => m.life > 0);
+      if (!on) continue;
+      const d = Math.hypot(s.x - bp.x, h.y - bp.y);
+      if (!s.warned && d < h.range + 300) {
+        s.warned = true;
+        host.banner(host.lookout() ? 'Lookout: pirate sloop! Keep out of cannon shot.' : 'A pirate sloop! Slip past while it sails away from you.', 3000);
+      }
+      // Rammed by the sloop itself.
+      if (Math.hypot(s.x - bp.x, (h.y - bp.y) * 2.2) < 30) {
+        const away = Math.sign(bp.y - h.y) || 1;
+        host.vel.y += away * 30;
+        host.hit('Run down by the pirate sloop!', 30);
+      }
+      s.reload -= dt;
+      if (d < h.range && s.reload <= 0) {
+        s.reload = 5;
+        // The gunner aims where the boat is now: keep rowing and the shot falls astern.
+        const spread = 8 + 18 * (d / h.range);
+        const gx = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+        const tx = bp.x + gx();
+        const ty = bp.y + gx();
+        const side = Math.sign(bp.y - h.y) || 1;
+        const from = new THREE.Vector3(wx, 1.4, wz + side * 2);
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
+        m.position.copy(from);
+        this.scene.add(m);
+        this.balls.push({ from, tx, ty, t: 0, m });
+        const rel = Math.atan2(s.x - bp.x, -(h.y - bp.y)) - host.heading();
+        audio.sfx('cannon', { pan: Math.max(-1, Math.min(1, Math.sin(rel))), strength: Math.max(0.4, 1 - d / 900) });
+        for (let i = 0; i < 3; i++) {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff(), color: 0xd8d4cc, transparent: true, opacity: 0.8, depthWrite: false }));
+          sp.position.set(wx + (Math.random() - 0.5), 1.6 + i * 0.4, wz + side * (2.5 + i * 0.6));
+          sp.scale.setScalar(2 + i * 0.6);
+          this.scene.add(sp);
+          s.smoke.push({ s: sp, life: 2.5 });
+        }
+      }
+    }
+    // Shot in flight: a high arc, then a splash, or the hull.
+    for (const b of this.balls) {
+      b.t += dt;
+      const k = Math.min(1, b.t / FLIGHT);
+      const tx = b.tx * S;
+      const tz = b.ty * S;
+      b.m.position.set(b.from.x + (tx - b.from.x) * k, b.from.y * (1 - k) + Math.sin(k * Math.PI) * 9, b.from.z + (tz - b.from.z) * k);
+      if (k >= 1) {
+        this.scene.remove(b.m);
+        const sy = waveHeight(tx, tz, t, sea);
+        this.plume(tx, sy, tz, 2.2, 1.1);
+        if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT) host.hit('A cannonball smashed into the boat!', 20);
+        else if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT * 3) {
+          host.shake(0.35);
+          audio.sfx('waveHit', { strength: 0.35 });
+        }
+      }
+    }
+    this.balls = this.balls.filter((b) => b.t < FLIGHT);
+  }
+
+  // -------------------------------------------------------------- sharks
+
+  private tickSharks(dt: number, t: number, sea: SeaState, host: LifeHost, on: boolean): void {
+    const bp = host.pos;
+    for (const sc of this.schools) {
+      const h = sc.h;
+      const dHome = Math.hypot(h.x - bp.x, h.y - bp.y);
+      const inside = on && dHome < h.radius;
+      // They circle their patch of sea, close round a boat in it, and swarm a thrown fish.
+      let tx = h.x;
+      let ty = h.y;
+      let ring = 1;
+      if (this.distracted > 0 && Math.hypot(this.bait.x - h.x, this.bait.y - h.y) < h.radius + 200) {
+        tx = this.bait.x;
+        ty = this.bait.y;
+        ring = 0.12;
+      } else if (inside) {
+        tx = bp.x;
+        ty = bp.y;
+        ring = 0.2;
+      }
+      const follow = 1 - Math.exp(-0.5 * dt);
+      sc.cx += (tx - sc.cx) * follow;
+      sc.cy += (ty - sc.cy) * follow;
+      if (inside && !sc.warned) {
+        sc.warned = true;
+        host.banner('Sharks! Fins all round the boat.', 2400);
+        audio.sfx('shark', { strength: 0.8 });
+      }
+      if (!inside && dHome > h.radius + 300) {
+        sc.warned = false;
+        sc.hungryWarned = false;
+      }
+      if (inside && t > sc.nextHum) {
+        sc.nextHum = t + 4;
+        audio.sfx('shark', { strength: 0.5 });
+      }
+      // With fish aboard, one of them makes a run at the boat now and then.
+      if (inside && this.distracted <= 0) {
+        if (host.hold() > 0) {
+          if (!sc.hungryWarned) {
+            sc.hungryWarned = true;
+            host.banner('They smell your catch! Throw a fish back (X) or row clear.', 3000);
+          }
+          sc.nextRam -= dt;
+          if (sc.nextRam <= 0 && !sc.sharks.some((s) => s.ram > 0)) {
+            sc.nextRam = 5 + Math.random() * 3;
+            const sh = sc.sharks[Math.floor(Math.random() * sc.sharks.length)];
+            sh.ram = 0.001;
+          }
+        } else if (!sc.hungryWarned) {
+          sc.hungryWarned = true;
+          host.banner('Nothing in the hold for them: they only circle. Keep rowing.', 2600);
+        }
+      }
+      for (const sh of sc.sharks) {
+        let gx: number;
+        let gy: number;
+        if (sh.ram > 0) {
+          // A straight run at the hull, then away under the keel.
+          sh.ram += dt / 1.6;
+          gx = bp.x;
+          gy = bp.y;
+          const d = Math.hypot(gx - sh.x, gy - sh.y);
+          if (d < 10 && sh.ram < 1) {
+            sh.ram = 1;
+            if (on && this.distracted <= 0 && host.hold() > 0) {
+              host.hit('A shark rammed the boat!', 25);
+              audio.sfx('shark', { strength: 1 });
+            }
+          }
+          if (sh.ram >= 1) {
+            sh.ram = 0;
+            sh.a += Math.PI;
+          }
+        } else {
+          sh.a += sh.speed * dt * (ring < 1 ? 2.2 : 1);
+          const r = sh.r * ring + (ring < 1 ? 26 : 0);
+          gx = sc.cx + Math.cos(sh.a) * r;
+          gy = sc.cy + Math.sin(sh.a) * r;
+        }
+        const dx = gx - sh.x;
+        const dy = gy - sh.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const v = Math.min(d, (sh.ram > 0 ? 55 : 30) * dt + d * 0.6 * dt);
+        sh.x += (dx / d) * v;
+        sh.y += (dy / d) * v;
+        if (v > 0.01) {
+          const want = Math.atan2(dx, -dy);
+          let diff = want - sh.heading;
+          diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+          sh.heading += diff * (1 - Math.exp(-4 * dt));
+        }
+        const wx = sh.x * S;
+        const wz = sh.y * S;
+        sh.g.position.set(wx, waveHeight(wx, wz, t, sea) + 0.05, wz);
+        sh.g.rotation.y = -sh.heading + Math.PI;
+        const fin = sh.g.getObjectByName('fin');
+        if (fin) fin.rotation.z = Math.sin(t * 3 + sh.a) * 0.08;
+      }
+    }
+  }
+
+  private plume(x: number, y: number, z: number, size: number, life: number): void {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff(), color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
+    s.position.set(x, y + size * 0.6, z);
+    s.scale.set(size * 0.6, size * 1.6, 1);
+    this.scene.add(s);
+    this.plumes.push({ s, life, max: life, size });
+  }
+
+  private clearTransient(): void {
+    for (const b of this.balls) this.scene.remove(b.m);
+    for (const p of this.plumes) this.scene.remove(p.s);
+    for (const s of this.sloops) for (const m of s.smoke) this.scene.remove(m.s);
+    for (const s of this.sloops) s.smoke = [];
+    this.balls = [];
+    this.plumes = [];
+  }
+}

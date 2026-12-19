@@ -737,7 +737,7 @@ export class IslandMode {
       if (next && nextIsle) {
         list.push({
           title: `Set off for ${nextIsle.name}`,
-          detail: next.weather === 'storm' ? 'A storm is brewing out there, and fishermen talk of giant squid. Row hard to break free if one grabs you.' : 'The next crossing.',
+          detail: next.brief ? next.brief : next.weather === 'storm' ? 'A storm is brewing out there, and fishermen talk of giant squid. Row hard to break free if one grabs you.' : 'The next crossing.',
           pick: () => {
             window.setTimeout(() => this.hooks.sail(next.id), 50);
             return 'close';
