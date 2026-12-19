@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { COLOURS, grainTexture, inked, toon, woodTexture } from './toon';
+import { COLOURS, bumpNormals, grainTexture, inked, toon, woodTexture } from './toon';
 import type { IslandData } from '../data/islands';
 
 // Sea legs are authored in the 2D map units of src/data (px, y grows south).
@@ -14,9 +14,9 @@ export function sky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, sunDir: T
   const s = new Sky();
   s.scale.setScalar(10000);
   const u = s.material.uniforms;
-  u.turbidity.value = 3.5;
+  u.turbidity.value = 2.6;
   u.rayleigh.value = 1.4;
-  u.mieCoefficient.value = 0.004;
+  u.mieCoefficient.value = 0.0028;
   u.mieDirectionalG.value = 0.85;
   u.sunPosition.value.copy(sunDir);
   scene.add(s);
@@ -78,29 +78,93 @@ export function clouds(): THREE.Group {
   return g;
 }
 
-/** A weathered sea rock: noisy icosphere, darker and wet near the waterline, with a foam ring. */
+/**
+ * Smooth shading for a non-indexed mesh (icospheres come unwelded): average the face
+ * normals of every corner that shares a position, but keep the UVs as they are.
+ */
+function smoothNormals(geo: THREE.BufferGeometry): void {
+  geo.computeVertexNormals();
+  const p = geo.attributes.position;
+  const n = geo.attributes.normal;
+  const key = (i: number) => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`;
+  const sum = new Map<string, THREE.Vector3>();
+  for (let i = 0; i < p.count; i++) {
+    const k = key(i);
+    const acc = sum.get(k) ?? new THREE.Vector3();
+    acc.x += n.getX(i);
+    acc.y += n.getY(i);
+    acc.z += n.getZ(i);
+    sum.set(k, acc);
+  }
+  for (let i = 0; i < p.count; i++) {
+    const a = sum.get(key(i))!.clone().normalize();
+    n.setXYZ(i, a.x, a.y, a.z);
+  }
+  n.needsUpdate = true;
+}
+
+/** Smooth 3D value noise, about -1..1. */
+function noise3(x: number, y: number, z: number): number {
+  const h = (i: number, j: number, k: number) => {
+    let n = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const s = (t: number) => t * t * (3 - 2 * t);
+  const tx = s(x - xi), ty = s(y - yi), tz = s(z - zi);
+  const l = (a: number, b: number, t: number) => a + (b - a) * t;
+  const v = l(
+    l(l(h(xi, yi, zi), h(xi + 1, yi, zi), tx), l(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), tx), ty),
+    l(l(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), tx), l(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), tx), ty),
+    tz,
+  );
+  return v * 2 - 1;
+}
+
+/** A weathered sea rock: craggy, layered stone, darker and wet near the waterline, with a foam ring. */
 export function rock(r: number, seed: number, withFoam = true): THREE.Group {
   const g = new THREE.Group();
-  const geo = new THREE.IcosahedronGeometry(r, 3);
+  const geo = new THREE.IcosahedronGeometry(r, 9);
   const p = geo.attributes.position;
   const v = new THREE.Vector3();
   const colours: number[] = [];
-  const dark = new THREE.Color(0x2e2c2a);
+  const wet = new THREE.Color(0x24221f);
   const mid = new THREE.Color(COLOURS.rock);
-  const light = new THREE.Color(0x9a948a);
+  const light = new THREE.Color(0xa29c90);
+  const lichen = new THREE.Color(0x9a9468);
+  const tmp = new THREE.Color();
+  const o = seed * 3.17;
   for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const n = Math.sin(v.x * 2.1 + seed) * Math.cos(v.z * 1.7 - seed) * 0.18 + Math.sin(v.y * 4.3 + v.x * 3.1 + seed * 2) * 0.07;
-    v.multiplyScalar(1 + n);
-    v.y *= v.y > 0 ? 1.15 : 0.6;
+    v.fromBufferAttribute(p, i).divideScalar(r);
+    // Big lumpy mass, then sharper ridged cracks, then fine grit.
+    let n = noise3(v.x * 1.3 + o, v.y * 1.3, v.z * 1.3 - o) * 0.22;
+    n += (1 - Math.abs(noise3(v.x * 3.1 - o, v.y * 3.1 + o, v.z * 3.1))) * 0.12 - 0.06;
+    n += noise3(v.x * 7.5, v.y * 7.5 + o, v.z * 7.5) * 0.035;
+    // Bedding planes: the stone breaks into rough horizontal layers.
+    const strata = Math.sin(v.y * 9 + noise3(v.x * 2, 0, v.z * 2 + o) * 2) * 0.025;
+    v.multiplyScalar(1 + n + strata);
+    v.y *= v.y > 0 ? 1.1 : 0.6;
+    // Flatten the very top a little, like worn stone.
+    if (v.y > 0.85) v.y = 0.85 + (v.y - 0.85) * 0.5;
+    v.multiplyScalar(r);
     p.setXYZ(i, v.x, v.y, v.z);
-    const h = (v.y / r + 0.3) * 1.4;
-    const c = h < 0.25 ? dark : mid.clone().lerp(light, Math.min(1, Math.max(0, h - 0.4)));
-    colours.push(c.r, c.g, c.b);
+    const h = v.y / r;
+    tmp.copy(mid).lerp(light, THREE.MathUtils.clamp((h - 0.1) * 0.9 + n * 1.5, 0, 1));
+    // Lichen on the upper faces, dark wet stone at the waterline.
+    tmp.lerp(lichen, THREE.MathUtils.smoothstep(noise3(v.x * 0.9 + o, v.y * 0.9, v.z * 0.9), 0.25, 0.6) * THREE.MathUtils.smoothstep(h, 0.2, 0.7) * 0.5);
+    tmp.lerp(wet, 1 - THREE.MathUtils.smoothstep(h, -0.15, 0.2));
+    colours.push(tmp.r, tmp.g, tmp.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-  geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: grainTexture('#8a8680', 40, 'rock') });
+  smoothNormals(geo);
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.88,
+    map: grainTexture('#8a8680', 40, 'rock'),
+    normalMap: bumpNormals('rock', 1.2, 256, 5, 6),
+    normalScale: new THREE.Vector2(0.8, 0.8),
+  });
   const m = inked(geo, mat);
   m.rotation.y = seed;
   g.add(m);
@@ -501,7 +565,11 @@ export function island(isle: IslandData): THREE.Group {
   const detailRepeat = detail.clone();
   detailRepeat.repeat.set(cols * 1.5, rows * 1.5);
   detailRepeat.needsUpdate = true;
-  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: detailRepeat, roughness: 1 }));
+  // Fine pebbly relief so low sun rakes across the sand and turf.
+  const relief = bumpNormals('ground', 0.6, 256, 4, 16).clone();
+  relief.repeat.set(cols * 2, rows * 2);
+  relief.needsUpdate = true;
+  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: detailRepeat, normalMap: relief, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.97 }));
   ground.receiveShadow = true;
   ground.name = 'ground';
   g.add(ground);
@@ -600,4 +668,231 @@ export function adrift(kind: 'crate' | 'barrel' | 'bottle'): THREE.Group {
   glint.position.y = 1.2;
   g.add(glint);
   return g;
+}
+
+/**
+ * A layer of drifting, sunlit cloud across the whole sky: fractal noise projected onto a
+ * plane high above the sea, shaded with a cheap self-shadow toward the sun and a silver
+ * lining when you look near it. Shares the sea's sun, sky and time uniforms so it follows
+ * the hour, the weather and the cold north without any extra wiring.
+ * Add it as a child of the Sky box (unit size), so it moves and hides with the sky.
+ */
+export function cloudLayer(seaUniforms: Record<string, THREE.IUniform>, cover = 0.52): THREE.Mesh {
+  const u = seaUniforms;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: u.uTime,
+      uSun: u.uSun,
+      uSunColour: u.uSunColour,
+      uZenith: u.uZenith,
+      uHorizon: u.uHorizon,
+      uCover: { value: cover },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uCover;
+      uniform vec3 uSun, uSunColour, uZenith, uHorizon;
+      varying vec3 vDir;
+
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float a = 0.5, s = 0.0;
+        mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
+        for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
+        return s;
+      }
+
+      void main() {
+        vec3 d = normalize(vDir);
+        if (d.y < 0.005) discard;
+        // Where the view ray meets a flat cloud deck; far rays squash toward the horizon.
+        vec2 uv = d.xz / (d.y + 0.06) * 0.9;
+        vec2 wind = vec2(uTime * 0.004, uTime * 0.0015);
+        float shape = fbm(uv + wind);
+        // Wispy detail eats into the edges.
+        shape -= (fbm(uv * 3.1 - wind * 2.0) - 0.5) * 0.18;
+        float dens = smoothstep(uCover, uCover + 0.28, shape);
+        if (dens < 0.003) discard;
+        // Self-shadow: how much cloud lies between this point and the sun.
+        vec2 toward = normalize(uSun.xz + 1e-4) * 0.12;
+        float occ = smoothstep(uCover, uCover + 0.35, fbm(uv + wind + toward));
+        float lit = clamp(1.0 - occ * 0.75 + (dens - occ) * 0.6, 0.0, 1.0);
+        float sunUp = clamp(uSun.y * 3.0, 0.0, 1.0);
+        vec3 shade = mix(uHorizon, uZenith, 0.35) * 0.62;
+        vec3 sunlit = uSunColour * 1.25 + uHorizon * 0.35;
+        vec3 col = mix(shade, sunlit, lit * (0.35 + 0.65 * sunUp));
+        // Silver lining: thin cloud near the sun glows.
+        float toSun = max(dot(d, normalize(uSun)), 0.0);
+        col += uSunColour * pow(toSun, 12.0) * (1.0 - dens) * 2.5;
+        // Far cloud fades into the horizon haze.
+        float far = 1.0 - smoothstep(0.02, 0.35, d.y);
+        col = mix(col, uHorizon * 1.05, far * 0.45);
+        float a = dens * 0.92 * smoothstep(0.005, 0.08, d.y);
+        gl_FragColor = vec4(col, a);
+      }
+    `,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.49, 48, 24), mat);
+  m.renderOrder = -50;
+  m.frustumCulled = false;
+  m.name = 'cloudLayer';
+  return m;
+}
+
+// ------------------------------------------------------------------ grass
+
+/** Shared clock for every grass field's wind sway (seconds). */
+export const grassWind = { value: 0 };
+
+/** One tuft: a few tapered, curved blades fanned out from a point. Uv.y = height up the blade. */
+function tuftGeometry(): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const blades = 7;
+  let seed = 3;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let b = 0; b < blades; b++) {
+    const a = (b / blades) * Math.PI * 2 + rnd() * 0.8;
+    const h = 0.55 + rnd() * 0.45;
+    const w = 0.05 + rnd() * 0.03;
+    const lean = 0.15 + rnd() * 0.3;
+    const ox = Math.cos(a) * 0.06;
+    const oz = Math.sin(a) * 0.06;
+    // Blade faces sideways to its lean so it reads as a flat leaf.
+    const px = -Math.sin(a);
+    const pz = Math.cos(a);
+    const base = pos.length / 3;
+    const segs = 3;
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const y = t * h;
+      const bend = lean * t * t;
+      const cx = ox + Math.cos(a) * bend;
+      const cz = oz + Math.sin(a) * bend;
+      const ww = w * (1 - t * 0.92);
+      pos.push(cx - px * ww, y, cz - pz * ww, cx + px * ww, y, cz + pz * ww);
+      uv.push(0, t, 1, t);
+      // Darker, browner at the root; lighter toward the tip.
+      const k = 0.35 + 0.65 * t;
+      col.push(k, k, k * 0.9, k, k, k * 0.9);
+      if (s < segs) {
+        const i = base + s * 2;
+        idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  // Normals point up-ish so the tufts light like a lawn, not like paper cards.
+  const n = new Float32Array(pos.length);
+  for (let i = 0; i < n.length; i += 3) {
+    n[i] = 0;
+    n[i + 1] = 1;
+    n[i + 2] = 0;
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  return g;
+}
+
+/**
+ * Thousands of wind-blown grass tufts over an island's grassy ground (instanced, one
+ * draw call). Skips sand, huts, docks and rocks. Fewer tufts on touch devices.
+ */
+export function grassField(isle: IslandData, count: number): THREE.InstancedMesh {
+  const north = isle.climate === 'north';
+  // Lambert: grass is matte, and a specular sheen of white sky makes a lawn look frosted.
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = grassWind;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace(
+        '#include <begin_vertex>',
+        /* glsl */ `#include <begin_vertex>
+        {
+          vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float t = uv.y * uv.y;
+          float gust = sin(wp.x * 0.11 + uWind * 1.3) * 0.5 + sin(wp.z * 0.07 + wp.x * 0.03 + uWind * 0.8) * 0.5;
+          float flutter = sin(uWind * 4.1 + wp.x * 1.7 + wp.z * 1.3) * 0.25;
+          transformed.x += (gust * 0.16 + flutter * 0.05) * t;
+          transformed.z += (gust * 0.07 + flutter * 0.04) * t;
+          transformed.y -= abs(gust) * 0.04 * t;
+        }`,
+      );
+  };
+  const geo = tuftGeometry();
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const sc = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const c = new THREE.Color();
+  const lush = new THREE.Color(north ? 0x46522a : 0x4a6b1e);
+  const dry = new THREE.Color(north ? 0x7a6c44 : 0x8a8a34);
+  const deep = new THREE.Color(north ? 0x2c3a1e : 0x2f5218);
+  let seed = isle.id * 7919 + 17;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rows = isle.map.length;
+  const cols = isle.map[0].length;
+  let n = 0;
+  for (let tries = 0; n < count && tries < count * 6; tries++) {
+    const x = rnd() * cols * ISLE_TILE;
+    const z = rnd() * rows * ISLE_TILE;
+    const ch = isle.map[Math.floor(z / ISLE_TILE)]?.[Math.floor(x / ISLE_TILE)];
+    if (ch !== ',' && ch !== 'T') continue;
+    // Keep clear of rocks and huts in neighbouring tiles.
+    let blocked = false;
+    for (const [dx, dz] of [[-1.2, 0], [1.2, 0], [0, -1.2], [0, 1.2]]) {
+      const nch = isle.map[Math.floor((z + dz) / ISLE_TILE)]?.[Math.floor((x + dx) / ISLE_TILE)];
+      if (nch === 'R' || nch === 'H' || nch === '=') blocked = true;
+    }
+    if (blocked) continue;
+    const info = islandHeightInfo(isle, x, z);
+    if (info.gm < 0.6 + rnd() * 0.25) continue;
+    // Clumpy: thin out in a slow noise so the lawn has bare and thick patches.
+    const clump = Math.sin(x * 0.23 + z * 0.11) * Math.cos(z * 0.19 - x * 0.07) * 0.5 + 0.5;
+    if (rnd() > 0.35 + clump * 0.75) continue;
+    // No grass through the old snow patches on a northern heath (same pattern as the ground).
+    if (north) {
+      const patch = Math.sin(x * 0.21 + z * 0.13) * Math.cos(z * 0.27 - x * 0.09) + Math.sin(x * 0.7 + z * 0.5) * 0.15;
+      if (THREE.MathUtils.smoothstep(patch, 0.45, 0.7) * THREE.MathUtils.smoothstep(info.gm, 0.6, 0.95) > 0.15 + rnd() * 0.2) continue;
+    }
+    p.set(x, info.y + Math.sin(x * 0.9) * Math.cos(z * 1.1) * 0.08 * info.m - 0.04, z);
+    e.set((rnd() - 0.5) * 0.25, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.25);
+    q.setFromEuler(e);
+    const s = (north ? 0.42 : 0.55) * (0.7 + rnd() * 0.6) * (0.8 + clump * 0.5);
+    sc.set(s, s * (0.8 + rnd() * 0.5), s);
+    m.compose(p, q, sc);
+    mesh.setMatrixAt(n, m);
+    c.copy(lush).lerp(dry, Math.pow(rnd(), 2.5)).lerp(deep, clump * 0.5 * rnd());
+    mesh.setColorAt(n, c);
+    n++;
+  }
+  mesh.count = n;
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.frustumCulled = false;
+  mesh.name = 'grass';
+  return mesh;
 }

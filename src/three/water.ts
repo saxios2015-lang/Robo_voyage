@@ -221,29 +221,48 @@ export class Water {
           vec3 n = normalize(vec3(-vGrad.x - rip.x, 1.0, -vGrad.y - rip.y));
 
           vec3 v = normalize(cameraPosition - vWorld);
+          // Far away the ripples average out: lean the normal back toward the swell's.
+          vec3 nSwell = normalize(vec3(-vGrad.x, 1.0, -vGrad.y));
           float ndv = max(dot(n, v), 0.0);
           float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
           vec3 rdir = reflect(-v, n);
           rdir.y = abs(rdir.y);
-          vec3 sky = mix(uHorizon, uZenith, pow(clamp(rdir.y, 0.0, 1.0), 0.55));
+          // Sky in the reflection: brighter, hazier band at the horizon, deeper blue overhead,
+          // with soft streaks of high cloud so the sea doesn't mirror a flat gradient.
+          float up = clamp(rdir.y, 0.0, 1.0);
+          vec3 sky = mix(uHorizon * 1.08, uZenith, pow(up, 0.45));
+          float cloud = texture2D(uNormals, rdir.xz / (rdir.y + 0.15) * 0.09 + vec2(uTime * 0.002, 0.0)).r;
+          sky = mix(sky, uHorizon * 1.15, smoothstep(0.55, 0.85, cloud) * 0.35 * (1.0 - up));
           float sunGlow = pow(max(dot(rdir, uSun), 0.0), 8.0);
-          sky += uSunColour * sunGlow * 0.35;
+          sky += uSunColour * sunGlow * 0.3;
 
-          // Body colour: deep blue, greener where light passes through the crests.
-          float through = clamp(vH * 0.35 + 0.35, 0.0, 1.0) * clamp(dot(uSun, n) * 0.6 + 0.5, 0.0, 1.0);
-          vec3 body = mix(uDeep, uShallow, through * 0.8);
-          body *= 0.6 + 0.4 * max(dot(n, uSun), 0.0);
+          // Body colour: deep blue-black below, lit blue-green where light passes through
+          // the thin tops of the waves (strongest looking toward the sun).
+          float lit = clamp(dot(uSun, n) * 0.6 + 0.4, 0.0, 1.0);
+          vec3 body = uDeep * (0.5 + 0.5 * lit);
+          vec3 toSun = normalize(vec3(uSun.x, 0.0, uSun.z) + 1e-4);
+          float back = pow(clamp(dot(-v, toSun) * 0.5 + 0.5, 0.0, 1.0), 3.0);
+          float thin = smoothstep(-0.3, 1.6, vH);
+          float sss = thin * lit * (0.12 + back * 1.3) * (0.4 + 0.6 * clamp(uSun.y * 2.0, 0.0, 1.0));
+          body += uShallow * sss * 0.5;
 
           vec3 col = mix(body, sky, fres);
+          // Sun glitter: a sharp core from the rippled normal and a broad path that
+          // widens with distance, the way a real glitter path does.
           float sd = max(dot(rdir, uSun), 0.0);
-          col += uSunColour * (pow(sd, 600.0) * 7.0 + pow(sd, 90.0) * 0.4);
+          float rough = mix(1400.0, 120.0, smoothstep(30.0, 600.0, dist));
+          col += uSunColour * (pow(sd, rough) * 9.0 + pow(sd, 70.0) * 0.35) * smoothstep(-0.02, 0.1, uSun.y);
 
-          // Foam: wind-blown on the highest crests, heavy on big swells, streaks in whirlpools and currents.
+          // Foam: lacy, on the steep tops of the highest waves only, heavy on big swells,
+          // streaks in whirlpools and currents.
           // Normal-map x and y channels make good 0..1 noise (z is almost always 1).
           float noise = texture2D(uNormals, p / 7.0 + vec2(uTime * 0.03, 0.0)).r;
           float noise2 = texture2D(uNormals, p / 3.1 - vec2(0.0, uTime * 0.05)).g;
-          float foam = smoothstep(1.35, 1.75, vH + (noise - 0.5) * 0.8) * 0.5;
-          foam = max(foam, smoothstep(0.35, 0.8, vCrest * (0.4 + noise2 * 1.0)));
+          float lace = texture2D(uNormals, p / 1.7 + vec2(uTime * 0.02, -uTime * 0.015)).r;
+          float steep = length(vGrad);
+          float cap = smoothstep(1.45, 1.85, vH + (noise - 0.5) * 0.7) * smoothstep(0.08, 0.2, steep + noise2 * 0.1);
+          float foam = cap * smoothstep(0.35, 0.65, lace) * 0.75;
+          foam = max(foam, smoothstep(0.35, 0.8, vCrest * (0.4 + noise2 * 1.0)) * (0.65 + lace * 0.35));
           if (vWhirl > 0.0) {
             for (int i = 0; i < ${MAX_WHIRLS}; i++) {
               if (i >= uWhirlCount) break;
@@ -274,7 +293,9 @@ export class Water {
               foam = max(foam, rim * smoothstep(0.4, 0.7, streak));
             }
           }
-          col = mix(col, vec3(0.93, 0.96, 0.98), clamp(foam, 0.0, 1.0));
+          // Foam is lit like a rough white surface, not glowing paint.
+          vec3 foamCol = vec3(0.86, 0.9, 0.93) * (0.55 + 0.45 * max(dot(nSwell, uSun), 0.0)) + uZenith * 0.12;
+          col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
           col *= uDim;
 
           float f = smoothstep(uFogNear, uFogFar, dist);
