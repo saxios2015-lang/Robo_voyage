@@ -359,6 +359,9 @@ function rodMesh(): THREE.Group {
 
 // ------------------------------------------------------------------ person
 
+/** Bones that lean and arm IK rotate on top of the animation. */
+const POSED_BONES = ['spine_01', 'spine_02', 'spine_03', 'upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r'];
+
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -383,6 +386,8 @@ export class Person {
   private rod: THREE.Group | null = null;
   private holding: 'spade' | 'rod' | null = null;
   private seated = false;
+  /** The clip's pose for the bones that lean and IK bend each frame. */
+  private basePose = new Map<THREE.Bone, THREE.Quaternion>();
 
   constructor(private look: Look) {
     this.ready = Promise.all([template(look), clips()]).then(([tpl, cl]) => this.build(tpl, cl));
@@ -493,7 +498,18 @@ export class Person {
     const a = this.actions.get(pose);
     if (a) a.timeScale = pose === 'run' ? speed / RUN_SPEED : pose === 'walk' ? speed / 1.0 : 1;
     if (this.spade) this.spade.visible = this.holding === 'spade';
+    // The mixer only writes a bone when its animated value changes, so a held pose would
+    // keep last frame's lean and IK and they would pile up (the body spun round). Put the
+    // clip's pose back first, let the mixer run, then remember it before bending.
+    for (const [bone, q] of this.basePose) bone.quaternion.copy(q);
     this.mixer.update(dt);
+    for (const name of POSED_BONES) {
+      const bone = this.bones.get(name);
+      if (!bone) continue;
+      let q = this.basePose.get(bone);
+      if (!q) this.basePose.set(bone, (q = new THREE.Quaternion()));
+      q.copy(bone.quaternion);
+    }
     this.applyLean();
     this.applyReach();
   }
