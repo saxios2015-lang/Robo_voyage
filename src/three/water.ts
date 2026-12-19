@@ -80,7 +80,7 @@ function swellProfile(d: number): number {
 }
 
 export const HORIZON = new THREE.Color(0xb9d4e6);
-const ZENITH = new THREE.Color(0x3d7fc4);
+export const ZENITH = new THREE.Color(0x3d7fc4);
 
 export class Water {
   readonly mesh: THREE.Mesh;

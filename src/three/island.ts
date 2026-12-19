@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
 import { SHIPS, shipByGrade, tradeInValue } from '../data/ships';
@@ -710,24 +711,37 @@ export class IslandMode {
   }
 
   private openBoat(): void {
-    const next = this.isle.nextLeg;
-    this.openMenu('Your boat', `${shipByGrade(this.save.shipGrade).name} · hold ${this.save.hold.length}/${this.holdCap()}`, () => [
-      {
-        title: 'Set off for the next island',
-        detail: next ? 'The route beyond here is still being charted. It opens in the next build.' : 'There is no further route from here.',
-        disabled: true,
-        pick: () => undefined,
-      },
-      {
-        title: 'Row the last leg again',
-        detail: 'Practice the crossing. Your coin and finds are kept.',
-        pick: () => {
-          window.setTimeout(() => this.hooks.sail(1), 50);
-          return 'close';
-        },
-      },
-      { title: 'Stay on the island', pick: () => 'close' },
-    ]);
+    const next = LEGS.find((l) => l.id === this.isle.nextLeg);
+    const nextIsle = next ? ISLANDS.find((i) => i.id === next.islandId) : undefined;
+    const last = LEGS.find((l) => l.islandId === this.isle.id);
+    const items = (): MenuItem[] => {
+      const list: MenuItem[] = [];
+      if (next && nextIsle) {
+        list.push({
+          title: `Set off for ${nextIsle.name}`,
+          detail: next.weather === 'storm' ? 'A storm is brewing out there, and fishermen talk of giant squid. Row hard to break free if one grabs you.' : 'The next crossing.',
+          pick: () => {
+            window.setTimeout(() => this.hooks.sail(next.id), 50);
+            return 'close';
+          },
+        });
+      } else {
+        list.push({ title: 'Set off for the next island', detail: 'The route beyond here is still being charted. It opens in a later build.', disabled: true, pick: () => undefined });
+      }
+      if (last) {
+        list.push({
+          title: 'Row the last leg again',
+          detail: 'Practice the crossing. Your coin and finds are kept.',
+          pick: () => {
+            window.setTimeout(() => this.hooks.sail(last.id), 50);
+            return 'close';
+          },
+        });
+      }
+      list.push({ title: 'Stay on the island', pick: () => 'close' });
+      return list;
+    };
+    this.openMenu('Your boat', `${shipByGrade(this.save.shipGrade).name} · hold ${this.save.hold.length}/${this.holdCap()}`, items);
   }
 
   private openPause(): void {
