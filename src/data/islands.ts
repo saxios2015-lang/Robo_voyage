@@ -39,6 +39,8 @@ export interface IslandData {
   shipsForSale: number[];
   /** Crew ids waiting in the tavern (see data/crew.ts). */
   tavern: string[];
+  /** A cold northern island: pines instead of palms, turf, grey sand. */
+  climate?: 'north';
   /** The leg that sets off from this island's boat. */
   nextLeg: number | null;
 }
@@ -194,6 +196,51 @@ export const ISLANDS: IslandData[] = [
     clamBeach: { c0: 10, c1: 21, r0: 13, r1: 14 },
     shipsForSale: [4, 5],
     tavern: ['hal', 'sola', 'kit', 'aldous', 'joan'],
+    nextLeg: 4,
+  },
+  {
+    id: 4,
+    name: 'Skerry Holm',
+    climate: 'north',
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~......~~~~~~~~~~~',
+      '~~~~~~~~...,,,,,,,,,...~~~~~~~',
+      '~~~~~~..,,T,,,,R,,,,T,,..~~~~~',
+      '~~~~~..,,,,,,,,,,,,,,,,,,..~~~',
+      '~~~~..,,T,,,,R,,,,,,,T,,,,..~~',
+      '====..,,,,,,,,,,,,,,,,,,R,,..~',
+      '~~~..,,,,,HH,,,,,,T,,,,,,,..~~',
+      '~~..,,T,,,,,,,,,,,,,,,,,T,..~~',
+      '~~..,,,,,,,,R,,,,,,,,,,,,..~~~',
+      '~~~..,,,,T,,,,,,,,,R,,,,..~~~~',
+      '~~~~...,,,,,,,,,,,,,,,,...~~~~',
+      '~~~~~~...................~~~~~',
+      '~~~~~~~~~..............~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    spawn: { col: 15, row: 13 },
+    boat: { col: 15, row: 15 },
+    // Treasure on island 4 totals 380 coin (and 200 more with the bottle map).
+    digSpots: [
+      { id: 'i4-x', col: 7, row: 10, coin: 150, clue: 'x' },
+      { id: 'i4-cairn', col: 16, row: 4, coin: 120, clue: 'glint' },
+      { id: 'i4-pines', col: 22, row: 9, coin: 110, clue: 'glint' },
+      // Marked on the torn map from the bottle adrift in the ice.
+      { id: 'i4-bottle', col: 20, row: 11, coin: 200, clue: 'x', needsMap: 'map-4' },
+    ],
+    npcs: [
+      { id: 'fisher4', col: 9, row: 13, kind: 'fisher', lines: ['Fisher: Cold water, sweet clams. Want a shift?'] },
+      { id: 'shipwright4', col: 1, row: 7, kind: 'shipwright', lines: ['Shipwright: Northern oak and pine pitch. Have a look.'] },
+      { id: 'barkeep4', col: 10, row: 9, kind: 'barkeep', lines: ['Barkeep: Come in out of the wind. Hands are inside.'] },
+      { id: 'merchant4', col: 20, row: 13, kind: 'merchant', lines: ['Fishmonger: Same price as everywhere, friend.'] },
+    ],
+    clamWage: 0.5,
+    clamBeach: { c0: 9, c1: 20, r0: 13, r1: 14 },
+    shipsForSale: [3, 4, 5],
+    tavern: ['eirik', 'gudrun', 'brand', 'agnes', 'osric'],
     nextLeg: null,
   },
 ];

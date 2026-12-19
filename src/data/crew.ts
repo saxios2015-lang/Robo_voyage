@@ -39,6 +39,12 @@ export const CREW: CrewData[] = [
   { id: 'aldous', name: 'Aldous', stat: 'helm', fee: 90, wage: 9, look: { shirt: '#3a3f5a', hair: '#9a9a9a', skin: '#d8a878' }, line: 'I have held a tiller through worse.' },
   { id: 'joan', name: 'Joan', stat: 'carpenter', fee: 70, wage: 7, look: { shirt: '#5a7a4a', hair: '#8a3a1a', skin: '#f0c08a' }, line: 'No leak I cannot stop.' },
   { id: 'wren', name: 'Wren', stat: 'lookout', fee: 40, wage: 5, look: { shirt: '#4fa354', hair: '#14141c', skin: '#c08a55' }, line: 'Squid leave ripples. I watch.' },
+  // Skerry Holm tavern
+  { id: 'eirik', name: 'Eirik', stat: 'helm', fee: 110, wage: 10, look: { shirt: '#4a5a6a', hair: '#d8b868', skin: '#f0c8a0' }, line: 'I have steered through ice since I was a boy.' },
+  { id: 'gudrun', name: 'Gudrun', stat: 'rowing', fee: 80, wage: 8, look: { shirt: '#7a3a3a', hair: '#e0c080', skin: '#f0c8a0' }, line: 'Cold makes me row harder.' },
+  { id: 'brand', name: 'Brand', stat: 'lookout', fee: 70, wage: 7, look: { shirt: '#3a4a3a', hair: '#8a4a2a', skin: '#e8c098' }, line: 'I can tell a berg from a cloud at dusk.' },
+  { id: 'agnes', name: 'Agnes', stat: 'sailing', fee: 95, wage: 9, look: { shirt: '#5a4a7a', hair: '#3a2a1a', skin: '#e8cf8e' }, line: 'Ten winters on the Iceland run.' },
+  { id: 'osric', name: 'Osric', stat: 'carpenter', fee: 85, wage: 8, look: { shirt: '#6a5a3a', hair: '#bcbcbc', skin: '#d8a878' }, line: 'Ice cracks planks. I mend them.' },
 ];
 
 export function crewById(id: string): CrewData | undefined {

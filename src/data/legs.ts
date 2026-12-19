@@ -136,7 +136,49 @@ export interface RoughSea {
   rating: number;
 }
 
-export type Hazard = RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+/**
+ * Drifting ice: a stretch of cold sea strewn with icebergs and growlers that drift
+ * slowly east or west. Ice is as hard as rock and it moves, so a gap can close.
+ */
+export interface IceField {
+  kind: 'ice';
+  y0: number;
+  y1: number;
+  /** How many pieces of ice; about a third are big bergs, the rest growlers. */
+  count: number;
+  /** East-west drift in px/s (negative drifts west). Ice that leaves the sea comes back on the other side. */
+  drift: number;
+  /** Fixed seed so the ice lies the same way every crossing. */
+  seed: number;
+}
+
+/**
+ * A waterspout: a twisting column of water under a squall cloud that wanders back
+ * and forth across the route. Near it the boat is spun and dragged in; caught in its
+ * foot, the boat is lifted, flung out and loses a plank.
+ */
+export interface Waterspout {
+  kind: 'spout';
+  x: number;
+  y: number;
+  /** Pull radius. */
+  radius: number;
+  /** px/s along its beat between x0 and x1. */
+  speed: number;
+  x0: number;
+  x1: number;
+}
+
+/** A kelp bed (an ellipse): the oars foul in the weed, so every stroke pulls weakly and the boat drags. */
+export interface KelpBed {
+  kind: 'kelp';
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
+export type Hazard = IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -172,6 +214,8 @@ export interface LegData {
   squidPass?: { y: number };
   /** Scenery: two pirate ships fighting it out in the distance, at this point (map px, may lie off the chart). */
   battle?: { x: number; y: number };
+  /** Cold northern water: a grey-blue sea, a paler sky, and breath you can see. */
+  cold?: boolean;
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -199,6 +243,16 @@ const PICKUPS_2: Pickup[] = [
   { id: 'l2-barrel-a', kind: 'barrel', x: 360, y: 1700 },
   { id: 'l2-crate-b', kind: 'crate', x: 880, y: 1520 },
   { id: 'l2-barrel-b', kind: 'barrel', x: 560, y: 1300 },
+];
+
+const PICKUPS_4: Pickup[] = [
+  { id: 'l4-crate-a', kind: 'crate', x: 1260, y: 8100 },
+  { id: 'l4-barrel-a', kind: 'barrel', x: 520, y: 6300 },
+  { id: 'l4-crate-b', kind: 'crate', x: 1100, y: 5200 },
+  { id: 'l4-barrel-b', kind: 'barrel', x: 700, y: 3000 },
+  { id: 'l4-crate-c', kind: 'crate', x: 360, y: 1900 },
+  // Another torn map: it marks a hoard on Skerry Holm.
+  { id: 'l4-bottle', kind: 'bottle', x: 1380, y: 4650, map: 'map-4' },
 ];
 
 export const LEGS: LegData[] = [
@@ -352,5 +406,44 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 1350, height: 260, dx: 0, dy: 1, strength: 28, x0: 0, x1: 1260 },
     ],
     randomWaveEvery: [20, 34],
+  },
+  {
+    id: 4,
+    width: 1700,
+    height: 9200,
+    start: { x: 850, y: 9000 },
+    islandId: 4,
+    island: { x: 640, y: 160 },
+    from: 'Whalebone Cay',
+    brief: 'North into cold water: kelp, waterspouts, and drifting ice in the fog.',
+    cold: true,
+    fog: { y0: 3500, y1: 4300 },
+    pickups: PICKUPS_4,
+    hazards: [
+      // Rocks and weed on the approach to Skerry Holm.
+      { kind: 'rocks', rocks: [{ x: 600, y: 360, r: 10 }, { x: 920, y: 350, r: 11 }, { x: 510, y: 440, r: 9 }, { x: 1020, y: 460, r: 10 }, { x: 680, y: 520, r: 8 }, { x: 860, y: 560, r: 9 }, { x: 420, y: 600, r: 10 }, { x: 1120, y: 620, r: 9 }, { x: 740, y: 680, r: 11 }, { x: 560, y: 740, r: 9 }, { x: 970, y: 760, r: 10 }, { x: 340, y: 500, r: 8 }, { x: 1190, y: 420, r: 9 }, { x: 800, y: 420, r: 7 }] },
+      { kind: 'kelp', x: 420, y: 980, rx: 260, ry: 160 },
+      { kind: 'kelp', x: 1240, y: 1040, rx: 240, ry: 150 },
+      // 1. Kelp beds off Whalebone Cay with a channel of clear water between.
+      { kind: 'kelp', x: 470, y: 8150, rx: 330, ry: 230 },
+      { kind: 'kelp', x: 1280, y: 7950, rx: 320, ry: 240 },
+      { kind: 'wave', triggerY: 7500, from: 'west', speed: 66 },
+      // 2. A squall line throws down two waterspouts that wander across the way.
+      { kind: 'spout', x: 500, y: 6900, radius: 210, speed: 26, x0: 220, x1: 1480 },
+      { kind: 'spout', x: 1300, y: 6450, radius: 190, speed: -30, x0: 220, x1: 1480 },
+      // 3. The first ice: growlers and bergs drifting west.
+      { kind: 'ice', y0: 5150, y1: 6000, count: 26, drift: -7, seed: 11 },
+      // Heavy seas past the ice: a coble or bigger rides them.
+      { kind: 'roughsea', y0: 4450, y1: 4950, every: [4.5, 7], rating: 4 },
+      // 4. Ice in the fog, drifting the other way: bergs loom out of the murk.
+      { kind: 'ice', y0: 3500, y1: 4300, count: 22, drift: 6, seed: 23 },
+      // 5. Whales feeding in the cold water past the fog.
+      { kind: 'whale', x: 1100, y: 2950, radius: 420, every: [5, 9] },
+      { kind: 'wave', triggerY: 3200, from: 'east', speed: 70 },
+      // 6. A last waterspout, and a head current to finish.
+      { kind: 'spout', x: 800, y: 2250, radius: 220, speed: 34, x0: 200, x1: 1500 },
+      { kind: 'current', y: 1450, height: 260, dx: 0, dy: 1, strength: 28, x0: 380, x1: 1700 },
+    ],
+    randomWaveEvery: [18, 30],
   },
 ];

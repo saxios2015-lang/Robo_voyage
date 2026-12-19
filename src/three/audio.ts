@@ -11,7 +11,7 @@ export type Scene = 'title' | 'sea' | 'island' | 'silent';
 export type Sfx =
   | 'oar' | 'oarWeak' | 'waveWarn' | 'waveHit' | 'rockHit' | 'capsize' | 'breath' | 'arrive'
   | 'cast' | 'bite' | 'hooked' | 'catch' | 'escape'
-  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark';
+  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark' | 'ice' | 'spout' | 'kelp';
 
 const MUTE_KEY = 'rowboat-voyage-muted';
 
@@ -234,6 +234,24 @@ class AudioEngine {
         this.noiseBurst(t, { type: 'lowpass', from: 5000, to: 300, q: 0.5, attack: 0.02, length: 1.8, gain: 0.8 * s }, out);
         this.noiseBurst(t + 0.05, { type: 'highpass', from: 3000, to: 1500, q: 0.5, attack: 0.05, length: 1.0, gain: 0.25 * s }, out);
         this.tone(t, { type: 'sine', from: 80, to: 35, attack: 0.01, length: 0.8, gain: 0.5 * s }, out);
+        break;
+      case 'ice':
+        // Hull on ice: a glassy crack, a grinding scrape and a hollow knock.
+        this.noiseBurst(t, { type: 'highpass', from: 5200, to: 2600, q: 1.2, attack: 0.002, length: 0.25, gain: 0.45 * s }, out);
+        this.noiseBurst(t + 0.03, { type: 'bandpass', from: 900, to: 400, q: 2.5, attack: 0.05, length: 0.9, gain: 0.35 * s }, out);
+        this.tone(t, { type: 'triangle', from: 140, to: 60, attack: 0.002, length: 0.4, gain: 0.5 * s }, out);
+        this.tone(t + 0.01, { type: 'sine', from: 2400, to: 1900, attack: 0.002, length: 0.2, gain: 0.05 * s }, out);
+        break;
+      case 'spout':
+        // A waterspout: a deep howling roar with spray hissing through it.
+        this.noiseBurst(t, { type: 'bandpass', from: 220, to: 520, q: 1.4, attack: 0.9, length: 3.2, gain: 0.5 * s }, out);
+        this.noiseBurst(t + 0.2, { type: 'highpass', from: 2800, to: 1800, q: 0.5, attack: 0.6, length: 2.6, gain: 0.12 * s }, out);
+        this.tone(t, { type: 'sawtooth', from: 70, to: 95, attack: 0.8, length: 3.0, gain: 0.05 * s, lp: 400 }, out);
+        break;
+      case 'kelp':
+        // Oars dragging through weed: a wet, slow rustle.
+        this.noiseBurst(t, { type: 'bandpass', from: 700, to: 350, q: 1.8, attack: 0.08, length: 0.7, gain: 0.3 * s }, out);
+        this.noiseBurst(t + 0.15, { type: 'lowpass', from: 600, to: 200, q: 0.8, attack: 0.1, length: 0.6, gain: 0.2 * s }, out);
         break;
       case 'rockHit':
         // Hull on rock: hollow wooden thunk and a crack.

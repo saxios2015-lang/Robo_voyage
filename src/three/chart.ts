@@ -1,5 +1,6 @@
 import type { LegData } from '../data/legs';
 import type { LifeMarks } from './creatures';
+import type { NorthMarks } from './northsea';
 
 // The sea chart in the top-right corner: a round parchment map drawn heading-up
 // around the boat, in the style of a 1400s portolan chart. A dial ring round the
@@ -30,6 +31,8 @@ export interface ChartState {
   islandName: string;
   /** Sharks and pirate ships where they are right now. */
   life?: LifeMarks;
+  /** Drifting ice and waterspouts where they are right now. */
+  north?: NorthMarks;
 }
 
 const CSS = `
@@ -203,6 +206,24 @@ export class Chart {
         ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (h.kind === 'kelp') {
+        // Weed: an olive wash with little fronds inked over it.
+        ctx.fillStyle = 'rgba(90,85,30,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(h.x, h.y, h.rx, h.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(70,64,20,0.7)';
+        ctx.lineWidth = 2 / k;
+        for (let i = 0; i < 14; i++) {
+          const a = i * 2.39;
+          const d = 0.25 + ((i * 37) % 10) / 16;
+          const x = h.x + Math.cos(a) * h.rx * d;
+          const y = h.y + Math.sin(a) * h.ry * d;
+          ctx.beginPath();
+          ctx.moveTo(x, y + 18);
+          ctx.quadraticCurveTo(x + 10, y, x, y - 18);
+          ctx.stroke();
+        }
       } else if (h.kind === 'cliff') {
         ctx.fillStyle = '#6b5236';
         ctx.fillRect(h.x, h.y0, leg.width + 400 - h.x, h.y1 - h.y0);
@@ -212,6 +233,40 @@ export class Chart {
         for (let y = h.y0; y <= h.y1; y += 30) ctx.lineTo(h.x + ((y / 30) % 2 ? -8 : 8), y);
         ctx.stroke();
       }
+    }
+    // Ice: pale floes with an inked edge, where they have drifted to.
+    for (const f of s.north?.ice ?? []) {
+      ctx.fillStyle = '#e9f1f2';
+      ctx.strokeStyle = 'rgba(40,70,90,0.85)';
+      ctx.lineWidth = 2 / k;
+      ctx.beginPath();
+      const r = f.r * 1.5;
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const rr = r * (0.8 + 0.25 * Math.sin(i * 2.7 + f.r));
+        ctx.lineTo(f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Waterspouts: a twisting funnel and the reach of their pull.
+    for (const sp of s.north?.spouts ?? []) {
+      ctx.strokeStyle = 'rgba(60,70,80,0.5)';
+      ctx.setLineDash([12 / k, 10 / k]);
+      ctx.lineWidth = 2 / k;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(40,48,56,0.9)';
+      ctx.lineWidth = 3 / k;
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 5; a += 0.25) {
+        const r = 10 + (a / (Math.PI * 5)) * 70;
+        ctx.lineTo(sp.x + Math.cos(a) * r, sp.y + Math.sin(a) * r * 0.5 - a * 6);
+      }
+      ctx.stroke();
     }
     // Sharks: a little fin each, where they are now.
     for (const f of s.life?.sharks ?? []) {
