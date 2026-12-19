@@ -177,6 +177,12 @@ class Game {
   private outfit = { key: '1|', speedMul: 1, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
   /** Planks the carpenters can still patch this crossing, and when the next patch is done. */
   private patches = 0;
+  /** F held with a hammer: seconds spent mending the hull (10 patches a plank). */
+  private hammering = false;
+  /** The hull count last written to the save. */
+  private savedHull = -1;
+  private hammerT = 0;
+  private hammerTick = 0;
   /** Names of hands too fed up to work this crossing. */
   private sulkers: string[] = [];
   private patchAt = Infinity;
@@ -387,6 +393,9 @@ class Game {
     window.addEventListener('keydown', (e) => {
       if (!e.repeat && this.mode === 'sea' && burstKeys.includes(e.code)) this.triggerBurst();
     });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyF') this.stopHammer(false);
+    });
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (this.mode !== 'sea') return;
@@ -394,6 +403,7 @@ class Game {
       else if (right.includes(e.code)) this.stroke('right');
       else if (e.code === 'KeyJ' && this.state === 'sailing' && !this.fishing) this.startFishing();
       else if (e.code === 'KeyX' && this.state === 'sailing' && !this.fishing) this.throwBack();
+      else if (e.code === 'KeyF' && this.state === 'sailing' && !this.fishing) this.startHammer();
       else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
         (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
       }
@@ -487,6 +497,10 @@ class Game {
     this.resetToStart(false);
     this.state = 'sailing';
     const ship = shipByGrade(this.save.shipGrade);
+    if (this.hull < this.maxHull) {
+      const fix = this.save.gear.includes('hammer') ? 'Hold F to hammer a patch on' : 'A hammer from the tackle shop would mend it';
+      window.setTimeout(() => this.state === 'sailing' && this.hud.showBanner(`Your hull is still damaged (${this.hull}/${this.maxHull}). ${fix}`, 3200), this.leg.wreck ? 4000 : 600);
+    }
     if (this.sulkers.length) {
       window.setTimeout(() => {
         if (this.state === 'sailing') this.hud.showBanner(`${this.sulkers.join(' and ')} ${this.sulkers.length > 1 ? 'are' : 'is'} sulking and won't work. Low morale.`, 3200);
@@ -510,7 +524,11 @@ class Game {
     this.exhausted = false;
     this.bursting = false;
     this.tilt = 0;
-    this.hull = this.maxHull;
+    // Damage carries over from crossing to crossing (stefanos): mend it with a hammer.
+    // Washed back after sinking, the boat is bailed out and half-patched.
+    const kept = loadSave()?.hull;
+    this.hull = washedBack ? Math.max(1, Math.ceil(this.maxHull / 2)) : Math.max(1, Math.min(this.maxHull, kept ?? this.maxHull));
+    this.savedHull = -1;
     this.patches = this.outfit.carpenters * 2;
     this.patchAt = Infinity;
     this.warnedWhirls.clear();
@@ -555,8 +573,51 @@ class Game {
 
   // ------------------------------------------------------------- rowing
 
+  /** F with a hammer from the tackle shop: hold it 10 seconds to patch a plank yourself (stefanos). */
+  private startHammer(): void {
+    this.save = loadSave() ?? this.save;
+    if (!this.save.gear.includes('hammer')) {
+      this.hud.showBanner('You need a hammer and nails. The tackle shop sells them', 2200);
+      return;
+    }
+    if (this.hull >= this.maxHull) {
+      this.hud.showBanner('The hull is sound', 1400);
+      return;
+    }
+    this.hammering = true;
+    this.hammerT = 0;
+    this.hammerTick = 0;
+    this.hud.showBanner('Hammering... hold F for 10 seconds', 1600);
+  }
+
+  private stopHammer(done: boolean): void {
+    if (!this.hammering) return;
+    this.hammering = false;
+    if (!done && this.hammerT > 0.5) this.hud.showBanner('Patch not finished. Hold F for the full 10 seconds', 1800);
+    this.hammerT = 0;
+  }
+
+  private tickHammer(dt: number): void {
+    if (!this.hammering) return;
+    if (this.state !== 'sailing' || this.fishing) return this.stopHammer(false);
+    this.hammerT += dt;
+    this.hammerTick -= dt;
+    if (this.hammerTick <= 0) {
+      this.hammerTick = 0.7;
+      audio.sfx('rockHit');
+      const left = Math.ceil(10 - this.hammerT);
+      if (left > 0) this.hud.showBanner(`Hammering a patch... ${left}s`, 900);
+    }
+    if (this.hammerT >= 10) {
+      this.hull = Math.min(this.maxHull, this.hull + 1);
+      this.hud.showBanner(`Plank patched! Hull ${this.hull}/${this.maxHull}${this.hull < this.maxHull ? '. Keep holding F for another' : ''}`, 2200);
+      this.hammerT = 0;
+      if (this.hull >= this.maxHull) this.stopHammer(true);
+    }
+  }
+
   private stroke(side: Side): void {
-    if (this.state !== 'sailing' || this.fishing) return;
+    if (this.state !== 'sailing' || this.fishing || this.hammering) return;
     if (this.grab) {
       // Every stroke tugs against the tentacles; six good ones break free.
       this.grab.strokes += 1;
@@ -708,6 +769,15 @@ class Game {
       const push = 4.5 * this.outfit.sail * this.outfit.speedMul * dt;
       this.vel.x += fwdX * push;
       this.vel.y += fwdY * push;
+    }
+    this.tickHammer(dt);
+    if (this.hull !== this.savedHull && this.hull > 0) {
+      this.savedHull = this.hull;
+      const sv = loadSave() ?? this.save;
+      if (this.hull >= this.maxHull) delete sv.hull;
+      else sv.hull = this.hull;
+      writeSave(sv);
+      this.save = sv;
     }
     // The carpenter patches a sprung plank a few seconds after it goes.
     if (this.elapsed > this.patchAt) {

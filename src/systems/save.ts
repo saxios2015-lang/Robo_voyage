@@ -23,6 +23,8 @@ export interface SaveData {
   maps: string[];
   /** Baited hooks left: a baited cast that would come up empty gets a second roll. */
   bait: number;
+  /** Planks left in your boat's hull: damage carries from leg to leg until you mend it (stefanos). Absent = sound. */
+  hull?: number;
   /** Fishing gear bought at the tackle shop, kept for good (see data/tackle.ts). */
   gear: string[];
   /** Each hired hand's morale, 0..100 (see systems/crewlife.ts). */

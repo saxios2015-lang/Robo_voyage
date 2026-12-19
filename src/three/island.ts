@@ -704,7 +704,7 @@ export class IslandMode {
   }
 
   private openTackle(): void {
-    this.openMenu('Tackle & bait', '“Hooks, line and bait. Good gear lands more fish.”', () => {
+    this.openMenu('Tackle & bait', '“Hooks, line, bait, and a hammer for your planks.”', () => {
       const items: MenuItem[] = [];
       const short = this.save.coin < BAIT_POT.price;
       items.push({
@@ -814,6 +814,8 @@ export class IslandMode {
             this.save.coin -= cost;
             audio.sfx('coin');
             this.save.shipGrade = ship.grade;
+            // A new boat comes with a sound hull.
+            delete this.save.hull;
             this.save.shipPaid = ship.price;
             writeSave(this.save);
             this.placeBoat();
