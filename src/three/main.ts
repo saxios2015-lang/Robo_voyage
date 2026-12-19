@@ -423,7 +423,7 @@ class Game {
     this.save = loadSave() ?? freshSave();
     const reached = ISLANDS.find((i) => i.id === this.save.islandReached);
     this.overlay = screen(`
-      <div class="top"><h1>Rowboat Voyage</h1><p>the year of our Lord 1400</p></div>
+      <div class="top"><h1>Rowboat Voyage</h1></div>
       <div class="bottom">
         <button class="go">${reached ? `Continue at ${reached.name}` : 'Take up the oars'}</button>
         ${reached ? '<button class="new">New voyage</button>' : ''}
