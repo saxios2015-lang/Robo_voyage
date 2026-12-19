@@ -1,117 +1,307 @@
 import * as THREE from 'three';
-import { COLOURS } from './toon';
 
-// Gentle rolling sea. The same wave sum runs in the shader and in JS (waveHeight),
-// so the boat bobs exactly on the drawn surface.
+// A realistic open sea. Geometry rolls with a sum of long swells; the surface gets
+// fine ripples from a scrolling normal map, a Fresnel blend between deep water and
+// the sky's reflection, a sun glitter path, and foam on crests.
+//
+// Big set-piece waves, whirlpools and current bands are part of the water itself,
+// so the boat rides real slopes. The same maths runs in JS (waveHeight) so the boat
+// floats exactly on the drawn surface.
 
 const WAVES = [
   // dirX, dirZ, wavelength, amplitude, speed
-  [0.8, 0.6, 90, 1.1, 9],
-  [-0.5, 0.85, 55, 0.7, 7],
-  [0.2, -1.0, 34, 0.35, 6],
-  [-0.9, -0.3, 21, 0.18, 5],
+  [0.8, 0.6, 110, 0.9, 10],
+  [-0.45, 0.89, 63, 0.55, 8],
+  [0.25, -0.97, 37, 0.28, 6],
+  [-0.9, -0.43, 23, 0.14, 5],
+  [0.6, -0.8, 14, 0.07, 4],
 ] as const;
 
-export function waveHeight(x: number, z: number, t: number, calm = 1): number {
+export const MAX_SWELLS = 4;
+export const MAX_WHIRLS = 2;
+export const MAX_BANDS = 3;
+
+/** A travelling wall of water: crest line perpendicular to (dx, dz) at distance `pos` along it. */
+export interface Swell {
+  dx: number;
+  dz: number;
+  pos: number;
+  amp: number;
+}
+
+export interface WhirlSpec {
+  x: number;
+  z: number;
+  radius: number;
+  depth: number;
+}
+
+export interface BandSpec {
+  z0: number;
+  z1: number;
+  dx: number;
+  dz: number;
+}
+
+const SWELL_WIDTH = 7;
+
+export class SeaState {
+  swells: Swell[] = [];
+  whirls: WhirlSpec[] = [];
+  bands: BandSpec[] = [];
+  calm = 1;
+}
+
+/** Height of the sea at world (x, z) and time t, matching the shader. */
+export function waveHeight(x: number, z: number, t: number, sea?: SeaState): number {
   let h = 0;
   for (const [dx, dz, len, amp, spd] of WAVES) {
     const k = (Math.PI * 2) / len;
     h += Math.sin((x * dx + z * dz) * k + t * spd * k) * amp;
   }
-  return h * calm;
+  h *= sea?.calm ?? 1;
+  if (sea) {
+    for (const s of sea.swells) {
+      const d = x * s.dx + z * s.dz - s.pos;
+      h += swellProfile(d) * s.amp;
+    }
+    for (const w of sea.whirls) {
+      const r = Math.hypot(x - w.x, z - w.z);
+      if (r < w.radius) h -= w.depth * Math.pow(1 - r / w.radius, 2.2);
+    }
+  }
+  return h;
 }
+
+/** Steep front (positive d is ahead of the crest), long gentle back. */
+function swellProfile(d: number): number {
+  const w = d > 0 ? SWELL_WIDTH * 0.55 : SWELL_WIDTH * 1.6;
+  return Math.exp(-(d * d) / (w * w));
+}
+
+export const HORIZON = new THREE.Color(0xb9d4e6);
+const ZENITH = new THREE.Color(0x3d7fc4);
 
 export class Water {
   readonly mesh: THREE.Mesh;
-  private uniforms: Record<string, THREE.IUniform>;
+  readonly uniforms: Record<string, THREE.IUniform>;
   private readonly cell: number;
 
-  constructor(size = 2400, segments = 200) {
+  constructor(sunDir: THREE.Vector3, size = 2400, segments = 260) {
     const geo = new THREE.PlaneGeometry(size, size, segments, segments);
     geo.rotateX(-Math.PI / 2);
     this.cell = size / segments;
+    const normals = new THREE.TextureLoader().load('textures/waternormals.jpg');
+    normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
+    normals.anisotropy = 8;
     this.uniforms = {
       uTime: { value: 0 },
       uCalm: { value: 1 },
-      uDeep: { value: new THREE.Color(COLOURS.seaDeep) },
-      uMid: { value: new THREE.Color(COLOURS.seaMid) },
-      uLight: { value: new THREE.Color(COLOURS.seaLight) },
-      uFoam: { value: new THREE.Color(COLOURS.foam) },
-      uFog: { value: new THREE.Color(COLOURS.skyHorizon) },
-      uFogNear: { value: 250 },
-      uFogFar: { value: 1100 },
+      uNormals: { value: normals },
+      uSun: { value: sunDir.clone().normalize() },
+      uSunColour: { value: new THREE.Color(1.0, 0.93, 0.8) },
+      uDeep: { value: new THREE.Color(0x02253d) },
+      uShallow: { value: new THREE.Color(0x0f6a78) },
+      uZenith: { value: ZENITH.clone() },
+      uHorizon: { value: HORIZON.clone() },
+      uFogNear: { value: 180 },
+      uFogFar: { value: 900 },
       uDim: { value: 1 },
+      uSwells: { value: Array.from({ length: MAX_SWELLS }, () => new THREE.Vector4()) },
+      uSwellCount: { value: 0 },
+      uWhirls: { value: Array.from({ length: MAX_WHIRLS }, () => new THREE.Vector4()) },
+      uWhirlCount: { value: 0 },
+      uBands: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Vector4()) },
+      uBandDirs: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Vector2()) },
+      uBandCount: { value: 0 },
     };
-    // Unroll the wave sum into GLSL: height h and its gradient g.
+
     const sum = WAVES.map(([dx, dz, len, amp, spd]) => {
       const k = ((Math.PI * 2) / len).toFixed(5);
-      return `{ float ph = dot(p.xz, vec2(${dx.toFixed(3)}, ${dz.toFixed(3)})) * ${k} + uTime * ${spd.toFixed(2)} * ${k};
-            h += sin(ph) * ${amp.toFixed(3)}; g += cos(ph) * ${amp.toFixed(3)} * ${k} * vec2(${dx.toFixed(3)}, ${dz.toFixed(3)}); }`;
+      const d = `vec2(${dx.toFixed(3)}, ${dz.toFixed(3)})`;
+      return `{ float ph = dot(p, ${d}) * ${k} + uTime * ${spd.toFixed(2)} * ${k};
+              h += sin(ph) * ${amp.toFixed(3)}; g += cos(ph) * ${amp.toFixed(3)} * ${k} * ${d}; }`;
     }).join('\n');
+
+    const common = /* glsl */ `
+      uniform float uTime;
+      uniform float uCalm;
+      uniform vec4 uSwells[${MAX_SWELLS}];
+      uniform int uSwellCount;
+      uniform vec4 uWhirls[${MAX_WHIRLS}];
+      uniform int uWhirlCount;
+      // Height and gradient (xz); crest and whirl say how much foam to add.
+      vec3 sea(vec2 p, out float crest, out float whirl) {
+        float h = 0.0;
+        vec2 g = vec2(0.0);
+        ${sum}
+        h *= uCalm; g *= uCalm;
+        crest = 0.0;
+        whirl = 0.0;
+        for (int i = 0; i < ${MAX_SWELLS}; i++) {
+          if (i >= uSwellCount) break;
+          vec4 s = uSwells[i];
+          float d = dot(p, s.xy) - s.z;
+          float w = d > 0.0 ? ${(SWELL_WIDTH * 0.55).toFixed(3)} : ${(SWELL_WIDTH * 1.6).toFixed(3)};
+          float e = exp(-(d * d) / (w * w));
+          h += e * s.w;
+          g += s.xy * (-2.0 * d / (w * w)) * e * s.w;
+          // Whitecaps only along the steep front just below the top of the crest.
+          crest = max(crest, smoothstep(0.7, 0.98, e) * smoothstep(0.8, 2.0, s.w) * smoothstep(-1.5, 0.8, d));
+        }
+        for (int i = 0; i < ${MAX_WHIRLS}; i++) {
+          if (i >= uWhirlCount) break;
+          vec4 wv = uWhirls[i];
+          vec2 r = p - wv.xy;
+          float rl = length(r);
+          if (rl < wv.z) {
+            float k = 1.0 - rl / wv.z;
+            h -= wv.w * pow(k, 2.2);
+            g += (r / max(rl, 0.001)) * wv.w * 2.2 * pow(k, 1.2) / wv.z;
+            whirl = max(whirl, k);
+          }
+        }
+        return vec3(h, g);
+      }
+    `;
+
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
-      vertexShader: `
-        uniform float uTime;
-        uniform float uCalm;
+      vertexShader: /* glsl */ `
+        ${common}
         varying vec3 vWorld;
-        varying float vH;
         varying vec2 vGrad;
+        varying float vH;
+        varying float vCrest;
+        varying float vWhirl;
         void main() {
           vec4 p = modelMatrix * vec4(position, 1.0);
-          float h = 0.0;
-          vec2 g = vec2(0.0);
-          ${sum}
-          h *= uCalm; g *= uCalm;
-          p.y += h;
+          float crest, whirl;
+          vec3 hg = sea(p.xz, crest, whirl);
+          p.y += hg.x;
           vWorld = p.xyz;
-          vH = h;
-          vGrad = g;
+          vH = hg.x;
+          vGrad = hg.yz;
+          vCrest = crest;
+          vWhirl = whirl;
           gl_Position = projectionMatrix * viewMatrix * p;
         }
       `,
-      fragmentShader: `
+      fragmentShader: /* glsl */ `
         uniform float uTime;
-        uniform vec3 uDeep, uMid, uLight, uFoam, uFog;
+        uniform sampler2D uNormals;
+        uniform vec3 uSun, uSunColour, uDeep, uShallow, uZenith, uHorizon;
         uniform float uFogNear, uFogFar, uDim;
+        uniform vec4 uWhirls[${MAX_WHIRLS}];
+        uniform int uWhirlCount;
+        uniform vec4 uBands[${MAX_BANDS}];
+        uniform vec2 uBandDirs[${MAX_BANDS}];
+        uniform int uBandCount;
         varying vec3 vWorld;
-        varying float vH;
         varying vec2 vGrad;
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        varying float vH;
+        varying float vCrest;
+        varying float vWhirl;
+
+        vec3 ripple(vec2 uv, float scale, vec2 drift) {
+          return texture2D(uNormals, uv / scale + drift * uTime).rgb * 2.0 - 1.0;
+        }
+
         void main() {
-          // Light from the sun side: slopes facing it are brighter, in hard toon bands.
-          vec3 n = normalize(vec3(-vGrad.x, 1.0, -vGrad.y));
-          float lit = dot(n, normalize(vec3(0.4, 0.8, -0.45)));
-          float band = vH * 0.8 + (lit - 0.85) * 3.0;
-          vec3 col = band > 0.95 ? uLight : band > -1.1 ? uMid : uDeep;
-          // Soft blend between the bands keeps it cartoon-flat but not jagged.
-          col = mix(col, uMid, 0.15);
-          // Foam on the crests, broken into little cartoon dashes.
-          float dash = step(0.55, hash(floor(vWorld.xz / vec2(9.0, 3.0))));
-          if (vH > 1.35 && dash > 0.5) col = mix(col, uFoam, 0.85);
-          // Sparkles that drift slowly.
-          vec2 cell = floor((vWorld.xz + vec2(uTime * 2.0, uTime * 1.3)) / 7.0);
-          float s = hash(cell);
-          if (s > 0.985 && fract(uTime * 0.6 + s * 10.0) < 0.35) col = mix(col, uFoam, 0.8);
+          vec2 p = vWorld.xz;
+          float dist = distance(vWorld, cameraPosition);
+          // Ripples fade with distance so the far sea doesn't shimmer.
+          float near = 1.0 - smoothstep(60.0, 500.0, dist);
+          vec3 r1 = ripple(p, 22.0, vec2(0.010, 0.006));
+          vec3 r2 = ripple(p, 9.0, vec2(-0.012, 0.015));
+          vec3 r3 = ripple(p, 61.0, vec2(0.004, -0.003));
+          vec2 rip = (r1.xy + r2.xy * 0.6) * near * 0.22 + r3.xy * 0.12;
+          vec3 n = normalize(vec3(-vGrad.x - rip.x, 1.0, -vGrad.y - rip.y));
+
+          vec3 v = normalize(cameraPosition - vWorld);
+          float ndv = max(dot(n, v), 0.0);
+          float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+          vec3 rdir = reflect(-v, n);
+          rdir.y = abs(rdir.y);
+          vec3 sky = mix(uHorizon, uZenith, pow(clamp(rdir.y, 0.0, 1.0), 0.55));
+          float sunGlow = pow(max(dot(rdir, uSun), 0.0), 8.0);
+          sky += uSunColour * sunGlow * 0.35;
+
+          // Body colour: deep blue, greener where light passes through the crests.
+          float through = clamp(vH * 0.35 + 0.35, 0.0, 1.0) * clamp(dot(uSun, n) * 0.6 + 0.5, 0.0, 1.0);
+          vec3 body = mix(uDeep, uShallow, through * 0.8);
+          body *= 0.6 + 0.4 * max(dot(n, uSun), 0.0);
+
+          vec3 col = mix(body, sky, fres);
+          float sd = max(dot(rdir, uSun), 0.0);
+          col += uSunColour * (pow(sd, 600.0) * 7.0 + pow(sd, 90.0) * 0.4);
+
+          // Foam: wind-blown on the highest crests, heavy on big swells, streaks in whirlpools and currents.
+          // Normal-map x and y channels make good 0..1 noise (z is almost always 1).
+          float noise = texture2D(uNormals, p / 7.0 + vec2(uTime * 0.03, 0.0)).r;
+          float noise2 = texture2D(uNormals, p / 3.1 - vec2(0.0, uTime * 0.05)).g;
+          float foam = smoothstep(1.35, 1.75, vH + (noise - 0.5) * 0.8) * 0.5;
+          foam = max(foam, smoothstep(0.35, 0.8, vCrest * (0.4 + noise2 * 1.0)));
+          if (vWhirl > 0.0) {
+            for (int i = 0; i < ${MAX_WHIRLS}; i++) {
+              if (i >= uWhirlCount) break;
+              vec2 r = p - uWhirls[i].xy;
+              float ang = atan(r.y, r.x);
+              float rl = length(r);
+              float arms = sin(ang * 5.0 + rl * 0.45 - uTime * 3.2);
+              foam = max(foam, smoothstep(0.55, 0.95, arms * 0.5 + 0.5 + noise2 * 0.25) * vWhirl * 0.9);
+              col = mix(col, uDeep * 0.4, smoothstep(0.75, 1.0, vWhirl));
+            }
+          }
+          for (int i = 0; i < ${MAX_BANDS}; i++) {
+            if (i >= uBandCount) break;
+            vec4 b = uBands[i];
+            if (p.y > b.x && p.y < b.y) {
+              vec2 d = uBandDirs[i];
+              vec2 q = vec2(dot(p, d), dot(p, vec2(-d.y, d.x)));
+              float edge = smoothstep(0.0, 6.0, p.y - b.x) * smoothstep(0.0, 6.0, b.y - p.y);
+              float streak = texture2D(uNormals, vec2((q.x - uTime * 9.0) / 40.0, q.y / 2.5)).r;
+              foam = max(foam, smoothstep(0.68, 0.85, streak) * 0.55 * edge);
+              col *= 1.0 - 0.18 * edge;
+            }
+          }
+          col = mix(col, vec3(0.93, 0.96, 0.98), clamp(foam, 0.0, 1.0));
           col *= uDim;
-          float d = distance(vWorld, cameraPosition);
-          float f = smoothstep(uFogNear, uFogFar, d);
-          gl_FragColor = vec4(mix(col, uFog, f), 1.0);
+
+          float f = smoothstep(uFogNear, uFogFar, dist);
+          col = mix(col, uHorizon * uDim, f);
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
     this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.receiveShadow = false;
+    this.mesh.frustumCulled = false;
   }
 
   /** Keep the plane under the camera, snapped to its grid so the surface doesn't swim. */
-  update(t: number, centre: THREE.Vector3, calm = 1): void {
-    this.uniforms.uTime.value = t;
-    this.uniforms.uCalm.value = calm;
+  update(t: number, centre: THREE.Vector3, sea: SeaState): void {
+    const u = this.uniforms;
+    u.uTime.value = t;
+    u.uCalm.value = sea.calm;
     this.mesh.position.set(Math.round(centre.x / this.cell) * this.cell, 0, Math.round(centre.z / this.cell) * this.cell);
+    const sw = u.uSwells.value as THREE.Vector4[];
+    sea.swells.slice(0, MAX_SWELLS).forEach((s, i) => sw[i].set(s.dx, s.dz, s.pos, s.amp));
+    u.uSwellCount.value = Math.min(MAX_SWELLS, sea.swells.length);
+    const wh = u.uWhirls.value as THREE.Vector4[];
+    sea.whirls.slice(0, MAX_WHIRLS).forEach((w, i) => wh[i].set(w.x, w.z, w.radius, w.depth));
+    u.uWhirlCount.value = Math.min(MAX_WHIRLS, sea.whirls.length);
+    const bd = u.uBands.value as THREE.Vector4[];
+    const dirs = u.uBandDirs.value as THREE.Vector2[];
+    sea.bands.slice(0, MAX_BANDS).forEach((b, i) => {
+      bd[i].set(b.z0, b.z1, 0, 0);
+      dirs[i].set(b.dx, b.dz).normalize();
+    });
+    u.uBandCount.value = Math.min(MAX_BANDS, sea.bands.length);
   }
 
-  setFog(colour: THREE.Color, near: number, far: number): void {
-    (this.uniforms.uFog.value as THREE.Color).copy(colour);
+  setFog(near: number, far: number): void {
     this.uniforms.uFogNear.value = near;
     this.uniforms.uFogFar.value = far;
   }

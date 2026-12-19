@@ -1,8 +1,8 @@
 # Rowboat Voyage
 
-A 3D cartoon browser game about one person in a tiny rowboat trying to reach a destination very far away. The camera rides behind the boat. Built with Three.js, TypeScript and Vite.
+A 3D browser game about one person in a tiny rowboat trying to reach a destination very far away. The camera rides behind the boat. Built with Three.js, TypeScript and Vite.
 
-The game now runs from `src/three/` (sea leg 1 in 3D, landing at Gull Rock). The earlier top-down Phaser version is still in `src/scenes/` as reference while islands are rebuilt in 3D; it is no longer loaded by `index.html`. Game data (`src/data/`) and the save (`src/systems/save.ts`) are shared.
+The game now runs from `src/three/` (sea leg 1 in 3D with a realistic sea, landing at Gull Rock). The earlier top-down Phaser version is still in `src/scenes/` as reference while islands are rebuilt in 3D; it is no longer loaded by `index.html`. Game data (`src/data/`) and the save (`src/systems/save.ts`) are shared.
 
 ## Play it locally
 
@@ -40,14 +40,16 @@ Then open the address Vite prints (usually http://localhost:5173).
 ```
 src/three/
   main.ts    game loop, rowing physics, hazards, chase camera
-  boat.ts    cartoon rowboat, rower and animated oars
-  water.ts   toon-shaded rolling sea (shader) and waveHeight() for floating
-  world.ts   sky, clouds, rocks, whirlpool, current bands, wave walls, islands from their maps
+  boat.ts    wooden rowboat, rower (arms follow the oars) and animated oars
+  water.ts   ocean shader: rolling swells, normal-map ripples, sky reflection, sun glitter, foam;
+             big waves, whirlpools and currents shape the water itself; waveHeight() for floating
+  world.ts   physical sky (also lights the scene), clouds, rocks, islands built from their maps
   hud.ts     HTML overlay: labelled stamina, tilt and hull, coin, compass, distance, touch oars
-  toon.ts    toon materials and outlines
+  toon.ts    shared PBR materials and procedural wood, paint and grain textures
+public/textures/waternormals.jpg   water normal map from the three.js examples (MIT)
 ```
 
-Console helpers: `game.teleport(700, 3500)`, `game.debugState()`.
+Console helpers: `game.teleport(700, 3500)`, `game.advance(5)` (run 5 s of game time), `game.debugState()`.
 
 ## Layout (top-down reference version)
 

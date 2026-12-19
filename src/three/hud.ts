@@ -2,49 +2,49 @@
 // distance to the island, banners and big touch oar buttons. Chunky cartoon style.
 
 const CSS = `
-#hud { position: fixed; inset: 0; pointer-events: none; font-family: "Trebuchet MS", "Arial Rounded MT Bold", Verdana, sans-serif; color: #fff; user-select: none; }
-#hud .panel { position: absolute; background: rgba(20,40,70,0.55); border: 3px solid #1b2333; border-radius: 14px; padding: 8px 12px; box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
-#hud .stats { left: 12px; top: 12px; width: 190px; }
-#hud .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-weight: bold; font-size: 13px; text-shadow: 0 2px 0 #1b2333; }
-#hud .row .name { width: 58px; }
-#hud .bar { flex: 1; height: 12px; border-radius: 7px; background: #1b2333; overflow: hidden; border: 2px solid #1b2333; }
-#hud .bar i { display: block; height: 100%; width: 50%; border-radius: 5px; transition: background 0.2s; }
-#hud .stamina i { background: linear-gradient(#9ef07a, #4fbf3a); }
-#hud .stamina.low i { background: linear-gradient(#ff8a7a, #e0413a); }
-#hud .tilt i { background: linear-gradient(#ffe27a, #e9a91e); }
-#hud .tilt.high i { background: linear-gradient(#ff8a7a, #e0413a); }
+#hud { position: fixed; inset: 0; pointer-events: none; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #f3f1ea; user-select: none; }
+#hud .panel { position: absolute; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); }
+#hud .stats { left: 14px; top: 14px; width: 200px; }
+#hud .row { display: flex; align-items: center; gap: 10px; margin: 5px 0; font-weight: 600; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; }
+#hud .row .name { width: 62px; opacity: 0.85; }
+#hud .bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.14); overflow: hidden; }
+#hud .bar i { display: block; height: 100%; width: 50%; border-radius: 3px; transition: background 0.3s; }
+#hud .stamina i { background: linear-gradient(90deg, #6fbf73, #a8e08a); }
+#hud .stamina.low i { background: linear-gradient(90deg, #c0392b, #e8705f); }
+#hud .tilt i { background: linear-gradient(90deg, #d9a441, #f0cf7a); }
+#hud .tilt.high i { background: linear-gradient(90deg, #c0392b, #e8705f); }
 #hud .planks { display: flex; gap: 4px; }
-#hud .plank { width: 22px; height: 12px; border-radius: 3px; background: linear-gradient(#d89a5c, #9b6436); border: 2px solid #1b2333; }
-#hud .plank.gone { background: #1b2333; opacity: 0.5; }
-#hud .coin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3a0, #f5c518 55%, #c99a1e); border: 2px solid #1b2333; vertical-align: middle; }
-#hud .dist { left: 50%; top: 12px; transform: translateX(-50%); width: min(360px, 46vw); padding: 6px 12px; }
-#hud .dist .track { position: relative; height: 10px; border-radius: 6px; background: #1b2333; }
-#hud .dist .fill { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #5cc3f0, #bfe8ff); width: 0; }
-#hud .dist .label { display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; margin-bottom: 3px; text-shadow: 0 2px 0 #1b2333; }
-#hud .compass { right: 14px; top: 12px; width: 74px; height: 74px; padding: 0; border-radius: 50%; background: radial-gradient(#fdf6e3, #e6d6a8); }
-#hud .compass .n { position: absolute; left: 50%; top: 3px; transform: translateX(-50%); color: #e0413a; font-weight: bold; font-size: 11px; }
-#hud .compass .needle { position: absolute; left: 50%; top: 50%; width: 10px; height: 56px; margin: -28px 0 0 -5px; }
-#hud .compass .needle::before { content: ""; position: absolute; left: 0; top: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 28px solid #e0413a; }
-#hud .compass .needle::after { content: ""; position: absolute; left: 0; bottom: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 28px solid #1b2333; }
-#hud .compass .cap { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #f5c518; border: 2px solid #1b2333; }
-#hud .compass-label { position: absolute; right: 14px; top: 92px; width: 74px; text-align: center; font-size: 11px; font-weight: bold; text-shadow: 0 2px 0 #1b2333; }
-#hud .banner { position: absolute; left: 50%; top: 30%; width: 90vw; transform: translate(-50%, -50%) scale(0.8); font-size: clamp(22px, 4vw, 40px); font-weight: 900; color: #fff; text-shadow: 0 4px 0 #1b2333, 0 0 18px rgba(0,0,0,0.3); -webkit-text-stroke: 2px #1b2333; opacity: 0; transition: opacity 0.3s, transform 0.3s; text-align: center; }
-#hud .banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-#hud .hint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); text-align: center; font-weight: bold; font-size: 15px; text-shadow: 0 2px 0 #1b2333; transition: opacity 1s; background: rgba(20,40,70,0.45); padding: 8px 16px; border-radius: 12px; }
-#hud .warn { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); font-weight: 900; font-size: 18px; color: #ffd34d; text-shadow: 0 2px 0 #1b2333; opacity: 0; transition: opacity 0.25s; }
+#hud .plank { width: 20px; height: 8px; border-radius: 2px; background: linear-gradient(#b98a5a, #7a5230); box-shadow: inset 0 -1px 0 rgba(0,0,0,0.4); }
+#hud .plank.gone { background: rgba(255,255,255,0.12); box-shadow: none; }
+#hud .coin { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff1b0, #d4a52c 60%, #8f6b16); vertical-align: middle; }
+#hud .coin-n { font-size: 13px; letter-spacing: 0; text-transform: none; }
+#hud .dist { left: 50%; top: 14px; transform: translateX(-50%); width: min(380px, 46vw); padding: 8px 14px; }
+#hud .dist .track { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); }
+#hud .dist .fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #7fb8d8, #e6f2f8); width: 0; }
+#hud .dist .label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 6px; opacity: 0.9; }
+#hud .compass { right: 16px; top: 14px; width: 78px; height: 78px; padding: 0; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f4ead2, #d8c79f 70%, #a88c55); border: 3px solid #8a6a2e; box-shadow: 0 6px 18px rgba(0,0,0,0.35), inset 0 0 0 2px #c9a65a; backdrop-filter: none; }
+#hud .compass .n { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); color: #8b1e1e; font-size: 9px; }
+#hud .compass .needle { position: absolute; left: 50%; top: 50%; width: 8px; height: 58px; margin: -29px 0 0 -4px; }
+#hud .compass .needle::before { content: ""; position: absolute; left: 0; top: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 29px solid #a32020; }
+#hud .compass .needle::after { content: ""; position: absolute; left: 0; bottom: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 29px solid #2b2b2b; }
+#hud .compass .cap { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: radial-gradient(#f6e3a0, #8a6a2e); }
+#hud .compass-label { position: absolute; right: 16px; top: 98px; width: 84px; text-align: center; font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+#hud .banner { position: absolute; left: 50%; top: 28%; width: 90vw; transform: translate(-50%, -50%); font-family: Georgia, "Times New Roman", serif; font-size: clamp(20px, 3.4vw, 36px); font-weight: 400; font-style: italic; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.5s; text-align: center; }
+#hud .banner.show { opacity: 1; }
+#hud .hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); text-align: center; font-size: 13px; line-height: 1.5; transition: opacity 1s; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); padding: 8px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); }
+#hud .warn { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); font-weight: 600; font-size: 15px; color: #ffd58a; text-shadow: 0 1px 6px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.25s; }
 #hud .warn.show { opacity: 1; }
-#hud .oar { position: absolute; bottom: 20px; width: 110px; height: 110px; border-radius: 50%; background: rgba(255,255,255,0.18); border: 4px solid rgba(27,35,51,0.6); pointer-events: auto; display: none; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; text-shadow: 0 2px 0 #1b2333; touch-action: none; }
+#hud .oar { position: absolute; bottom: 20px; width: 104px; height: 104px; border-radius: 50%; background: rgba(12,20,30,0.3); border: 1px solid rgba(255,255,255,0.3); pointer-events: auto; display: none; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; letter-spacing: 1px; text-align: center; touch-action: none; backdrop-filter: blur(4px); }
 #hud .oar.l { left: 20px; } #hud .oar.r { right: 20px; }
 #hud.touch .oar { display: flex; }
-#hud .oar.press { background: rgba(255,255,255,0.4); }
-.screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 7vh 0 9vh; box-sizing: border-box; gap: 14px; font-family: "Trebuchet MS", Verdana, sans-serif; color: #fff; text-align: center; background: linear-gradient(rgba(10,30,60,0.35), rgba(10,30,60,0) 35%, rgba(10,30,60,0) 65%, rgba(10,30,60,0.35)); }
+#hud .oar.press { background: rgba(255,255,255,0.25); }
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9vh 0 10vh; box-sizing: border-box; gap: 14px; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #fff; text-align: center; background: linear-gradient(rgba(5,15,25,0.45), rgba(5,15,25,0) 35%, rgba(5,15,25,0) 65%, rgba(5,15,25,0.45)); }
 .screen .top, .screen .bottom { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.screen h1 { margin: 0; font-size: clamp(36px, 8vw, 84px); font-weight: 900; color: #ffd34d; -webkit-text-stroke: 3px #1b2333; text-shadow: 0 6px 0 #1b2333; letter-spacing: 2px; }
-.screen p { margin: 0; font-size: 18px; font-weight: bold; text-shadow: 0 2px 0 #1b2333; }
-.screen button { pointer-events: auto; font: inherit; font-size: 22px; font-weight: 900; color: #1b2333; background: linear-gradient(#ffe27a, #f5b51e); border: 4px solid #1b2333; border-radius: 16px; padding: 10px 28px; box-shadow: 0 5px 0 #1b2333; cursor: pointer; }
-.screen button:hover { transform: translateY(-2px); }
-.screen button:active { transform: translateY(3px); box-shadow: 0 2px 0 #1b2333; }
-.screen .small { font-size: 14px; opacity: 0.9; }
+.screen h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 7vw, 76px); font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; color: #fbf6ea; text-shadow: 0 3px 20px rgba(0,0,0,0.5); }
+.screen p { margin: 0; font-size: 16px; font-family: Georgia, serif; font-style: italic; text-shadow: 0 1px 8px rgba(0,0,0,0.6); }
+.screen button { pointer-events: auto; font: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: #fff; background: rgba(12,20,30,0.45); border: 1px solid rgba(255,255,255,0.55); border-radius: 4px; padding: 12px 34px; cursor: pointer; backdrop-filter: blur(6px); transition: background 0.2s; }
+.screen button:hover { background: rgba(255,255,255,0.18); }
+.screen .small { font-size: 12px; font-family: "Segoe UI", Arial, sans-serif; font-style: normal; letter-spacing: 0.05em; opacity: 0.85; }
 `;
 
 export class Hud {
