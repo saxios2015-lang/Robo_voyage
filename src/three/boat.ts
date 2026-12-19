@@ -110,7 +110,51 @@ export interface BoatOptions {
   crew?: { look: Look; rowing: boolean }[];
 }
 
-const PAINT: Record<number, string> = { 1: '#2f5d6e', 2: '#7a3428' };
+/**
+ * How each grade is built. Every grade is longer (and a little beamier) than the one
+ * before. `seats` are world z of the hired hands' thwarts; `mast` puts a square sail
+ * forward of the player, as on a coble or balinger around 1400.
+ */
+interface HullPlan {
+  stretch: number;
+  widen: number;
+  paint: string;
+  seats: number[];
+  mast?: { z: number; h: number; yard: number };
+  /** Tarred hides rather than painted planks (the currach). */
+  hide?: boolean;
+}
+const HULLS: Record<number, HullPlan> = {
+  1: { stretch: 1, widen: 1, paint: '#2f5d6e', seats: [] },
+  2: { stretch: 1.3, widen: 1, paint: '#7a3428', seats: [1.1, 2.08] },
+  3: { stretch: 1.55, widen: 1.06, paint: '#2a221d', seats: [1.15, 2.3], hide: true },
+  4: { stretch: 1.75, widen: 1.12, paint: '#4a5d3a', seats: [1.2, 2.45], mast: { z: -1.75, h: 5.2, yard: 3.0 } },
+  5: { stretch: 2.15, widen: 1.18, paint: '#5a2f22', seats: [0.75, 1.65, 2.55, 3.4], mast: { z: -2.2, h: 6.6, yard: 3.8 } },
+};
+export function hullPlan(grade: number): HullPlan {
+  return HULLS[Math.min(5, Math.max(1, grade))];
+}
+
+/** A point on the hull skin: t along (0 bow, 1 stern), f down the side (0 gunwale, 1 keel), side -1/1. */
+function hullPoint(t: number, f: number, side: number): THREE.Vector3 {
+  const { half, sheer } = station(t);
+  const a = (Math.PI / 2) * f;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const full = Math.max(0.25, half / (BEAM / 2));
+  return new THREE.Vector3(side * ca ** 0.75 * half, sheer - sa ** 0.65 * DEPTH * (0.45 + 0.55 * full), -LEN / 2 + t * LEN);
+}
+
+/** One clinker strake edge: a thin lap running the length of the hull. */
+function strake(side: number, f: number): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = [];
+  for (let i = 1; i <= 23; i++) {
+    const p = hullPoint(i / 24, f, side);
+    p.x += side * 0.012;
+    pts.push(p);
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.018, 4, false);
+}
 
 interface OarSet {
   pivots: Record<Side, THREE.Group>;
@@ -134,6 +178,12 @@ export class BoatModel {
   private rower: THREE.Group;
   private hero: Person;
   private lean = 0;
+  /** Overall length in world units: longer boats push the chase camera back. */
+  readonly length: number;
+  private sail: THREE.Mesh | null = null;
+  private sailBase: Float32Array | null = null;
+  private sailFull = false;
+  private sailBelly = 0;
   private swing: Record<Side, number> = { left: 1, right: 1 };
   private lastSwing: Record<Side, number> = { left: 1, right: 1 };
   /** Called with a blade's world position when it enters (1) or leaves (0.6) the water. */
@@ -142,14 +192,16 @@ export class BoatModel {
   constructor(opts: BoatOptions = {}) {
     this.root.add(this.body);
     const grade = opts.grade ?? 1;
-    const stretch = grade >= 2 ? 1.3 : 1;
+    const plan = hullPlan(grade);
+    const stretch = plan.stretch;
+    this.length = LEN * stretch;
     // The hull, its ribs and thwarts are stretched along the keel for longer boats.
     const hull = new THREE.Group();
-    hull.scale.z = stretch;
+    hull.scale.set(plan.widen, 1, stretch);
     this.body.add(hull);
 
-    const paint = paintedTexture(PAINT[grade] ?? PAINT[1]);
-    const outer = inked(hullGeometry(0), toon(0xffffff, { map: paint, roughness: 0.75 }));
+    const paint = paintedTexture(plan.paint);
+    const outer = inked(hullGeometry(0), toon(0xffffff, { map: paint, roughness: plan.hide ? 0.45 : 0.75 }));
     const innerTex = woodTexture('#9a6a3e', 7, 'inner');
     const inner = inked(hullGeometry(0.05), toon(0xffffff, { map: innerTex, roughness: 0.6, side: THREE.BackSide }));
     // Transom board.
@@ -165,6 +217,9 @@ export class BoatModel {
 
     const rail = toon(0xffffff, { map: woodTexture('#6b4426', 3, 'rail'), roughness: 0.5 });
     hull.add(inked(gunwale(-1), rail), inked(gunwale(1), rail));
+    // Clinker planking: each strake overlaps the one below. A currach shows lashed hide seams instead.
+    const lap = toon(plan.hide ? 0x14100d : COLOURS.woodDark, { roughness: 0.7 });
+    for (const f of plan.hide ? [0.3, 0.62] : [0.18, 0.36, 0.54, 0.72]) for (const side of [-1, 1]) hull.add(inked(strake(side, f), lap));
 
     // Floorboards, ribs and thwarts.
     const plank = toon(0xffffff, { map: woodTexture('#b0804c', 4, 'floor'), roughness: 0.65 });
@@ -183,7 +238,9 @@ export class BoatModel {
       rib.position.set(0, st.sheer - 0.02, -LEN / 2 + t * LEN);
       hull.add(rib);
     }
-    for (const z of [-0.55, 0.85, 1.6]) {
+    const thwarts = grade === 1 ? [-0.55, 0.85, 1.6] : [-0.55 / stretch, ...plan.seats.map((z) => z / stretch), (plan.seats[plan.seats.length - 1] + 0.7) / stretch];
+    for (const z of thwarts) {
+      if (z > LEN / 2 - 0.25) continue;
       const st = station((z + LEN / 2) / LEN);
       const thwart = inked(new THREE.BoxGeometry(st.half * 1.9, 0.06, 0.3), plank);
       thwart.position.set(0, DEPTH * 0.62, z);
@@ -197,7 +254,7 @@ export class BoatModel {
       const pivot = new THREE.Group();
       const sgn = side === 'left' ? -1 : 1;
       const st = station((z / stretch + LEN / 2) / LEN);
-      pivot.position.set(sgn * st.half, st.sheer + 0.08, z);
+      pivot.position.set(sgn * st.half * plan.widen, st.sheer + 0.08, z);
       const lock = inked(new THREE.TorusGeometry(0.07, 0.018, 6, 12, Math.PI), bronze);
       lock.rotation.y = Math.PI / 2;
       pivot.add(lock);
@@ -229,8 +286,8 @@ export class BoatModel {
     mkOarSet(-0.05);
 
     // Hired hands sit on the thwarts aft of the player, also facing the stern.
-    (opts.crew ?? []).slice(0, 2).forEach((c, i) => {
-      const seatZ = (i === 0 ? 0.85 : 1.6) * stretch;
+    (opts.crew ?? []).slice(0, plan.seats.length).forEach((c, i) => {
+      const seatZ = plan.seats[i];
       const p = new Person(c.look);
       p.sit();
       p.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, seatZ - SIT_HIP.z);
@@ -238,6 +295,8 @@ export class BoatModel {
       this.crew.push(p);
       this.crewOars.push(c.rowing && stretch > 1 ? mkOarSet(seatZ + 0.57) : null);
     });
+
+    if (plan.mast) this.rig(plan.mast);
 
     // The rower: sits on the forward thwart facing aft (+Z), hands on the oar grips.
     this.rower = new THREE.Group();
@@ -268,6 +327,65 @@ export class BoatModel {
     this.line.visible = this.bob.visible = false;
     this.body.add(this.line, this.bob);
     this.stowRod();
+  }
+
+  /** A mast stepped forward of the rower with a square sail on a yard, braced round to a reach. */
+  private rig(m: { z: number; h: number; yard: number }): void {
+    const spar = toon(0xffffff, { map: woodTexture('#8a6238', 3, 'spar'), roughness: 0.6 });
+    const mast = inked(new THREE.CylinderGeometry(0.06, 0.1, m.h, 8), spar);
+    mast.position.set(0, m.h / 2 + 0.1, m.z);
+    this.body.add(mast);
+    const yardG = new THREE.Group();
+    yardG.position.set(0, m.h - 0.35, m.z);
+    // Braced about 40 degrees off the keel so the sail draws on a reach and the bow stays in view.
+    yardG.rotation.y = 0.7;
+    this.body.add(yardG);
+    const yard = inked(new THREE.CylinderGeometry(0.045, 0.045, m.yard + 0.3, 6), spar);
+    yard.rotation.z = Math.PI / 2;
+    yardG.add(yard);
+    // The sail: undyed wool canvas with a few seams, bellied forward by the wind.
+    const drop = m.h * 0.58;
+    const geo = new THREE.PlaneGeometry(m.yard, drop, 10, 8);
+    geo.translate(0, -drop / 2 - 0.05, 0);
+    this.sailBase = Float32Array.from(geo.attributes.position.array as Float32Array);
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#d8c7a2';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = 'rgba(120,70,40,0.35)';
+    for (let x = 0; x < 128; x += 21) ctx.fillRect(x, 0, 2, 128);
+    ctx.fillStyle = 'rgba(150,40,30,0.55)';
+    ctx.fillRect(0, 40, 128, 14);
+    const sail = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 1, side: THREE.DoubleSide }));
+    sail.castShadow = true;
+    yardG.add(sail);
+    this.sail = sail;
+  }
+
+  /** Fill the sail (a sailor has it set and the boat is under way), or let it hang and flap. */
+  setSail(full: boolean): void {
+    this.sailFull = full;
+  }
+
+  private updateSail(dt: number, t: number): void {
+    if (!this.sail || !this.sailBase) return;
+    this.sailBelly += ((this.sailFull ? 1 : 0.15) - this.sailBelly) * Math.min(1, dt * 1.5);
+    const pos = this.sail.geometry.attributes.position as THREE.BufferAttribute;
+    const base = this.sailBase;
+    const w = (this.sail.geometry as THREE.PlaneGeometry).parameters.width;
+    const h = (this.sail.geometry as THREE.PlaneGeometry).parameters.height;
+    for (let i = 0; i < pos.count; i++) {
+      const x = base[i * 3];
+      const y = base[i * 3 + 1];
+      const u = x / w + 0.5;
+      const v = -y / h;
+      const belly = Math.sin(u * Math.PI) * Math.sin(Math.min(1, v * 1.2) * Math.PI * 0.85) * 0.75 * this.sailBelly;
+      const flap = (1 - this.sailBelly) * Math.sin(t * 7 + u * 6 + v * 3) * 0.12 * v;
+      pos.setZ(i, -(belly + flap));
+    }
+    pos.needsUpdate = true;
+    this.sail.geometry.computeVertexNormals();
   }
 
   private stowRod(): void {
@@ -318,6 +436,7 @@ export class BoatModel {
       this.lastSwing[side] = s;
     }
     this.animateBody(dt, exhausted);
+    this.updateSail(dt, t);
     if (this.fishingOn) this.updateLine(t);
   }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
-import { SHIPS, shipByGrade, tradeInValue } from '../data/ships';
+import { SHIPS, needsText, shipByGrade, tradeInValue } from '../data/ships';
 import { crewById, type CrewData } from '../data/crew';
 import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
@@ -570,7 +570,7 @@ export class IslandMode {
     this.openMenu('The fisher', '“Clams wash up between the waves. Want a shift?”', () => [
       {
         title: 'Take a clam shift',
-        detail: `60 seconds on the beach. ${wage} coin a clam. Grab them before the tide does.`,
+        detail: `60 seconds on the beach. ${clamRate(wage)}. Grab them before the tide does.`,
         pick: () => {
           window.setTimeout(() => this.startShift(), 50);
           return 'close';
@@ -651,7 +651,7 @@ export class IslandMode {
         const short = this.save.coin < cost;
         items.push({
           title: `Buy the ${ship.name}`,
-          detail: `${ship.blurb} ${ship.seats} seats · hold ${ship.hold} fish · hull ${ship.hull} · faster.${credit ? ` ${ship.price} less ${credit} trade-in.` : ''}${short ? ` You need ${cost - this.save.coin} more coin.` : ''}`,
+          detail: `${ship.blurb} ${ship.seats} seats · hold ${ship.hold} fish · hull ${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}.${credit ? ` ${ship.price} less ${credit} trade-in.` : ''}${short ? ` You need ${cost - this.save.coin} more coin.` : ''}`,
           price: `${cost} coin`,
           disabled: short,
           pick: () => {
@@ -673,9 +673,12 @@ export class IslandMode {
 
   private openTavern(): void {
     const statText: Record<CrewData['stat'], string> = {
-      rowing: 'Rower: pulls with you, so the boat goes faster and you tire slower.',
-      sailing: 'Sailor: fills a sail faster. Useful from the sail skiff up.',
-      lookout: 'Lookout: spots big waves and whirlpools early and calls them out.',
+      rowing: 'Rower: pulls an oar with you, so the boat goes faster and your burst lasts longer.',
+      sailing: 'Sailor: sets and trims a square sail (sailing coble and up). Two trim it better.',
+      lookout: 'Lookout: spots big waves, whirlpools and squid early and calls them out.',
+      helm: 'Helmsman: holds a long boat steady. Waves rock her less, currents push her less.',
+      carpenter: 'Carpenter: patches sprung planks at sea, up to two each crossing.',
+      gunner: 'Gunner: serves a warship\'s bombards.',
     };
     this.openMenu('The tavern', '“Sailors looking for a berth. Pay the fee now, and wages every time you land.”', () => {
       const ship = shipByGrade(this.save.shipGrade);
@@ -926,7 +929,7 @@ export class IslandMode {
     c.mesh.removeFromParent();
     this.shift.caught += 1;
     audio.sfx('clam', { pan: Math.max(-0.6, Math.min(0.6, (c.x - this.heroPos.x) * 0.3)) });
-    this.popText(`+${this.isle.clamWage}`, new THREE.Vector3(c.x, this.groundY(c.x, c.z) + 1, c.z));
+    this.popText(this.isle.clamWage === 0.5 ? '+½' : `+${this.isle.clamWage}`, new THREE.Vector3(c.x, this.groundY(c.x, c.z) + 1, c.z));
   }
 
   private updateShift(dt: number): void {
@@ -988,7 +991,7 @@ export class IslandMode {
     }
     s.clams = s.clams.filter((c) => !c.gone);
     const secs = Math.max(0, Math.ceil(s.left));
-    s.ui.innerHTML = `<span>Time<b>0:${String(secs).padStart(2, '0')}</b></span><span>Clams<b>${s.caught}</b></span><span>Coin<b>${s.caught * this.isle.clamWage}</b></span>`;
+    s.ui.innerHTML = `<span>Time<b>0:${String(secs).padStart(2, '0')}</b></span><span>Clams<b>${s.caught}</b></span><span>Coin<b>${Math.floor(s.caught * this.isle.clamWage)}</b></span>`;
     if (s.left <= 0) this.endShift(true);
   }
 
@@ -1000,13 +1003,14 @@ export class IslandMode {
     for (const c of s.clams) c.mesh.removeFromParent();
     this.tideSheet.visible = false;
     if (!pay) return;
-    const coin = s.caught * this.isle.clamWage;
+    // Half a coin a clam: paid in whole coins, odd clams round down.
+    const coin = Math.floor(s.caught * this.isle.clamWage);
     earn(this.save, coin);
     if (coin > 0) audio.sfx('coin');
     this.save.stats.clams += s.caught;
     writeSave(this.save);
     this.refreshHud();
-    this.openMenu('Shift over', `${s.caught} clams × ${this.isle.clamWage} coin = ${coin} coin`, () => [
+    this.openMenu('Shift over', `${s.caught} clams at ${clamRate(this.isle.clamWage)} = ${coin} coin`, () => [
       {
         title: 'Back to the boat?',
         detail: 'Head back up the beach.',
@@ -1218,3 +1222,7 @@ export class IslandMode {
   }
 }
 
+/** "half a coin a clam" or "2 coin a clam". */
+function clamRate(wage: number): string {
+  return wage === 0.5 ? 'half a coin a clam' : `${wage} coin a clam`;
+}
