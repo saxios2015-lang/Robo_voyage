@@ -13,11 +13,12 @@ import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
 import { grainTexture, inked, toon } from './toon';
 import { controlsPanel } from './hud';
-import { baseFov, keyButton } from './mobile';
+import { baseFov, isTouch, keyButton } from './mobile';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { HORIZON, SeaState, Water } from './water';
-import { ISLE_TILE, clouds, island, islandHeight, sky } from './world';
-import { DayNight } from './daynight';
+import { ISLE_TILE, cloudLayer, clouds, grassField, grassWind, island, islandHeight, sky } from './world';
+import { DayNight, daylight } from './daynight';
+import { post } from './post';
 
 // Walking on an island: the hero explores with a camera behind them, talks to
 // people, digs for treasure, works a clam shift on the beach, fishes from the dock
@@ -122,6 +123,7 @@ export class IslandMode {
     this.water.setFog(160, 700);
     const s = sky(this.scene, renderer, this.sunDir);
     s.scale.setScalar(1500);
+    s.add(cloudLayer(this.water.uniforms));
     const cloudSprites = clouds();
     this.scene.add(s, cloudSprites);
     const hemi = new THREE.HemisphereLight(0xbcd6ee, 0x3a3326, 0.6);
@@ -134,6 +136,8 @@ export class IslandMode {
     sc.right = sc.top = 40;
     sc.far = 300;
     this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.radius = 3;
+    this.sun.shadow.normalBias = 0.02;
     this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root);
     this.renderer = renderer;
     this.dayNight = new DayNight(this.scene, renderer, this.sun, hemi, s, this.water, this.sunDir, 1200, cloudSprites);
@@ -243,7 +247,8 @@ export class IslandMode {
   render(): void {
     const h = this.hero.root.position;
     this.dayNight.apply(this.camera, new THREE.Vector3(h.x, h.y + 2.4, h.z));
-    this.renderer.render(this.scene, this.camera);
+    post(this.renderer).setMood(0, 1 - daylight().day);
+    post(this.renderer).render(this.scene, this.camera);
     this.dayNight.restore();
   }
 
@@ -266,6 +271,8 @@ export class IslandMode {
     this.holes.clear();
     const isle = this.isle;
     this.world = island(isle);
+    // Wind-blown grass over the green: fewer tufts on phones.
+    this.world.add(grassField(isle, isTouch ? 14000 : 40000));
     this.addProp(this.world);
 
     this.placeBoat();
@@ -1241,6 +1248,7 @@ export class IslandMode {
 
     this.updateCamera(dt);
     this.water.update(t, this.camera.position, this.sea);
+    grassWind.value = t;
     this.sun.position.set(hx, 0, hz).addScaledVector(this.sunDir, 120);
     this.sun.target.position.set(hx, 0, hz);
 

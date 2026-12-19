@@ -148,10 +148,89 @@ export function grainTexture(base: string, spread = 22, key = 'grain', size = 25
       g.addColorStop(0, dark ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.07)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
-      ctx.fillRect(0, 0, size, size);
+      // Drawn on all sides of the tile too, so the texture repeats without seams.
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.fillRect(-ox, -oy, size, size);
+          ctx.restore();
+        }
+      }
     }
   });
   texCache.set(k, tex);
+  return tex;
+}
+
+/** Tileable fractal value noise, 0..1, on a size x size grid. */
+function tileNoise(size: number, seed: number, octaves = 5, base = 8): Float32Array {
+  const out = new Float32Array(size * size);
+  const r = seeded(seed);
+  let amp = 0.5;
+  let total = 0;
+  for (let o = 0; o < octaves; o++) {
+    const cells = base << o;
+    const lattice = new Float32Array(cells * cells).map(() => r());
+    const at = (x: number, y: number) => lattice[(((y % cells) + cells) % cells) * cells + (((x % cells) + cells) % cells)];
+    for (let y = 0; y < size; y++) {
+      const fy = (y / size) * cells;
+      const y0 = Math.floor(fy);
+      let ty = fy - y0;
+      ty = ty * ty * (3 - 2 * ty);
+      for (let x = 0; x < size; x++) {
+        const fx = (x / size) * cells;
+        const x0 = Math.floor(fx);
+        let tx = fx - x0;
+        tx = tx * tx * (3 - 2 * tx);
+        const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * tx;
+        const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx;
+        out[y * size + x] += (a + (b - a) * ty) * amp;
+      }
+    }
+    total += amp;
+    amp *= 0.5;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= total;
+  return out;
+}
+
+const normalCache = new Map<string, THREE.DataTexture>();
+
+/**
+ * A tileable bumpy normal map (pebbly ground, pitted rock) from fractal noise.
+ * `strength` sets how steep the bumps are.
+ */
+export function bumpNormals(key = 'ground', strength = 3, size = 256, octaves = 5, base = 8): THREE.DataTexture {
+  const k = `${key}|${strength}|${size}|${octaves}|${base}`;
+  const hit = normalCache.get(k);
+  if (hit) return hit;
+  const h = tileNoise(size, key.length * 131 + strength * 7, octaves, base);
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const l = h[y * size + ((x - 1 + size) % size)];
+      const rr = h[y * size + ((x + 1) % size)];
+      const u = h[((y - 1 + size) % size) * size + x];
+      const d = h[((y + 1) % size) * size + x];
+      const nx = (l - rr) * strength * size * 0.05;
+      const ny = (u - d) * strength * size * 0.05;
+      const len = Math.hypot(nx, ny, 1);
+      const i = (y * size + x) * 4;
+      data[i] = ((nx / len) * 0.5 + 0.5) * 255;
+      data[i + 1] = ((ny / len) * 0.5 + 0.5) * 255;
+      data[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  normalCache.set(k, tex);
   return tex;
 }
 

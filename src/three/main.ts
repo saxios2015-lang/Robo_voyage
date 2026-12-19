@@ -15,10 +15,11 @@ import { crewLook } from './people';
 import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
 import { NorthSea } from './northsea';
-import { DayNight, setTimeOfDay } from './daynight';
+import { DayNight, daylight, setTimeOfDay } from './daynight';
+import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
-import { ISLE_TILE, S, adrift, cliffWall, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
+import { ISLE_TILE, S, adrift, cliffWall, cloudLayer, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
 // Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
@@ -195,7 +196,7 @@ class Game {
   private fishing: Fishing | null = null;
 
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, stencil: true, powerPreference: 'high-performance' });
     // Phones have 3x screens and small GPUs: 1.5x looks the same and keeps the frame rate up.
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -212,6 +213,7 @@ class Game {
 
     this.skyDome = sky(this.scene, this.renderer, this.sunDir);
     this.skyDome.scale.setScalar(2000);
+    this.skyDome.add(cloudLayer(this.water.uniforms));
     this.scene.add(this.cloudRing);
     this.tentacles.visible = false;
     this.rain.visible = false;
@@ -220,7 +222,10 @@ class Game {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.radius = 3;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.02;
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -30;
     sc.right = sc.top = 30;
@@ -234,6 +239,7 @@ class Game {
       this.camera.updateProjectionMatrix();
       this.isleMode.resize();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      post(this.renderer).resize();
     });
     this.dayNight = new DayNight(this.scene, this.renderer, this.sun, this.hemi, this.skyDome as Sky, this.water, this.sunDir, 1400, this.cloudRing);
     this.lifeHost = {
@@ -631,7 +637,8 @@ class Game {
     // Night falls over whatever the weather is doing; a lantern hangs over the boat.
     const lamp = this.boat.root.position.clone().add(new THREE.Vector3(0, 2.2, 0));
     this.dayNight.apply(this.camera, this.state === 'title' ? null : lamp, this.storm);
-    this.renderer.render(this.scene, this.camera);
+    post(this.renderer).setMood(this.storm ? 1 : 0, 1 - daylight().day);
+    post(this.renderer).render(this.scene, this.camera);
     this.dayNight.restore();
   }
 
