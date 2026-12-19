@@ -127,7 +127,7 @@ export class Fishing {
       this.q('.meter').style.display = 'block';
       this.q('.clock').style.display = 'block';
       // Tougher fish need longer in the box and give you less time.
-      this.lineLeft = [0, 16, 15, 14][this.fish!.fight];
+      this.lineLeft = [0, 16, 15, 15][this.fish!.fight];
       this.q('.title').textContent = 'Hooked! Reel it in';
       this.q('.tip').innerHTML = 'Hold <b>J</b> to raise the green box, let go to drop it. Time with the fish inside adds up. Fill the meter before time runs out!';
       this.q('.fishy').innerHTML = fishIcon(this.fish!.colour, 28);
@@ -168,7 +168,7 @@ export class Fishing {
     } else if (this.phase === 'reel') {
       const f = this.fish!;
       audio.reeling(dt, this.holding);
-      const size = [0, 0.34, 0.27, 0.21][f.fight];
+      const size = [0, 0.34, 0.27, 0.24][f.fight];
       // Zone physics: hold to rise, release to fall.
       this.zoneVel += (this.holding ? 2.6 : -2.2) * dt;
       this.zoneVel *= Math.exp(-2.5 * dt);
@@ -185,8 +185,8 @@ export class Fishing {
       }
       this.fishPos += (this.fishTarget - this.fishPos) * Math.min(1, dt * (1.2 + f.fight * 1.1));
       const inside = Math.abs(this.fishPos - this.zone) < size / 2;
-      // About 4 / 5.5 / 7 seconds inside the box in total, depending on the fish.
-      if (inside) this.progress += [0, 0.25, 0.18, 0.14][f.fight] * dt;
+      // About 4 / 5.5 / 6.3 seconds inside the box in total, depending on the fish.
+      if (inside) this.progress += [0, 0.25, 0.18, 0.16][f.fight] * dt;
       this.lineLeft -= dt;
       this.q('.clock').textContent = `Line: ${Math.max(0, Math.ceil(this.lineLeft))}s`;
       const bar = 184;
