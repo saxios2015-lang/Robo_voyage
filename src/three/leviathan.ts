@@ -162,8 +162,9 @@ export class DeepSquid {
   }
 
   /**
-   * Send it across in front of and under a boat at (bx, bz) heading `heading`
-   * (0 = north, clockwise). It crosses from `side` (-1 port, 1 starboard).
+   * Send it past a boat at (bx, bz) heading `heading` (0 = north, clockwise):
+   * it comes from far ahead and glides by close alongside the hull on `side`
+   * (-1 port, 1 starboard), swimming toward the stern and away behind.
    */
   start(bx: number, bz: number, heading: number, side: -1 | 1 = -1): void {
     const fx = Math.sin(heading);
@@ -171,21 +172,20 @@ export class DeepSquid {
     // Starboard of the boat in world x/z.
     const rx = -fz;
     const rz = fx;
-    // Swim across the bow, angled slightly back toward the boat so it passes under it.
-    const dirX = -side * rx - fx * 0.3;
-    const dirZ = -side * rz - fz * 0.3;
-    const len = Math.hypot(dirX, dirZ);
-    this.dx = dirX / len;
-    this.dz = dirZ / len;
-    // Start far enough off that the trailing tentacles are hidden too, and
-    // aim the line so the mantle crosses just ahead of the bow.
-    const reach = 42;
-    this.rx = fx * 9 - this.dx * reach;
-    this.rz = fz * 9 - this.dz * reach;
+    // Swims the opposite way to the boat, mantle first.
+    this.dx = -fx;
+    this.dz = -fz;
+    // Its centreline runs 7 m off the hull, so the near edge of the mantle and
+    // fins slides past a few metres from the oars.
+    const off = 7 * side;
+    const ahead = 50;
+    const behind = 32;
+    this.rx = fx * ahead + rx * off;
+    this.rz = fz * ahead + rz * off;
     this.x = bx + this.rx;
     this.z = bz + this.rz;
-    this.speed = 3.6;
-    this.dur = (reach * 2 + 14) / this.speed;
+    this.speed = 4.5;
+    this.dur = (ahead + behind) / this.speed;
     this.t = 0;
     this.active = true;
     this.group.visible = true;

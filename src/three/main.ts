@@ -1124,10 +1124,10 @@ class Game {
     this.deepDone = true;
     this.deep.start(this.pos.x * S, this.pos.y * S, this.heading, Math.random() < 0.5 ? -1 : 1);
     audio.sfx('deep');
-    this.hud.showBanner('Something vast is moving beneath the boat...', 3200);
+    this.hud.showBanner('Something vast is moving beneath the water...', 3200);
     setTimeout(() => {
       if (this.deep.active) this.hud.showBanner('A giant squid! Keep still and let it pass.', 2800);
-    }, 7000);
+    }, 5000);
   }
 
   private releaseSquid(): void {
