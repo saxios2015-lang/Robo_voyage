@@ -20,8 +20,15 @@ import { ISLE_TILE, S, clouds, island, rock, sky } from './world';
 type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
 
 // Tuning in map units. The spec's dinghy "rowed well" is speed 1.0.
+/**
+ * Overall sea pace (stefanos: base rowing is 20% of the old speed). Every push on
+ * the boat (strokes, currents, whirlpools, waves) is scaled by it so the sea stays
+ * as hard to row against as before, just slower.
+ */
+const PACE = 0.2;
+
 const TUNE = {
-  strokeImpulse: 24,
+  strokeImpulse: 24 * PACE,
   goodRhythm: [0.28, 1.1] as const,
   forwardDrag: 0.55,
   sideDrag: 3.2,
@@ -31,9 +38,8 @@ const TUNE = {
   // Rowing is free (stefanos decided); stamina only feeds the burst.
   /** Stamina per second while the burst key is held: a full bar lasts about 3.5 s. */
   burstDrain: 28,
-  /** Stroke thrust multiplier and steady forward push (px/s^2) during a burst. */
-  burstThrust: 1.8,
-  burstPush: 45,
+  /** A burst rows 1.5x the base speed (stefanos decided). */
+  burstThrust: 1.5,
   /** Stamina per second while not bursting: empty to full in about 8 s. */
   staminaRegen: 12,
   /** Once the burst empties the bar, it can't be used again until it refills to this. */
@@ -240,7 +246,7 @@ class Game {
   private bindInput(): void {
     const left = ['KeyA', 'ArrowLeft'];
     const right = ['KeyD', 'ArrowRight'];
-    const burstKeys = ['ShiftLeft', 'ShiftRight', 'KeyW', 'ArrowUp'];
+    const burstKeys = ['ShiftLeft', 'ShiftRight'];
     window.addEventListener('keydown', (e) => {
       if (this.mode === 'sea' && burstKeys.includes(e.code)) this.bursting = true;
     });
@@ -374,8 +380,8 @@ class Game {
         this.hud.showBanner('You broke free!', 1600);
         this.grab.sq.rest = 10;
         this.releaseSquid();
-        this.vel.x += Math.sin(this.heading) * 30;
-        this.vel.y += -Math.cos(this.heading) * 30;
+        this.vel.x += Math.sin(this.heading) * 30 * PACE;
+        this.vel.y += -Math.cos(this.heading) * 30 * PACE;
       }
     }
     const now = this.elapsed;
@@ -468,8 +474,6 @@ class Game {
 
     // Burst: hold the key to spend stamina on a surge of speed; it refills when you let go.
     if (this.burstOn) {
-      this.vel.x += fwdX * TUNE.burstPush * dt;
-      this.vel.y += fwdY * TUNE.burstPush * dt;
       this.stamina = Math.max(0, this.stamina - TUNE.burstDrain * (1 - 0.15 * this.outfit.rowers) * dt);
       if (this.stamina <= 0) {
         this.exhausted = true;
@@ -486,8 +490,8 @@ class Game {
     for (const h of leg.hazards) {
       if (h.kind === 'current') {
         if (this.pos.y >= h.y && this.pos.y <= h.y + h.height) {
-          this.vel.x += h.dx * h.strength * dt;
-          this.vel.y += h.dy * h.strength * dt;
+          this.vel.x += h.dx * h.strength * PACE * dt;
+          this.vel.y += h.dy * h.strength * PACE * dt;
         }
       } else if (h.kind === 'whirlpool') {
         const dx = h.x - this.pos.x;
@@ -502,7 +506,7 @@ class Game {
         if (d < h.core) return this.capsize('The whirlpool took you under');
         if (d < h.radius) {
           const k = 1 - d / h.radius;
-          const pull = h.pull * (0.25 + 0.75 * k);
+          const pull = h.pull * PACE * (0.25 + 0.75 * k);
           this.vel.x += (dx / d) * pull * dt + (-dy / d) * pull * 0.6 * k * dt;
           this.vel.y += (dy / d) * pull * dt + (dx / d) * pull * 0.6 * k * dt;
           this.tilt += 28 * k * dt;
@@ -566,9 +570,9 @@ class Game {
     }
 
     const margin = 24;
-    if (this.pos.x < margin) this.vel.x += 120 * dt;
-    if (this.pos.x > leg.width - margin) this.vel.x -= 120 * dt;
-    if (this.pos.y > leg.height - margin) this.vel.y -= 120 * dt;
+    if (this.pos.x < margin) this.vel.x += 120 * PACE * dt;
+    if (this.pos.x > leg.width - margin) this.vel.x -= 120 * PACE * dt;
+    if (this.pos.y > leg.height - margin) this.vel.y -= 120 * PACE * dt;
     this.pos.addScaledVector(this.vel, dt);
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, 4, leg.width - 4);
     this.pos.y = THREE.MathUtils.clamp(this.pos.y, 4, leg.height - 4);
@@ -617,8 +621,8 @@ class Game {
         w.hitAt = w.age;
         const sideOn = Math.abs(Math.sin(this.heading) * w.dy - -Math.cos(this.heading) * w.dx);
         this.tilt += (15 + 95 * sideOn * sideOn) * w.strength;
-        this.vel.x += w.dx * 40 * w.strength;
-        this.vel.y += w.dy * 40 * w.strength;
+        this.vel.x += w.dx * 40 * PACE * w.strength;
+        this.vel.y += w.dy * 40 * PACE * w.strength;
         this.roll += (w.dx || w.dy) * 0.6 * sideOn * w.strength;
         this.shake = 0.5 + sideOn * w.strength;
         this.splash(14);
@@ -699,7 +703,7 @@ class Game {
 
   /** At sea: stop rowing, then J casts. The boat keeps drifting while the line is out. */
   private startFishing(): void {
-    if (this.vel.length() > 15) {
+    if (this.vel.length() > 15 * PACE) {
       this.hud.showBanner('Stop rowing to fish', 1400);
       return;
     }
@@ -797,7 +801,7 @@ class Game {
 
     // Foam trail from the stern while moving.
     this.foamTimer -= dt;
-    if (this.state === 'sailing' && this.vel.length() > 10 && this.foamTimer <= 0) {
+    if (this.state === 'sailing' && this.vel.length() > 10 * PACE && this.foamTimer <= 0) {
       this.foamTimer = 0.035;
       const m = new THREE.Mesh(WAKE_GEO, new THREE.MeshBasicMaterial({ map: softDot(), color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
