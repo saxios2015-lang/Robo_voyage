@@ -43,6 +43,8 @@ export interface BandSpec {
   x1: number;
   dx: number;
   dz: number;
+  /** A gentle S-bend in world units: the band's centre shifts amp * sin(x * 2pi / len + phase) along z. */
+  bend?: { amp: number; len: number; phase: number };
 }
 
 const SWELL_WIDTH = 7;
@@ -115,6 +117,7 @@ export class Water {
       uWhirlCount: { value: 0 },
       uBands: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Vector4()) },
       uBandDirs: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Vector2()) },
+      uBandBends: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Vector3()) },
       uBandCount: { value: 0 },
     };
 
@@ -198,6 +201,7 @@ export class Water {
         uniform int uWhirlCount;
         uniform vec4 uBands[${MAX_BANDS}];
         uniform vec2 uBandDirs[${MAX_BANDS}];
+        uniform vec3 uBandBends[${MAX_BANDS}];
         uniform int uBandCount;
         varying vec3 vWorld;
         varying vec2 vGrad;
@@ -277,10 +281,17 @@ export class Water {
           for (int i = 0; i < ${MAX_BANDS}; i++) {
             if (i >= uBandCount) break;
             vec4 b = uBands[i];
-            if (p.y > b.x && p.y < b.y && p.x > b.z && p.x < b.w) {
-              vec2 d = uBandDirs[i];
+            // A curved band: shift it along z by its bend here, and turn its flow with it.
+            vec3 bn = uBandBends[i];
+            float bk = bn.y > 0.0 ? 6.2831853 / bn.y : 0.0;
+            float off = bn.x * sin(p.x * bk + bn.z);
+            float slope = bn.x * bk * cos(p.x * bk + bn.z);
+            vec2 pp = vec2(p.x, p.y - off);
+            if (pp.y > b.x && pp.y < b.y && pp.x > b.z && pp.x < b.w) {
+              vec2 d0 = uBandDirs[i];
+              vec2 d = normalize(vec2(d0.x - d0.y * slope, d0.x * slope + d0.y));
               vec2 q = vec2(dot(p, d), dot(p, vec2(-d.y, d.x)));
-              float edge = smoothstep(0.0, 6.0, p.y - b.x) * smoothstep(0.0, 6.0, b.y - p.y)
+              float edge = smoothstep(0.0, 6.0, pp.y - b.x) * smoothstep(0.0, 6.0, b.y - pp.y)
                 * smoothstep(0.0, 6.0, p.x - b.z) * smoothstep(0.0, 6.0, b.w - p.x);
               // Fast-moving foam streaks and a darker, choppier band show where the water runs.
               float streak = texture2D(uNormals, vec2((q.x - uTime * 7.0) / 30.0, q.y / 2.0)).r;
@@ -289,7 +300,7 @@ export class Water {
               foam = max(foam, smoothstep(0.7, 0.85, streak2) * 0.6 * edge);
               col = mix(col, col * vec3(0.7, 0.82, 0.86), edge);
               // Bright edges where it meets still water.
-              float rim = (1.0 - smoothstep(0.0, 3.0, min(min(p.y - b.x, b.y - p.y), min(p.x - b.z, b.w - p.x)))) * 0.6;
+              float rim = (1.0 - smoothstep(0.0, 3.0, min(min(pp.y - b.x, b.y - pp.y), min(p.x - b.z, b.w - p.x)))) * 0.6;
               foam = max(foam, rim * smoothstep(0.4, 0.7, streak));
             }
           }
@@ -331,8 +342,10 @@ export class Water {
     u.uWhirlCount.value = Math.min(MAX_WHIRLS, sea.whirls.length);
     const bd = u.uBands.value as THREE.Vector4[];
     const dirs = u.uBandDirs.value as THREE.Vector2[];
+    const bends = u.uBandBends.value as THREE.Vector3[];
     sea.bands.slice(0, MAX_BANDS).forEach((b, i) => {
       bd[i].set(b.z0, b.z1, b.x0, b.x1);
+      bends[i].set(b.bend?.amp ?? 0, b.bend?.len ?? 0, b.bend?.phase ?? 0);
       dirs[i].set(b.dx, b.dz).normalize();
     });
     u.uBandCount.value = Math.min(MAX_BANDS, sea.bands.length);

@@ -12,6 +12,27 @@ export interface CurrentBand {
   /** Optional east-west extent; without it the band spans the whole sea. */
   x0?: number;
   x1?: number;
+  /** Bend the band into a gentle S: its centre line moves `amp` px north and south over every `len` px east-west. */
+  bend?: { amp: number; len: number; phase?: number };
+}
+
+/** How far north (-) or south (+) a curved current's band is shifted at this x. */
+export function currentOffset(h: CurrentBand, x: number): number {
+  if (!h.bend) return 0;
+  return h.bend.amp * Math.sin((x / h.bend.len) * Math.PI * 2 + (h.bend.phase ?? 0));
+}
+
+/**
+ * Which way the water runs at this x. dx is along the band and dy across it, so
+ * on a curved band a current running along it follows the bend, and one running
+ * across it pushes square to the band.
+ */
+export function currentFlow(h: CurrentBand, x: number): { fx: number; fy: number } {
+  if (!h.bend) return { fx: h.dx, fy: h.dy };
+  const slope = h.bend.amp * Math.cos((x / h.bend.len) * Math.PI * 2 + (h.bend.phase ?? 0)) * ((Math.PI * 2) / h.bend.len);
+  const n = Math.hypot(1, slope);
+  // Tangent (1, slope) and normal (-slope, 1), both unit length.
+  return { fx: (h.dx - h.dy * slope) / n, fy: (h.dx * slope + h.dy) / n };
 }
 
 export interface Whirlpool {
@@ -327,7 +348,7 @@ export const LEGS: LegData[] = [
       // Rocks strewn across the approach to the island: weave through them to land.
       { kind: 'rocks', rocks: [{ x: 410, y: 360, r: 10 }, { x: 730, y: 350, r: 11 }, { x: 320, y: 440, r: 9 }, { x: 830, y: 460, r: 10 }, { x: 490, y: 520, r: 8 }, { x: 670, y: 560, r: 9 }, { x: 230, y: 600, r: 10 }, { x: 930, y: 620, r: 9 }, { x: 550, y: 680, r: 11 }, { x: 370, y: 740, r: 9 }, { x: 780, y: 760, r: 10 }, { x: 150, y: 500, r: 8 }, { x: 1000, y: 420, r: 9 }, { x: 610, y: 420, r: 7 }] },
       // 1. Off Gull Rock, a current shoves you east.
-      { kind: 'current', y: 6300, height: 250, dx: 1, dy: 0.1, strength: 32 },
+      { kind: 'current', y: 6300, height: 250, dx: 1, dy: 0.1, strength: 32, bend: { amp: 160, len: 1500 } },
       // Off to the right: a cliff with a wedged chest behind a field of spikes.
       { kind: 'cliff', x: 1480, y0: 4950, y1: 6000, loot: { id: 'l2-cliff', x: 1464, y: 5480 } },
       {
@@ -364,7 +385,7 @@ export const LEGS: LegData[] = [
       // 5. A second squid where the boat comes out of the gap.
       { kind: 'squid', x: 720, y: 3250, radius: 120 },
       // 6. A head current: dig in and row.
-      { kind: 'current', y: 2450, height: 300, dx: 0, dy: 1, strength: 30, x0: 0, x1: 1220 },
+      { kind: 'current', y: 2450, height: 300, dx: 0, dy: 1, strength: 30, x0: 0, x1: 1220, bend: { amp: 120, len: 1300, phase: 1.2 } },
       // 7. Two last waves from opposite sides.
       { kind: 'wave', triggerY: 1900, from: 'east', speed: 75 },
       { kind: 'wave', triggerY: 1350, from: 'north', speed: 62 },
@@ -410,7 +431,7 @@ export const LEGS: LegData[] = [
       { kind: 'whale', x: 1120, y: 2050, radius: 380, every: [6, 10] },
       { kind: 'wave', triggerY: 2700, from: 'west', speed: 70 },
       // 8. A head current to finish: row hard or go round its east end.
-      { kind: 'current', y: 1350, height: 260, dx: 0, dy: 1, strength: 28, x0: 0, x1: 1260 },
+      { kind: 'current', y: 1350, height: 260, dx: 0, dy: 1, strength: 28, x0: 0, x1: 1260, bend: { amp: 140, len: 1400, phase: 2.5 } },
     ],
     randomWaveEvery: [9, 14],
     // Open-ocean swell: twice as high, often full-size, and a side-on hit costs two planks.
@@ -457,7 +478,7 @@ export const LEGS: LegData[] = [
       { kind: 'stormcell', x: 300, y: 5000, radius: 900, speed: 9 },
       // 6. A last waterspout, and a head current to finish.
       { kind: 'spout', x: 800, y: 2250, radius: 220, speed: 34, x0: 200, x1: 1500 },
-      { kind: 'current', y: 1450, height: 260, dx: 0, dy: 1, strength: 28, x0: 380, x1: 1700 },
+      { kind: 'current', y: 1450, height: 260, dx: 0, dy: 1, strength: 28, x0: 380, x1: 1700, bend: { amp: 150, len: 1600, phase: 0.6 } },
     ],
     randomWaveEvery: [8, 12],
   },
