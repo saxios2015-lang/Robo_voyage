@@ -4,7 +4,7 @@ import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '..
 import { fishById } from '../data/fish';
 import { SHIPS, shipByGrade, tradeInValue } from '../data/ships';
 import { crewById, type CrewData } from '../data/crew';
-import { earn, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
+import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
 import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
@@ -168,6 +168,7 @@ export class IslandMode {
         ['E', '', 'Talk to people'],
         ['E', '', 'Hold to dig'],
         ['J', '', 'Fish at the water'],
+        ['X', '', 'Throw cheapest catch back'],
         ['M', '', 'Sound on / off'],
         ['Esc', '', 'Menu'],
       ])}
@@ -389,6 +390,10 @@ export class IslandMode {
       if (e.code === 'KeyE') {
         const it = this.nearest('E');
         if (it && !it.hold) it.act();
+      } else if (e.code === 'KeyX') {
+        const name = throwBackCheapest(this.save);
+        this.refreshHud();
+        this.say.say(name ? `You threw a ${name.toLowerCase()} back into the sea. <b>${this.save.hold.length}/${this.holdCap()}</b>` : 'Your hold is empty.', 2200);
       } else if (e.code === 'KeyJ') {
         this.nearest('J')?.act();
       } else if (e.code === 'Escape') {
@@ -804,7 +809,7 @@ export class IslandMode {
 
   private startFishing(): void {
     if (this.save.hold.length >= this.holdCap()) {
-      this.say.say(`Your hold is full (${this.holdCap()} fish). Sell your catch at the fish market.`);
+      this.say.say(`Your hold is full (${this.holdCap()} fish). Sell your catch at the fish market, or press <b>X</b> to throw the cheapest one back.`);
       return;
     }
     this.prompt.hide();
