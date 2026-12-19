@@ -8,7 +8,7 @@ import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData 
 import { audio } from './audio';
 import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
-import { Person, crewLook, type Look } from './people';
+import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
 import { grainTexture, inked, toon } from './toon';
 import { controlsPanel } from './hud';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
@@ -25,11 +25,13 @@ const DIG_TIME = 2;
 const SHIFT_SECONDS = 60;
 
 const LOOKS: Record<Npc['kind'], Look> = {
-  fisher: { shirt: '#3d5a6c', trousers: '#4a4436', hair: 0x6b6b6b, hat: 'straw' },
-  shipwright: { shirt: '#5a4a3a', hair: 0x2e1d12, hat: 'cap', hatColour: 0x3a3a3a, apron: 0x6b4a2a },
-  barkeep: { shirt: '#7a3a2a', hair: 0x4a2a16, apron: 0xddd5c3, skin: 0xc08a64 },
-  merchant: { shirt: '#c8b88a', trousers: '#5a3a2a', hair: 0x1a1a1a, hat: 'straw', hatColour: 0x9a6a3a, skin: 0x8a5a3a },
+  fisher: { shirt: '#3d5a6c', hair: 0x9a9a9a, hat: 'straw', beard: true, hairStyle: 'buzzed' },
+  shipwright: { shirt: '#5a4a3a', hair: 0x2e1d12, hat: 'cap', hatColour: 0x3a3a3a, beard: true },
+  barkeep: { shirt: '#7a3a2a', hair: 0x4a2a16, skin: 0xc08a64, body: 'female', hairStyle: 'long' },
+  merchant: { shirt: '#c8b88a', hair: 0x1a1a1a, hat: 'straw', hatColour: 0x9a6a3a, skin: 0x8a5a3a },
 };
+/** How each islander stands about. */
+const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle' };
 
 interface Interactable {
   x: number;
@@ -66,7 +68,7 @@ export class IslandMode {
   private save: SaveData = freshSave();
   private world: THREE.Group | null = null;
   private props: THREE.Object3D[] = [];
-  private hero = new Person({ shirt: '#7d2b26', hair: 0x2e1d12, hat: 'cap', hatColour: 0x283646 });
+  private hero = new Person(HERO_LOOK);
   private heroPos = new THREE.Vector2();
   private heroFacing = Math.PI;
   private npcs: { npc: Npc; person: Person }[] = [];
@@ -265,6 +267,7 @@ export class IslandMode {
 
     for (const npc of isle.npcs) {
       const p = new Person(LOOKS[npc.kind]);
+      p.setRest(RESTS[npc.kind]);
       const { x, z } = this.tileCentre(npc.col, npc.row);
       p.root.position.set(x, this.groundY(x, z), z);
       p.root.traverse((o) => (o.castShadow = true));
@@ -800,6 +803,7 @@ export class IslandMode {
     chest.position.set(x, this.groundY(x, z) - 0.4, z);
     this.scene.add(chest);
     this.chest = { mesh: chest, life: 2.4 };
+    this.hero.gesture('chest');
     this.popText(`+${spot.coin} coin`, new THREE.Vector3(x, this.groundY(x, z) + 1.6, z));
     const left = this.isle.digSpots.filter((s) => !this.save.dug.includes(s.id)).length;
     this.say.say(left > 0 ? `Treasure! <b>${spot.coin} coin</b>. There may be more hidden here.` : `Treasure! <b>${spot.coin} coin</b>. That feels like all of it.`);
@@ -814,8 +818,10 @@ export class IslandMode {
     }
     this.prompt.hide();
     this.keys.clear();
+    this.hero.fish(true);
     this.fishing = new Fishing('island', (r) => {
       this.fishing = null;
+      this.hero.fish(false);
       if (r.shark) {
         // A shark bite costs a visit to the island's healer.
         const fee = Math.min(this.save.coin, 10);
