@@ -627,6 +627,11 @@ class Game {
         this.shake = 0.5 + sideOn * w.strength;
         this.splash(14);
         audio.sfx('waveHit', { strength: 0.5 + 0.5 * sideOn * w.strength });
+        // Taking a wave side-on (more than about 30 degrees off the bow or stern) cracks a plank.
+        if (sideOn > 0.5 && this.invulnerable <= 0) {
+          this.damage(1);
+          if (this.hull > 0) this.hud.showBanner('Hit side-on! The hull took damage. Face the waves.', 2200);
+        }
       }
     }
     this.waves = this.waves.filter((w) => w.age < 20);
