@@ -38,13 +38,13 @@ export function fishById(id: string): FishData | undefined {
 }
 
 /**
- * What one cast brings up (stefanos's odds): 50% nothing, 25% a small fish,
- * 12% a crab, 10% a striped bass, 2% a big tuna, 1% a shark that hurts you.
+ * What one cast brings up (stefanos's odds): 33% nothing, 25% a small fish,
+ * 29% a crab, 10% a striped bass, 2% a big tuna, 1% a shark that hurts you.
  */
 export const CATCH_ODDS: { catch: string | null; chance: number }[] = [
-  { catch: null, chance: 0.5 },
+  { catch: null, chance: 0.33 },
   { catch: 'smallfish', chance: 0.25 },
-  { catch: 'crab', chance: 0.12 },
+  { catch: 'crab', chance: 0.29 },
   { catch: 'bass', chance: 0.1 },
   { catch: 'tuna', chance: 0.02 },
   { catch: 'shark', chance: 0.01 },

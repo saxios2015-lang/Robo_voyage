@@ -4,7 +4,8 @@ import { audio } from './audio';
 // The fishing minigame, drawn as an HTML panel over the 3D view so the boat keeps
 // drifting underneath at sea. Flow: cast, wait for a bite, hook it in time, then reel:
 // hold J (or Space, or press the panel) to lift the green zone, let go to drop it,
-// and keep the fish inside it until the catch meter fills.
+// and keep the fish inside it. Time inside adds up (it never drains); fill the
+// catch meter before the line timer runs out, or the fish gets away.
 
 const CSS = `
 .fish { position: fixed; right: 18px; bottom: 18px; width: 230px; height: 250px; background: linear-gradient(rgba(150,190,215,0.55), rgba(20,70,100,0.75) 38%, rgba(5,25,45,0.9)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.22); border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.4); overflow: hidden; font: 600 13px "Segoe UI", Arial, sans-serif; color: #fff; user-select: none; touch-action: none; }
@@ -17,6 +18,7 @@ const CSS = `
 .fish .fishy { position: absolute; left: 50%; width: 30px; height: 16px; margin-left: -15px; margin-top: -8px; }
 .fish .meter { position: absolute; left: 80px; top: 40px; width: 16px; height: 190px; background: rgba(0,10,20,0.55); border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; display: none; overflow: hidden; }
 .fish .meter i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#f0cf7a, #c9962e); }
+.fish .clock { position: absolute; left: 104px; right: 8px; top: 40px; font-size: 13px; color: #f0cf7a; display: none; }
 .fish .tip { position: absolute; left: 104px; right: 8px; top: 70px; font-size: 13px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
 .fish .result { position: absolute; left: 0; right: 0; top: 80px; text-align: center; font-size: 17px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); display: none; padding: 0 10px; }
 .fish .result svg { display: block; margin: 8px auto; }
@@ -51,7 +53,9 @@ export class Fishing {
   private fishPos = 0.5;
   private fishTarget = 0.5;
   private fishTimer = 0;
-  private progress = 0.3;
+  private progress = 0;
+  /** Seconds left before the fish breaks the line. */
+  private lineLeft = 0;
   private onKeyDown: (e: KeyboardEvent) => void;
   private onKeyUp: (e: KeyboardEvent) => void;
 
@@ -72,6 +76,7 @@ export class Fishing {
       <div class="line"></div><div class="ring"></div><div class="bob"></div><div class="bang">!</div>
       <div class="bar"><div class="zone"></div><div class="fishy"></div></div>
       <div class="meter"><i></i></div>
+      <div class="clock"></div>
       <div class="tip"></div>
       <div class="result"></div>`;
     document.body.append(this.el);
@@ -120,8 +125,11 @@ export class Fishing {
       this.q('.ring').style.display = 'none';
       this.q('.bar').style.display = 'block';
       this.q('.meter').style.display = 'block';
+      this.q('.clock').style.display = 'block';
+      // Tougher fish need longer in the box and give you less time.
+      this.lineLeft = [0, 16, 15, 14][this.fish!.fight];
       this.q('.title').textContent = 'Hooked! Reel it in';
-      this.q('.tip').innerHTML = 'Hold <b>J</b> to lift the green zone. Let go to drop it. Keep the fish inside!';
+      this.q('.tip').innerHTML = 'Hold <b>J</b> to raise the green box, let go to drop it. Time with the fish inside adds up. Fill the meter before time runs out!';
       this.q('.fishy').innerHTML = fishIcon(this.fish!.colour, 28);
     }
   }
@@ -137,7 +145,7 @@ export class Fishing {
       const bob = Math.sin(this.t * 3) * 3;
       this.q('.bob').style.transform = `translateY(${bob}px)`;
       if (this.t >= this.biteAt && this.catch === null) {
-        // Half the casts bring up nothing at all.
+        // A third of the casts bring up nothing at all.
         this.showResult('Nothing’s biting. Try another cast.');
       } else if (this.t >= this.biteAt) {
         this.phase = 'bite';
@@ -177,7 +185,10 @@ export class Fishing {
       }
       this.fishPos += (this.fishTarget - this.fishPos) * Math.min(1, dt * (1.2 + f.fight * 1.1));
       const inside = Math.abs(this.fishPos - this.zone) < size / 2;
-      this.progress += (inside ? 0.28 : -0.2) * dt;
+      // About 4 / 5.5 / 7 seconds inside the box in total, depending on the fish.
+      if (inside) this.progress += [0, 0.25, 0.18, 0.14][f.fight] * dt;
+      this.lineLeft -= dt;
+      this.q('.clock').textContent = `Line: ${Math.max(0, Math.ceil(this.lineLeft))}s`;
       const bar = 184;
       const zoneEl = this.q('.zone');
       zoneEl.style.height = `${size * bar}px`;
@@ -185,18 +196,18 @@ export class Fishing {
       this.q('.fishy').style.top = `${(1 - this.fishPos) * bar}px`;
       (this.q('.meter i') as HTMLElement).style.height = `${Math.max(0, Math.min(1, this.progress)) * 100}%`;
       if (this.progress >= 1) audio.sfx('catch');
-      else if (this.progress <= 0) audio.sfx('escape');
+      else if (this.lineLeft <= 0) audio.sfx('escape');
       if (this.progress >= 1) this.showResult(`Caught a ${f.name}!<br/>Worth ${f.price} coin${fishIcon(f.colour, 64)}`);
-      else if (this.progress <= 0) {
+      else if (this.lineLeft <= 0) {
         this.fish = null;
-        this.showResult('It slipped the hook.');
+        this.showResult('Out of time. It broke the line and got away.');
       }
     }
   }
 
   private showResult(html: string): void {
     this.phase = 'done';
-    for (const s of ['.bar', '.meter', '.tip', '.bob', '.line', '.ring', '.bang']) this.q(s).style.display = 'none';
+    for (const s of ['.bar', '.meter', '.clock', '.tip', '.bob', '.line', '.ring', '.bang']) this.q(s).style.display = 'none';
     this.q('.title').textContent = '';
     const r = this.q('.result');
     r.innerHTML = html;

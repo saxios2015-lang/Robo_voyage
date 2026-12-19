@@ -1,14 +1,16 @@
 import * as THREE from 'three';
+import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
 import { SHIPS, shipByGrade, tradeInValue } from '../data/ships';
 import { crewById, type CrewData } from '../data/crew';
-import { earn, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
+import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
 import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
 import { grainTexture, inked, toon } from './toon';
+import { controlsPanel } from './hud';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { HORIZON, SeaState, Water } from './water';
 import { ISLE_TILE, clouds, island, islandHeight, sky } from './world';
@@ -152,7 +154,7 @@ export class IslandMode {
       .isle-hud .stats b { font-size: 14px; letter-spacing: 0; margin-left: 6px; }
       .isle-hud .coin { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff1b0, #d4a52c 60%, #8f6b16); vertical-align: -1px; margin-right: 6px; }
       .isle-hud .name { right: 14px; top: 14px; font: italic 400 18px Georgia, serif; letter-spacing: 0.04em; text-transform: none; }
-      .isle-hud .help { left: 14px; bottom: 14px; font-weight: 500; text-transform: none; letter-spacing: 0.02em; font-size: 12px; opacity: 0.85; }
+      .isle-hud .controls { top: 62px; }
       .isle-hud .arrive { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); font: italic 400 clamp(26px, 4.5vw, 46px) Georgia, serif; text-shadow: 0 2px 14px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.8s; white-space: nowrap; }
       .isle-hud .arrive.show { opacity: 1; }
       .shift { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); display: flex; gap: 22px; background: rgba(12,20,30,0.55); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 10px 18px; font: 600 12px "Segoe UI", Arial, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: #f3f1ea; pointer-events: none; }
@@ -163,7 +165,15 @@ export class IslandMode {
     this.hud.innerHTML = `
       <div class="panel stats"><span><span class="coin"></span>Coin<b class="c">0</b></span><span>Hold<b class="h">0/3</b></span></div>
       <div class="panel name"></div>
-      <div class="panel help">Walk: WASD or arrows, or tap the ground &nbsp;·&nbsp; E: talk, hold E: dig &nbsp;·&nbsp; J: fish</div>
+      ${controlsPanel([
+        ['WASD', '', 'Walk (or tap ground)'],
+        ['E', '', 'Talk to people'],
+        ['E', '', 'Hold to dig'],
+        ['J', '', 'Fish at the water'],
+        ['X', '', 'Throw cheapest catch back'],
+        ['M', '', 'Sound on / off'],
+        ['Esc', '', 'Menu'],
+      ])}
       <div class="arrive"></div>`;
     document.body.append(this.hud);
 
@@ -383,6 +393,10 @@ export class IslandMode {
       if (e.code === 'KeyE') {
         const it = this.nearest('E');
         if (it && !it.hold) it.act();
+      } else if (e.code === 'KeyX') {
+        const name = throwBackCheapest(this.save);
+        this.refreshHud();
+        this.say.say(name ? `You threw a ${name.toLowerCase()} back into the sea. <b>${this.save.hold.length}/${this.holdCap()}</b>` : 'Your hold is empty.', 2200);
       } else if (e.code === 'KeyJ') {
         this.nearest('J')?.act();
       } else if (e.code === 'Escape') {
@@ -705,24 +719,37 @@ export class IslandMode {
   }
 
   private openBoat(): void {
-    const next = this.isle.nextLeg;
-    this.openMenu('Your boat', `${shipByGrade(this.save.shipGrade).name} · hold ${this.save.hold.length}/${this.holdCap()}`, () => [
-      {
-        title: 'Set off for the next island',
-        detail: next ? 'The route beyond here is still being charted. It opens in the next build.' : 'There is no further route from here.',
-        disabled: true,
-        pick: () => undefined,
-      },
-      {
-        title: 'Row the last leg again',
-        detail: 'Practice the crossing. Your coin and finds are kept.',
-        pick: () => {
-          window.setTimeout(() => this.hooks.sail(1), 50);
-          return 'close';
-        },
-      },
-      { title: 'Stay on the island', pick: () => 'close' },
-    ]);
+    const next = LEGS.find((l) => l.id === this.isle.nextLeg);
+    const nextIsle = next ? ISLANDS.find((i) => i.id === next.islandId) : undefined;
+    const last = LEGS.find((l) => l.islandId === this.isle.id);
+    const items = (): MenuItem[] => {
+      const list: MenuItem[] = [];
+      if (next && nextIsle) {
+        list.push({
+          title: `Set off for ${nextIsle.name}`,
+          detail: next.weather === 'storm' ? 'A storm is brewing out there, and fishermen talk of giant squid. Row hard to break free if one grabs you.' : 'The next crossing.',
+          pick: () => {
+            window.setTimeout(() => this.hooks.sail(next.id), 50);
+            return 'close';
+          },
+        });
+      } else {
+        list.push({ title: 'Set off for the next island', detail: 'The route beyond here is still being charted. It opens in a later build.', disabled: true, pick: () => undefined });
+      }
+      if (last) {
+        list.push({
+          title: 'Row the last leg again',
+          detail: 'Practice the crossing. Your coin and finds are kept.',
+          pick: () => {
+            window.setTimeout(() => this.hooks.sail(last.id), 50);
+            return 'close';
+          },
+        });
+      }
+      list.push({ title: 'Stay on the island', pick: () => 'close' });
+      return list;
+    };
+    this.openMenu('Your boat', `${shipByGrade(this.save.shipGrade).name} · hold ${this.save.hold.length}/${this.holdCap()}`, items);
   }
 
   private openPause(): void {
@@ -786,7 +813,7 @@ export class IslandMode {
 
   private startFishing(): void {
     if (this.save.hold.length >= this.holdCap()) {
-      this.say.say(`Your hold is full (${this.holdCap()} fish). Sell your catch at the fish market.`);
+      this.say.say(`Your hold is full (${this.holdCap()} fish). Sell your catch at the fish market, or press <b>X</b> to throw the cheapest one back.`);
       return;
     }
     this.prompt.hide();

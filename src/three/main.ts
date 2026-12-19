@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { LEGS, type LegData, type WaveTrigger } from '../data/legs';
+import { LEGS, type Cliff, type LegData, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
-import { clearSave, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
+import { clearSave, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
 import { Fishing } from './fishing';
@@ -10,8 +10,8 @@ import { IslandMode } from './island';
 import { shipByGrade } from '../data/ships';
 import { crewById } from '../data/crew';
 import { crewLook } from './people';
-import { HORIZON, SeaState, Water, waveHeight, type Swell } from './water';
-import { ISLE_TILE, S, clouds, island, rock, sky } from './world';
+import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
+import { ISLE_TILE, S, cliffWall, clouds, island, rock, sky, spikes, wedgedChest } from './world';
 
 // Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
@@ -20,18 +20,29 @@ import { ISLE_TILE, S, clouds, island, rock, sky } from './world';
 type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
 
 // Tuning in map units. The spec's dinghy "rowed well" is speed 1.0.
+/**
+ * Overall sea pace (stefanos: base rowing is 20% of the old speed). Every push on
+ * the boat (strokes, currents, whirlpools, waves) is scaled by it so the sea stays
+ * as hard to row against as before, just slower.
+ */
+const PACE = 0.2;
+
 const TUNE = {
-  strokeImpulse: 24,
+  strokeImpulse: 24 * PACE,
   goodRhythm: [0.28, 1.1] as const,
   forwardDrag: 0.55,
   sideDrag: 3.2,
   spinDrag: 3.0,
   turnPerStroke: 0.95,
   wobblePerStroke: 0.32,
-  strokeCost: 6,
-  staminaRegenRowing: 5,
-  staminaRegenCoasting: 22,
-  /** Once stamina hits zero the rower is out of breath until it refills to this. */
+  // Rowing is free (stefanos decided); stamina only feeds the burst.
+  /** Stamina per second while the burst key is held: a full bar lasts about 3.5 s. */
+  burstDrain: 28,
+  /** A burst rows 1.5x the base speed (stefanos decided). */
+  burstThrust: 1.5,
+  /** Stamina per second while not bursting: empty to full in about 8 s. */
+  staminaRegen: 12,
+  /** Once the burst empties the bar, it can't be used again until it refills to this. */
   recoverAt: 35,
   tiltDecay: 16,
   maxHull: 3,
@@ -91,7 +102,19 @@ class Game {
   private isle!: IslandData;
   private islandGroup: THREE.Group | null = null;
   private legObjects: THREE.Object3D[] = [];
+  /** Squid patches on this leg; `rest` is seconds until a squid can grab again. */
+  private squids: { h: Squid; patch: THREE.Mesh; rest: number }[] = [];
+  /** A squid has hold of the boat: strokes rowed so far to break free. */
+  private grab: { sq: { h: Squid; patch: THREE.Mesh; rest: number }; strokes: number; t: number } | null = null;
+  private tentacles = squidTentacles();
+  private rain = rainDrops();
+  private storm = false;
+  private flash = 0;
   private rockFoam: THREE.Object3D[] = [];
+  private cliffLoot: { h: Cliff; chest: THREE.Group }[] = [];
+  /** Drifting storm cells: where each is now, its art, and its lightning clock. */
+  private cells: { h: StormCell; x: number; dir: number; g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line; boltT: number; nextBolt: number; nextSwell: number; warned: boolean }[] = [];
+  private inCell = false;
   private save: SaveData = loadSave() ?? freshSave();
 
   // Boat state (map units)
@@ -101,6 +124,10 @@ class Game {
   private spin = 0;
   private stamina = 100;
   private exhausted = false;
+  /** The burst key is held down. */
+  private bursting = false;
+  /** 1 at the start of a burst, fading out: widens the view and splashes the bow. */
+  private burstKick = 0;
   private tilt = 0;
   private hull = TUNE.maxHull;
   private maxHull = TUNE.maxHull;
@@ -145,6 +172,9 @@ class Game {
     this.skyDome = sky(this.scene, this.renderer, this.sunDir);
     this.skyDome.scale.setScalar(2000);
     this.scene.add(this.cloudRing);
+    this.tentacles.visible = false;
+    this.rain.visible = false;
+    this.scene.add(this.tentacles, this.rain);
     this.scene.add(new THREE.HemisphereLight(0xbcd6ee, 0x1d3a52, 0.6));
     this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
@@ -175,6 +205,10 @@ class Game {
   private loadLeg(id: number): void {
     for (const o of this.legObjects) this.scene.remove(o);
     this.legObjects = [];
+    this.squids = [];
+    this.cliffLoot = [];
+    this.cells = [];
+    this.inCell = false;
     this.rockFoam = [];
     this.sea = new SeaState();
     const leg = LEGS.find((l) => l.id === id);
@@ -192,7 +226,7 @@ class Game {
     for (const h of leg.hazards) {
       if (h.kind === 'rocks') {
         for (const r of h.rocks) {
-          const m = rock(r.r * S * 1.3, seed++);
+          const m = h.spiky ? spikes(r.r * S * 1.2, seed++) : rock(r.r * S * 1.3, seed++);
           m.position.set(r.x * S, -0.2, r.y * S);
           const foam = m.getObjectByName('foam');
           if (foam) this.rockFoam.push(foam);
@@ -201,9 +235,32 @@ class Game {
       } else if (h.kind === 'whirlpool') {
         this.sea.whirls.push({ x: h.x * S, z: h.y * S, radius: h.radius * S * 0.95, depth: 3.2 });
       } else if (h.kind === 'current') {
-        this.sea.bands.push({ z0: h.y * S, z1: (h.y + h.height) * S, dx: h.dx, dz: h.dy });
+        this.sea.bands.push({ z0: h.y * S, z1: (h.y + h.height) * S, x0: (h.x0 ?? -1e5) * S, x1: (h.x1 ?? 1e5) * S, dx: h.dx, dz: h.dy });
+      } else if (h.kind === 'stormcell') {
+        const art = stormCellArt(h.radius * S);
+        add(art.g);
+        this.cells.push({ h, x: h.x, dir: Math.sign(h.speed) || 1, g: art.g, rain: art.rain, bolt: art.bolt, boltT: 0, nextBolt: 2, nextSwell: 3, warned: false });
+      } else if (h.kind === 'cliff') {
+        const wall = cliffWall((h.y1 - h.y0) * S, seed++);
+        wall.position.set(h.x * S, 0, h.y0 * S);
+        add(wall);
+        if (!this.save.loot.includes(h.loot.id)) {
+          const chest = wedgedChest();
+          chest.position.set(h.loot.x * S + 1.2, 0.2, h.loot.y * S);
+          chest.rotation.y = -Math.PI / 2;
+          add(chest);
+          this.cliffLoot.push({ h, chest });
+        }
+      } else if (h.kind === 'squid') {
+        // A dark, slowly heaving patch of water marks where it lurks.
+        const patch = new THREE.Mesh(new THREE.CircleGeometry(h.radius * S * 0.8, 40), new THREE.MeshBasicMaterial({ map: softDot(), color: 0x061018, transparent: true, opacity: 0.55, depthWrite: false }));
+        patch.rotation.x = -Math.PI / 2;
+        patch.position.set(h.x * S, 0.1, h.y * S);
+        add(patch);
+        this.squids.push({ h, patch, rest: 0 });
       }
     }
+    this.setWeather(leg.weather ?? 'clear');
     this.islandGroup = island(isle);
     this.islandGroup.position.set(leg.island.x * S, 0, leg.island.y * S);
     add(this.islandGroup);
@@ -213,12 +270,18 @@ class Game {
   private bindInput(): void {
     const left = ['KeyA', 'ArrowLeft'];
     const right = ['KeyD', 'ArrowRight'];
+    const burstKeys = ['ShiftLeft', 'ShiftRight'];
+    // One tap of Shift starts a burst; it runs until the stamina bar is empty.
+    window.addEventListener('keydown', (e) => {
+      if (!e.repeat && this.mode === 'sea' && burstKeys.includes(e.code)) this.triggerBurst();
+    });
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (this.mode !== 'sea') return;
       if (left.includes(e.code)) this.stroke('left');
       else if (right.includes(e.code)) this.stroke('right');
       else if (e.code === 'KeyJ' && this.state === 'sailing' && !this.fishing) this.startFishing();
+      else if (e.code === 'KeyX' && this.state === 'sailing' && !this.fishing) this.throwBack();
       else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
         (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
       }
@@ -233,6 +296,15 @@ class Game {
       el.addEventListener('pointerup', up);
       el.addEventListener('pointerleave', up);
     };
+    const burst = this.hud.burstButton;
+    burst.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      burst.classList.add('press');
+      this.triggerBurst();
+    });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
+      burst.addEventListener(ev, () => burst.classList.remove('press'));
+    }
     press(this.hud.oarLeft, 'left');
     press(this.hud.oarRight, 'right');
   }
@@ -247,7 +319,7 @@ class Game {
       <div class="bottom">
         <button class="go">${reached ? `Continue at ${reached.name}` : 'Set off'}</button>
         ${reached ? '<button class="new">New voyage</button>' : ''}
-        <p class="small">Row: tap A and D (or Left and Right) in turn</p>
+        <p class="small">Row: tap A and D (or Left and Right) in turn. Hold Shift to burst.</p>
       </div>
     `);
     this.overlay.querySelector('.go')!.addEventListener('click', () => (reached ? this.enterIsland(reached.id, false) : this.startSailing()));
@@ -292,9 +364,12 @@ class Game {
     this.spin = 0;
     this.stamina = 100;
     this.exhausted = false;
+    this.bursting = false;
     this.tilt = 0;
     this.hull = this.maxHull;
     this.warnedWhirls.clear();
+    this.releaseSquid();
+    for (const q of this.squids) q.rest = 0;
     this.invulnerable = 1.5;
     this.waves = [];
     this.sea.swells = [];
@@ -315,6 +390,18 @@ class Game {
 
   private stroke(side: Side): void {
     if (this.state !== 'sailing' || this.fishing) return;
+    if (this.grab) {
+      // Every stroke tugs against the tentacles; six good ones break free.
+      this.grab.strokes += 1;
+      this.shake = 0.3;
+      if (this.grab.strokes >= 6) {
+        this.hud.showBanner('You broke free!', 1600);
+        this.grab.sq.rest = 10;
+        this.releaseSquid();
+        this.vel.x += Math.sin(this.heading) * 30 * PACE;
+        this.vel.y += -Math.cos(this.heading) * 30 * PACE;
+      }
+    }
     const now = this.elapsed;
     const gap = now - this.lastStroke.time;
     const alternate = this.lastStroke.side !== null && this.lastStroke.side !== side;
@@ -325,8 +412,9 @@ class Game {
     else if (gap > TUNE.goodRhythm[1]) quality = 0.75;
     else quality = 0.35;
 
-    // Tired arms push less, and an out-of-breath rower barely moves the boat.
-    const tired = this.exhausted ? 0.08 : 0.3 + 0.7 * (this.stamina / 100);
+    // Rowing never tires you; a burst makes each stroke much stronger.
+    const tired = this.burstOn ? TUNE.burstThrust : 1;
+    if (this.burstOn) this.splash(4);
     // A bigger boat glides faster, and every hired rower pulls with you.
     const thrust = TUNE.strokeImpulse * quality * tired * this.outfit.speedMul * (1 + 0.22 * this.outfit.rowers);
     this.vel.x += Math.sin(this.heading) * thrust;
@@ -334,16 +422,9 @@ class Game {
 
     const dir = side === 'left' ? -1 : 1;
     const turn = quality === 1 ? TUNE.wobblePerStroke : TUNE.turnPerStroke;
-    this.spin += dir * turn * (this.exhausted ? 0.35 : 0.5 + 0.5 * tired);
-
-    this.stamina = Math.max(0, this.stamina - TUNE.strokeCost * (1 - 0.15 * this.outfit.rowers));
-    if (this.stamina <= 0 && !this.exhausted) {
-      this.exhausted = true;
-      this.hud.showBanner('Out of breath!', 1200);
-      audio.sfx('breath');
-    }
+    this.spin += dir * turn;
     this.boat.stroke(side);
-    audio.sfx(quality * tired > 0.5 ? 'oar' : 'oarWeak', { pan: side === 'left' ? -0.35 : 0.35 });
+    audio.sfx(quality > 0.5 ? 'oar' : 'oarWeak', { pan: side === 'left' ? -0.35 : 0.35 });
     this.lastStroke = { side, time: now };
     this.strokes++;
     if (this.strokes === 12) this.hud.hint.style.opacity = '0';
@@ -387,6 +468,7 @@ class Game {
         metres: left * 0.5,
         compass: bearing - this.heading,
         exhausted: this.exhausted,
+        bursting: this.burstOn,
         hold: `${this.save.hold.length}/${shipByGrade(this.save.shipGrade).hold}`,
       });
     }
@@ -409,18 +491,48 @@ class Game {
     this.spin *= Math.exp(-TUNE.spinDrag * dt);
     this.heading += this.spin * dt;
 
-    const coasting = this.elapsed - this.lastStroke.time > 0.7;
-    this.stamina = Math.min(100, this.stamina + (coasting ? TUNE.staminaRegenCoasting : TUNE.staminaRegenRowing) * dt);
-    if (this.exhausted && this.stamina >= TUNE.recoverAt) this.exhausted = false;
+    // Burst: hold the key to spend stamina on a surge of speed; it refills when you let go.
+    if (this.burstOn) {
+      this.stamina = Math.max(0, this.stamina - TUNE.burstDrain * (1 - 0.15 * this.outfit.rowers) * dt);
+      if (this.stamina <= 0) {
+        this.exhausted = true;
+        this.bursting = false;
+        this.hud.showBanner('Burst spent', 1200);
+        audio.sfx('breath');
+      }
+    } else {
+      this.bursting = false;
+      this.stamina = Math.min(100, this.stamina + TUNE.staminaRegen * dt);
+      if (this.exhausted && this.stamina >= TUNE.recoverAt) this.exhausted = false;
+    }
     this.tilt = Math.max(0, this.tilt - TUNE.tiltDecay * dt);
     this.invulnerable = Math.max(0, this.invulnerable - dt);
 
     for (const h of leg.hazards) {
       if (h.kind === 'current') {
-        if (this.pos.y >= h.y && this.pos.y <= h.y + h.height) {
-          this.vel.x += h.dx * h.strength * dt;
-          this.vel.y += h.dy * h.strength * dt;
+        // The water itself moves, so the boat drifts with it whichever way it points.
+        if (this.pos.y >= h.y && this.pos.y <= h.y + h.height && this.pos.x >= (h.x0 ?? -Infinity) && this.pos.x <= (h.x1 ?? Infinity)) {
+          this.pos.x += h.dx * h.strength * dt;
+          this.pos.y += h.dy * h.strength * dt;
+          if (!this.warnedWhirls.has(h)) {
+            this.warnedWhirls.add(h);
+            this.hud.showBanner(h.dy > 0.5 ? 'Strong current against you! Burst through or row round it.' : 'A current is sweeping you sideways!', 2600);
+          }
         }
+      } else if (h.kind === 'cliff') {
+        if (this.pos.y >= h.y0 && this.pos.y <= h.y1) {
+          const face = h.x - 8;
+          if (this.pos.x > face) {
+            this.pos.x = face;
+            if (this.vel.x > 0) this.vel.x *= -0.6;
+            if (this.invulnerable <= 0) {
+              this.damage(1);
+              if (this.hull > 0) this.hud.showBanner('Smashed into the cliff!', 1600);
+            }
+          }
+        }
+        const loot = this.cliffLoot.find((c) => c.h === h);
+        if (loot && Math.hypot(h.loot.x - this.pos.x, h.loot.y - this.pos.y) < 34) this.takeCliffLoot(loot);
       } else if (h.kind === 'whirlpool') {
         const dx = h.x - this.pos.x;
         const dy = h.y - this.pos.y;
@@ -434,7 +546,7 @@ class Game {
         if (d < h.core) return this.capsize('The whirlpool took you under');
         if (d < h.radius) {
           const k = 1 - d / h.radius;
-          const pull = h.pull * (0.25 + 0.75 * k);
+          const pull = h.pull * PACE * (0.25 + 0.75 * k);
           this.vel.x += (dx / d) * pull * dt + (-dy / d) * pull * 0.6 * k * dt;
           this.vel.y += (dy / d) * pull * dt + (dx / d) * pull * 0.6 * k * dt;
           this.tilt += 28 * k * dt;
@@ -457,6 +569,21 @@ class Game {
             if (this.invulnerable <= 0) this.damage(1);
           }
         }
+      } else if (h.kind === 'squid') {
+        const sq = this.squids.find((q) => q.h === h);
+        if (!sq) continue;
+        sq.rest = Math.max(0, sq.rest - dt);
+        const d = Math.hypot(h.x - this.pos.x, h.y - this.pos.y);
+        if (this.outfit.lookout && d < h.radius + 320 && !this.warnedWhirls.has(h)) {
+          this.warnedWhirls.add(h);
+          this.hud.showBanner('Lookout: something big under that dark water!', 2600);
+        }
+        if (!this.grab && sq.rest <= 0 && d < h.radius) {
+          this.grab = { sq, strokes: 0, t: 0 };
+          this.tentacles.visible = true;
+          this.hud.showBanner('A squid has the boat! Row hard to break free!', 2400);
+          this.shake = 0.8;
+        }
       } else if (h.kind === 'wave') {
         if (!this.firedWaves.has(h) && this.pos.y < h.triggerY + (this.outfit.lookout ? 260 : 0)) {
           this.firedWaves.add(h);
@@ -464,6 +591,16 @@ class Game {
         }
       }
     }
+
+    if (this.grab) {
+      // Held fast: the boat stops dead and the squid rocks it toward a capsize.
+      this.grab.t += dt;
+      this.vel.multiplyScalar(Math.exp(-4 * dt));
+      this.tilt += 26 * dt; // net +10/s after the tilt decay: about 10 s to break free
+      this.spin += Math.sin(this.grab.t * 3) * 0.6 * dt;
+    }
+
+    this.updateCells(dt);
 
     if (this.elapsed > this.nextRandomWave) {
       const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
@@ -475,9 +612,9 @@ class Game {
     }
 
     const margin = 24;
-    if (this.pos.x < margin) this.vel.x += 120 * dt;
-    if (this.pos.x > leg.width - margin) this.vel.x -= 120 * dt;
-    if (this.pos.y > leg.height - margin) this.vel.y -= 120 * dt;
+    if (this.pos.x < margin) this.vel.x += 120 * PACE * dt;
+    if (this.pos.x > leg.width - margin) this.vel.x -= 120 * PACE * dt;
+    if (this.pos.y > leg.height - margin) this.vel.y -= 120 * PACE * dt;
     this.pos.addScaledVector(this.vel, dt);
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, 4, leg.width - 4);
     this.pos.y = THREE.MathUtils.clamp(this.pos.y, 4, leg.height - 4);
@@ -526,16 +663,125 @@ class Game {
         w.hitAt = w.age;
         const sideOn = Math.abs(Math.sin(this.heading) * w.dy - -Math.cos(this.heading) * w.dx);
         this.tilt += (15 + 95 * sideOn * sideOn) * w.strength;
-        this.vel.x += w.dx * 40 * w.strength;
-        this.vel.y += w.dy * 40 * w.strength;
+        this.vel.x += w.dx * 40 * PACE * w.strength;
+        this.vel.y += w.dy * 40 * PACE * w.strength;
         this.roll += (w.dx || w.dy) * 0.6 * sideOn * w.strength;
         this.shake = 0.5 + sideOn * w.strength;
         this.splash(14);
         audio.sfx('waveHit', { strength: 0.5 + 0.5 * sideOn * w.strength });
+        // Taking a wave side-on (more than about 30 degrees off the bow or stern) cracks a plank.
+        if (sideOn > 0.5 && this.invulnerable <= 0) {
+          this.damage(1);
+          if (this.hull > 0) this.hud.showBanner('Hit side-on! The hull took damage. Face the waves.', 2200);
+        }
       }
     }
     this.waves = this.waves.filter((w) => w.age < 20);
     this.sea.swells = this.waves.map((w) => w.swell);
+  }
+
+  /** Move storm cells, and inside one: heavy swells and lightning that can hit the boat. */
+  private updateCells(dt: number): void {
+    const leg = this.leg;
+    let inside = false;
+    for (const c of this.cells) {
+      const h = c.h;
+      c.x += c.dir * Math.abs(h.speed) * dt;
+      if (c.x > leg.width + h.radius * 0.3) c.dir = -1;
+      if (c.x < -h.radius * 0.3) c.dir = 1;
+      const d = Math.hypot(c.x - this.pos.x, h.y - this.pos.y);
+      if (!c.warned && d < h.radius + 380) {
+        c.warned = true;
+        this.hud.showBanner('Storm cell ahead! Lightning and big swells inside.', 2600);
+      }
+      if (d > h.radius + 600) c.warned = false;
+      if (d < h.radius) {
+        inside = true;
+        c.nextSwell -= dt;
+        if (c.nextSwell <= 0 && this.waves.length === 0) {
+          const from = (['east', 'west', 'north'] as const)[Math.floor(Math.random() * 3)];
+          this.spawnWave(from, 65, 0.85);
+          c.nextSwell = 5 + Math.random() * 4;
+        }
+        c.nextBolt -= dt;
+        if (c.nextBolt <= 0) {
+          c.nextBolt = 3 + Math.random() * 4;
+          const hit = Math.random() < 0.3;
+          this.lightning(c, hit);
+        }
+      } else {
+        // Bolts inside the cloud, seen from a distance.
+        c.nextBolt -= dt;
+        if (c.nextBolt <= 0) {
+          c.nextBolt = 4 + Math.random() * 5;
+          this.lightning(c, false);
+        }
+      }
+    }
+    // Inside a cell the sky closes in; outside, the leg's own weather returns.
+    if (inside !== this.inCell) {
+      this.inCell = inside;
+      this.setWeather(inside ? 'storm' : leg.weather ?? 'clear');
+    }
+  }
+
+  private lightning(c: (typeof this.cells)[number], hitBoat: boolean): void {
+    const r = c.h.radius * S;
+    let tx: number;
+    let tz: number;
+    if (hitBoat) {
+      tx = this.pos.x * S;
+      tz = this.pos.y * S;
+    } else {
+      const a = Math.random() * Math.PI * 2;
+      const rr = Math.sqrt(Math.random()) * r * 0.9;
+      tx = c.x * S + Math.cos(a) * rr;
+      tz = c.h.y * S + Math.sin(a) * rr;
+    }
+    // A jagged bolt from the cloud base down to the sea.
+    const pts: number[] = [];
+    let x = tx + (Math.random() - 0.5) * 8;
+    let z = tz + (Math.random() - 0.5) * 8;
+    for (let i = 0; i <= 10; i++) {
+      const y = 46 - i * 4.6;
+      const k = i / 10;
+      x += (tx - x) * k * 0.5 + (Math.random() - 0.5) * 3;
+      z += (tz - z) * k * 0.5 + (Math.random() - 0.5) * 3;
+      pts.push(i === 10 ? tx : x, y, i === 10 ? tz : z);
+    }
+    c.bolt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    c.bolt.position.set(0, 0, 0);
+    c.bolt.visible = true;
+    c.boltT = 0.18;
+    const d = Math.hypot(tx / S - this.pos.x, tz / S - this.pos.y);
+    this.flash = Math.max(this.flash, Math.max(0.25, 1 - d / 900));
+    audio.sfx('waveHit', { strength: Math.max(0.2, 1 - d / 700) });
+    if (hitBoat && this.state === 'sailing') {
+      this.invulnerable = 0;
+      this.damage(1);
+      this.shake = 1.2;
+      if (this.hull > 0) this.hud.showBanner('Lightning struck the boat!', 2000);
+    }
+  }
+
+  /** Prise the wedged chest loose. What's inside is luck. */
+  private takeCliffLoot(c: { h: Cliff; chest: THREE.Group }): void {
+    this.cliffLoot = this.cliffLoot.filter((x) => x !== c);
+    c.chest.visible = false;
+    const roll = Math.random();
+    const coin = roll < 0.15 ? 0 : roll < 0.7 ? 30 + Math.floor(Math.random() * 31) : roll < 0.95 ? 80 + Math.floor(Math.random() * 61) : 250;
+    this.save = loadSave() ?? this.save;
+    this.save.loot.push(c.h.loot.id);
+    this.save.coin += coin;
+    this.save.stats.coinEarned += coin;
+    writeSave(this.save);
+    if (coin === 0) {
+      this.hud.showBanner('The chest is rotten and empty. Just barnacles.', 2400);
+      audio.sfx('escape');
+    } else {
+      this.hud.showBanner(coin >= 250 ? `A captain's hoard! +${coin} coin` : `Prised the chest loose: +${coin} coin`, 2600);
+      audio.sfx('treasure');
+    }
   }
 
   private damage(n: number): void {
@@ -608,14 +854,14 @@ class Game {
 
   /** At sea: stop rowing, then J casts. The boat keeps drifting while the line is out. */
   private startFishing(): void {
-    if (this.vel.length() > 15) {
+    if (this.vel.length() > 15 * PACE) {
       this.hud.showBanner('Stop rowing to fish', 1400);
       return;
     }
     this.save = loadSave() ?? this.save;
     const cap = shipByGrade(this.save.shipGrade).hold;
     if (this.save.hold.length >= cap) {
-      this.hud.showBanner('Your hold is full', 1400);
+      this.hud.showBanner('Your hold is full. X throws one back', 1800);
       return;
     }
     this.boat.setFishing(true);
@@ -633,6 +879,14 @@ class Game {
       this.save.stats.fish += 1;
       writeSave(this.save);
     });
+  }
+
+  /** X: toss the cheapest catch overboard to make room. */
+  private throwBack(): void {
+    this.save = loadSave() ?? this.save;
+    const name = throwBackCheapest(this.save);
+    this.hud.showBanner(name ? `Threw back a ${name.toLowerCase()}` : 'Your hold is empty', 1400);
+    if (name) this.splash(3);
   }
 
   private islandTarget(): { x: number; y: number } {
@@ -694,11 +948,11 @@ class Game {
     }
     const blink = this.invulnerable > 0 && this.state === 'sailing' && this.hull < this.maxHull && Math.floor(t * 10) % 2 === 0;
     this.boat.root.visible = !blink;
-    this.boat.update(dt, t, this.exhausted);
+    this.boat.update(dt, t, false);
 
     // Foam trail from the stern while moving.
     this.foamTimer -= dt;
-    if (this.state === 'sailing' && this.vel.length() > 10 && this.foamTimer <= 0) {
+    if (this.state === 'sailing' && this.vel.length() > 10 * PACE && this.foamTimer <= 0) {
       this.foamTimer = 0.035;
       const m = new THREE.Mesh(WAKE_GEO, new THREE.MeshBasicMaterial({ map: softDot(), color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
@@ -772,10 +1026,122 @@ class Game {
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.6;
     }
     this.camera.lookAt(this.camLook);
+    // A burst pulls the view wider while it lasts.
+    this.burstKick = Math.max(0, this.burstKick - dt * 2);
+    const fov = 50 + (this.burstOn ? 6 : 0) + this.burstKick * 4;
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-6 * dt));
+      this.camera.updateProjectionMatrix();
+    }
   }
 
-  private updateWorld(_dt: number): void {
+  /** Bursting right now: key held, stamina left, not waiting for the bar to refill. */
+  /** Start a burst: every stroke pulls 1.5x as hard until the stamina bar runs out. */
+  private triggerBurst(): void {
+    if (this.state !== 'sailing' || this.fishing || this.bursting) return;
+    if (this.exhausted || this.stamina < TUNE.recoverAt) {
+      this.hud.showBanner('Burst not ready yet', 1000);
+      return;
+    }
+    this.bursting = true;
+    this.burstKick = 1;
+    this.hud.showBanner('BURST! Row hard!', 1200);
+    audio.sfx('burst');
+  }
+
+  private get burstOn(): boolean {
+    return this.bursting && !this.exhausted && this.stamina > 0 && this.state === 'sailing' && !this.fishing;
+  }
+
+  private releaseSquid(): void {
+    this.grab = null;
+    this.tentacles.visible = false;
+  }
+
+  private setWeather(w: 'clear' | 'storm'): void {
+    this.storm = w === 'storm';
+    this.renderer.toneMappingExposure = this.storm ? 0.42 : 0.62;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(this.storm ? 0x5d6b78 : HORIZON);
+    fog.near = this.storm ? 90 : 180;
+    fog.far = this.storm ? 520 : 900;
+    // Overcast: a flat grey sky, no sun path on the water, greyer reflections.
+    this.skyDome.visible = !this.storm;
+    this.scene.background = this.storm ? new THREE.Color(0x5d6b78) : null;
+    this.sun.intensity = this.storm ? 1.1 : 3.2;
+    const wu = this.water.uniforms;
+    (wu.uSunColour.value as THREE.Color).setRGB(...((this.storm ? [0.08, 0.08, 0.09] : [1.0, 0.93, 0.8]) as [number, number, number]));
+    (wu.uZenith.value as THREE.Color).set(this.storm ? 0x4a5662 : ZENITH);
+    (wu.uHorizon.value as THREE.Color).set(this.storm ? 0x5d6b78 : HORIZON);
+    wu.uFogNear.value = fog.near;
+    wu.uFogFar.value = fog.far;
+    this.rain.visible = this.storm;
+    this.cloudRing.visible = !this.storm;
+  }
+
+  private updateWorld(dt: number): void {
     const b = this.boat.root.position;
+    // Wedged chests glint so they catch the eye from far off.
+    for (const c of this.cliffLoot) {
+      const g = c.chest.getObjectByName('glint') as THREE.Sprite | undefined;
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 3.1);
+      if (g) g.scale.setScalar(2 + pulse * 2.5);
+      const l = c.chest.getObjectByName('glintLight') as THREE.PointLight | undefined;
+      if (l) l.intensity = 3 + pulse * 6;
+    }
+    // Storm cells drift; their rain falls and bolts fade.
+    for (const c of this.cells) {
+      c.g.position.set(c.x * S, 0, c.h.y * S);
+      const pos = c.rain.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i += 2) {
+        let y = pos.getY(i) - 40 * dt;
+        if (y < -1) y += 40;
+        pos.setY(i, y);
+        pos.setY(i + 1, y + 1.6);
+      }
+      pos.needsUpdate = true;
+      if (c.boltT > 0) {
+        c.boltT -= dt;
+        // The bolt is in world space; undo the group offset.
+        c.bolt.position.set(-c.x * S, 0, -c.h.y * S);
+        if (c.boltT <= 0) c.bolt.visible = false;
+      }
+    }
+    if (!this.storm && this.flash > 0) {
+      this.flash = Math.max(0, this.flash - dt * 3);
+      this.renderer.toneMappingExposure = 0.62 + this.flash * 0.6;
+    }
+    // Squid tentacles curl up around the boat while it holds on.
+    if (this.grab) {
+      this.tentacles.position.copy(b);
+      this.tentacles.rotation.y = this.boat.root.rotation.y;
+      const rise = Math.min(1, this.grab.t * 2);
+      this.tentacles.children.forEach((c, i) => {
+        c.position.y = -2.6 + rise * 2.4 + Math.sin(this.elapsed * 2.4 + i) * 0.15;
+        c.rotation.z = (c.userData.lean as number) + Math.sin(this.elapsed * 1.8 + i * 1.7) * 0.18;
+      });
+    }
+    for (const q of this.squids) {
+      (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
+      q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
+    }
+    if (this.storm && this.state !== 'title') {
+      // Rain falls in a box that travels with the camera; lightning now and then.
+      this.rain.position.copy(this.camera.position);
+      const pos = this.rain.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        let y = pos.getY(i) - 38 * dt;
+        if (y < -12) y += 30;
+        pos.setY(i, y);
+      }
+      pos.needsUpdate = true;
+      this.flash = Math.max(0, this.flash - dt * 3);
+      if (Math.random() < dt * 0.06) {
+        this.flash = 1;
+        audio.sfx('waveHit', { strength: 0.4 });
+      }
+      this.renderer.toneMappingExposure = 0.42 + this.flash * 0.9;
+    }
     this.water.update(this.elapsed, b, this.sea);
     this.cloudRing.position.set(b.x, 0, b.z);
     this.sun.position.copy(b).addScaledVector(this.sunDir, 120);
@@ -843,3 +1209,100 @@ class Game {
 }
 
 new Game();
+
+/** Four curling tentacles that rise out of the sea around a grabbed boat. */
+function squidTentacles(): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x7a2f3f, roughness: 0.35, metalness: 0 });
+  const spots: [number, number, number][] = [
+    [-1.2, -1.0, 0.35],
+    [1.2, -0.6, -0.35],
+    [-1.1, 1.2, 0.25],
+    [1.15, 1.4, -0.3],
+  ];
+  for (const [x, z, lean] of spots) {
+    const side = Math.sign(x);
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.1 * side, 0.9, 0),
+      new THREE.Vector3(-0.15 * side, 1.7, 0.1),
+      new THREE.Vector3(-0.55 * side, 2.2, 0.15),
+      new THREE.Vector3(-0.8 * side, 2.0, 0.2),
+    ]);
+    const geo = new THREE.TubeGeometry(curve, 24, 0.13, 8, false);
+    // Taper toward the tip.
+    const p = geo.attributes.position as THREE.BufferAttribute;
+    const pts = curve.getSpacedPoints(24);
+    for (let i = 0; i < p.count; i++) {
+      const seg = Math.floor(i / 9);
+      const k = 1 - Math.min(24, seg) / 24;
+      const c = pts[Math.min(24, seg)];
+      p.setXYZ(i, c.x + (p.getX(i) - c.x) * (0.25 + 0.75 * k), c.y + (p.getY(i) - c.y) * (0.25 + 0.75 * k), c.z + (p.getZ(i) - c.z) * (0.25 + 0.75 * k));
+    }
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, -2.6, z);
+    m.userData.lean = lean;
+    m.castShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
+/** Rain streaks in a 40 x 30 x 40 box around the camera. */
+function rainDrops(): THREE.LineSegments {
+  const n = 1400;
+  const pos = new Float32Array(n * 6);
+  for (let i = 0; i < n; i++) {
+    const x = (Math.random() - 0.5) * 40;
+    const y = Math.random() * 30 - 12;
+    const z = (Math.random() - 0.5) * 40;
+    pos.set([x, y, z, x - 0.05, y + 0.7, z], i * 6);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const r = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xb8c4cf, transparent: true, opacity: 0.35 }));
+  r.frustumCulled = false;
+  return r;
+}
+
+/** A storm cell's art: a dark cloud mass, a curtain of rain under it, and a bolt line. */
+function stormCellArt(r: number): { g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line } {
+  const g = new THREE.Group();
+  const tex = softDot();
+  for (let i = 0; i < 46; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rr = Math.sqrt(Math.random()) * r * 0.95;
+    const shade = 0.16 + Math.random() * 0.14;
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(shade, shade * 1.05, shade * 1.15), transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
+    m.position.set(Math.cos(a) * rr, 44 + Math.random() * 14, Math.sin(a) * rr);
+    m.scale.set(r * (0.45 + Math.random() * 0.35), r * (0.22 + Math.random() * 0.15), 1);
+    g.add(m);
+  }
+  const n = 2400;
+  const pts = new Float32Array(n * 6);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rr = Math.sqrt(Math.random()) * r * 0.85;
+    const x = Math.cos(a) * rr;
+    const z = Math.sin(a) * rr;
+    const y = Math.random() * 40;
+    pts.set([x, y, z, x - 0.15, y + 1.6, z], i * 6);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+  const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaab8c4, transparent: true, opacity: 0.45, fog: false }));
+  rain.frustumCulled = false;
+  g.add(rain);
+  // A soft dark shadow on the water under the cloud.
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshBasicMaterial({ map: tex, color: 0x0a1218, transparent: true, opacity: 0.5, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.3;
+  shadow.scale.setScalar(1.4);
+  g.add(shadow);
+  const bolt = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xf4f6ff, fog: false }));
+  bolt.visible = false;
+  bolt.frustumCulled = false;
+  g.add(bolt);
+  return { g, rain, bolt };
+}
