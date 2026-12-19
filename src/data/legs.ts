@@ -77,6 +77,15 @@ export interface StormCell {
 
 export type Hazard = CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell;
 
+export interface Pickup {
+  id: string;
+  kind: 'crate' | 'barrel' | 'bottle';
+  x: number;
+  y: number;
+  /** For a bottle: the torn map piece inside. */
+  map?: string;
+}
+
 export interface LegData {
   id: number;
   width: number;
@@ -92,11 +101,32 @@ export interface LegData {
   from: string;
   /** The ship going down where the voyage begins (leg 1 only). */
   wreck?: { x: number; y: number };
+  /** A fog bank across the route between y0 and y1 (map px): the chart blurs and gulls and surf guide you. */
+  fog?: { y0: number; y1: number };
+  /** Things adrift to row up to and grab: wreckage from your ship, and a message in a bottle. */
+  pickups?: Pickup[];
   /** Past this y (map px), a giant squid glides by under the boat, once per crossing. */
   squidPass?: { y: number };
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
+
+// Wreckage from your own ship, drifted on ahead of you past the storm.
+const PICKUPS_1: Pickup[] = [
+  { id: 'l1-crate-a', kind: 'crate', x: 520, y: 1880 },
+  { id: 'l1-barrel-a', kind: 'barrel', x: 930, y: 1760 },
+  { id: 'l1-crate-b', kind: 'crate', x: 760, y: 1620 },
+  { id: 'l1-barrel-b', kind: 'barrel', x: 420, y: 1460 },
+  { id: 'l1-crate-c', kind: 'crate', x: 1010, y: 1330 },
+  { id: 'l1-bottle', kind: 'bottle', x: 600, y: 1250, map: 'map-1' },
+];
+
+const PICKUPS_2: Pickup[] = [
+  { id: 'l2-crate-a', kind: 'crate', x: 700, y: 2050 },
+  { id: 'l2-barrel-a', kind: 'barrel', x: 360, y: 1700 },
+  { id: 'l2-crate-b', kind: 'crate', x: 880, y: 1520 },
+  { id: 'l2-barrel-b', kind: 'barrel', x: 560, y: 1300 },
+];
 
 export const LEGS: LegData[] = [
   {
@@ -107,9 +137,13 @@ export const LEGS: LegData[] = [
     islandId: 1,
     island: { x: 600, y: 160 },
     squidPass: { y: 1100 },
+    fog: { y0: 1180, y1: 1850 },
+    pickups: PICKUPS_1,
     from: 'The wreck',
     wreck: { x: 790, y: 5740 },
     hazards: [
+      // Rocks strewn across the approach to the island: weave through them to land.
+      { kind: 'rocks', rocks: [{ x: 560, y: 360, r: 10 }, { x: 880, y: 350, r: 11 }, { x: 470, y: 440, r: 9 }, { x: 980, y: 460, r: 10 }, { x: 640, y: 520, r: 8 }, { x: 820, y: 560, r: 9 }, { x: 380, y: 600, r: 10 }, { x: 1080, y: 620, r: 9 }, { x: 700, y: 680, r: 11 }, { x: 520, y: 740, r: 9 }, { x: 930, y: 760, r: 10 }, { x: 300, y: 500, r: 8 }, { x: 1150, y: 420, r: 9 }, { x: 760, y: 420, r: 7 }] },
       // 1. A side current: cut across it at an angle.
       { kind: 'current', y: 4950, height: 220, dx: -1, dy: 0.15, strength: 30 },
       // Off to the right: a cliff with something glinting at its foot, behind spikes.
@@ -153,9 +187,13 @@ export const LEGS: LegData[] = [
     islandId: 2,
     island: { x: 450, y: 160 },
     squidPass: { y: 1100 },
+    fog: { y0: 1180, y1: 1800 },
+    pickups: PICKUPS_2,
     from: 'Gull Rock',
     weather: 'storm',
     hazards: [
+      // Rocks strewn across the approach to the island: weave through them to land.
+      { kind: 'rocks', rocks: [{ x: 410, y: 360, r: 10 }, { x: 730, y: 350, r: 11 }, { x: 320, y: 440, r: 9 }, { x: 830, y: 460, r: 10 }, { x: 490, y: 520, r: 8 }, { x: 670, y: 560, r: 9 }, { x: 230, y: 600, r: 10 }, { x: 930, y: 620, r: 9 }, { x: 550, y: 680, r: 11 }, { x: 370, y: 740, r: 9 }, { x: 780, y: 760, r: 10 }, { x: 150, y: 500, r: 8 }, { x: 1000, y: 420, r: 9 }, { x: 610, y: 420, r: 7 }] },
       // 1. Off Gull Rock, a current shoves you east.
       { kind: 'current', y: 6300, height: 250, dx: 1, dy: 0.1, strength: 32 },
       // Off to the right: a cliff with a wedged chest behind a field of spikes.

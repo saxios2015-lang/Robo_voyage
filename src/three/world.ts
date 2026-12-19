@@ -506,3 +506,64 @@ export function island(isle: IslandData): THREE.Group {
   }
   return g;
 }
+
+// ------------------------------------------------------------------ adrift
+
+/** A crate, barrel or corked bottle adrift, with a soft glint so it catches the eye. */
+export function adrift(kind: 'crate' | 'barrel' | 'bottle'): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5432, roughness: 0.85, map: woodTexture('#7a5432', 6, 'adrift') });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.5, metalness: 0.7 });
+  if (kind === 'crate') {
+    const box = inked(new THREE.BoxGeometry(1.3, 1.0, 1.3), wood);
+    box.position.y = 0.1;
+    box.rotation.set(0.12, 0.6, -0.08);
+    for (const y of [-0.3, 0.3]) {
+      const slat = inked(new THREE.BoxGeometry(1.34, 0.12, 1.34), new THREE.MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.9 }));
+      slat.position.y = y;
+      box.add(slat);
+    }
+    g.add(box);
+  } else if (kind === 'barrel') {
+    const body = inked(new THREE.CylinderGeometry(0.62, 0.62, 1.5, 16), wood);
+    body.scale.set(1, 1, 1);
+    body.rotation.z = Math.PI / 2;
+    body.rotation.y = 0.4;
+    for (const x of [-0.5, 0, 0.5]) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.63, 0.04, 6, 20), iron);
+      hoop.rotation.y = Math.PI / 2;
+      hoop.position.set(0, x, 0);
+      body.add(hoop);
+    }
+    g.add(body);
+  } else {
+    const glass = new THREE.MeshStandardMaterial({ color: 0x3d7a4a, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.8 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.55, 12), glass);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 0.22, 10), glass);
+    neck.position.y = 0.38;
+    const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0xa07850, roughness: 0.9 }));
+    cork.position.y = 0.52;
+    const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.4, 8), new THREE.MeshStandardMaterial({ color: 0xe8dcb4, roughness: 1 }));
+    const b = new THREE.Group();
+    b.add(body, neck, cork, paper);
+    b.rotation.z = Math.PI / 2.3;
+    b.scale.setScalar(1.6);
+    g.add(b);
+  }
+  // A glint sprite that pulses so it can be spotted from a distance.
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const grd = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,250,220,1)');
+  grd.addColorStop(0.25, 'rgba(255,230,150,0.6)');
+  grd.addColorStop(1, 'rgba(255,220,120,0)');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.8 }));
+  glint.name = 'glint';
+  glint.position.y = 1.2;
+  g.add(glint);
+  return g;
+}

@@ -67,9 +67,12 @@ export class Fishing {
 
   constructor(
     private where: 'island' | 'sea',
+    /** A baited hook: a cast that would come up empty gets a second roll. */
+    baited: boolean,
     private onDone: (r: FishingResult) => void,
   ) {
     this.catch = rollCatch(where);
+    if (baited && this.catch === null) this.catch = rollCatch(where);
     if (!document.getElementById('fish-css')) {
       const s = document.createElement('style');
       s.id = 'fish-css';

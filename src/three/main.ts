@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LEGS, type Cliff, type LegData, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
+import { LEGS, type Cliff, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
 import { clearSave, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
@@ -12,7 +12,7 @@ import { crewById } from '../data/crew';
 import { crewLook } from './people';
 import { DeepSquid } from './leviathan';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
-import { ISLE_TILE, S, cliffWall, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
+import { ISLE_TILE, S, adrift, cliffWall, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
 // Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
@@ -119,6 +119,14 @@ class Game {
   private flash = 0;
   private rockFoam: THREE.Object3D[] = [];
   private cliffLoot: { h: Cliff; chest: THREE.Group }[] = [];
+  /** Wreckage and bottles adrift on this leg that haven't been picked up. */
+  private adrift: { p: Pickup; g: THREE.Group }[] = [];
+  /** How thick the fog bank is around the boat right now, 0..1. */
+  private fogAmt = 0;
+  private fogShown = false;
+  private fogDome: THREE.Mesh | null = null;
+  private nextFogCall = 0;
+  private fogBase = { near: 180, far: 900, colour: new THREE.Color(HORIZON) };
   /** Drifting storm cells: where each is now, its art, and its lightning clock. */
   private cells: { h: StormCell; x: number; dir: number; g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line; boltT: number; nextBolt: number; nextSwell: number; warned: boolean }[] = [];
   private inCell = false;
@@ -217,6 +225,8 @@ class Game {
     this.legObjects = [];
     this.squids = [];
     this.cliffLoot = [];
+    this.adrift = [];
+    this.fogAmt = 0;
     this.cells = [];
     this.inCell = false;
     this.deep.stop();
@@ -274,6 +284,13 @@ class Game {
         add(patch);
         this.squids.push({ h, patch, rest: 0 });
       }
+    }
+    for (const p of leg.pickups ?? []) {
+      if (this.save.loot.includes(p.id)) continue;
+      const g = adrift(p.kind);
+      g.position.set(p.x * S, 0, p.y * S);
+      add(g);
+      this.adrift.push({ p, g });
     }
     if (leg.wreck) {
       const w = shipwreck();
@@ -518,6 +535,7 @@ class Game {
           leg: this.leg,
           cells: this.cells.map((c) => ({ x: c.x, y: c.h.y, radius: c.h.radius })),
           loot: this.cliffLoot.map((c) => c.h.loot),
+          adrift: this.adrift.filter((a) => a.p.kind !== 'bottle').map((a) => a.p),
           islandName: this.isle.name,
         },
         this.elapsed,
@@ -652,6 +670,14 @@ class Game {
     }
 
     this.updateCells(dt);
+
+    // Row up to wreckage or a bottle to haul it aboard.
+    for (const a of this.adrift) {
+      if (Math.hypot(a.p.x - this.pos.x, a.p.y - this.pos.y) < 24) {
+        this.takePickup(a);
+        break;
+      }
+    }
 
     // Set piece: past the storm, with the island in sight, something vast glides under the boat.
     if (!this.deepDone && leg.squidPass && this.pos.y < leg.squidPass.y && !this.inCell) this.summonDeep();
@@ -818,6 +844,129 @@ class Game {
     }
   }
 
+  /**
+   * Haul wreckage or a bottle aboard. Crates and barrels from your ship hold a
+   * few coins, a spare plank to patch the hull, or bait; a bottle holds a torn map.
+   */
+  private takePickup(a: { p: Pickup; g: THREE.Group }): void {
+    this.adrift = this.adrift.filter((x) => x !== a);
+    a.g.visible = false;
+    this.save = loadSave() ?? this.save;
+    this.save.loot.push(a.p.id);
+    if (a.p.kind === 'bottle') {
+      if (a.p.map && !this.save.maps.includes(a.p.map)) this.save.maps.push(a.p.map);
+      writeSave(this.save);
+      audio.sfx('treasure');
+      this.hud.showBanner('A message in a bottle: a torn map, an X on the next island!', 3200);
+      return;
+    }
+    const what = a.p.kind === 'crate' ? 'crate' : 'barrel';
+    const roll = Math.random();
+    if (roll < 0.3 && this.hull < this.maxHull) {
+      this.hull += 1;
+      audio.sfx('dig');
+      this.hud.showBanner(`A spare plank in the ${what}. Hull patched (+1)`, 2400);
+    } else if (roll < 0.6) {
+      const n = 2 + Math.floor(Math.random() * 2);
+      this.save.bait += n;
+      audio.sfx('clam');
+      this.hud.showBanner(`Bait in the ${what}: ${n} baited casts (fewer empty hooks)`, 2600);
+    } else {
+      const coin = 5 + Math.floor(Math.random() * 16);
+      this.save.coin += coin;
+      this.save.stats.coinEarned += coin;
+      audio.sfx('coin');
+      this.hud.showBanner(`Your ship's ${what}! +${coin} coin`, 2200);
+    }
+    writeSave(this.save);
+  }
+
+  /** Thicken or thin the fog bank and steer the player by sound while inside it. */
+  private updateFog(dt: number): void {
+    const f = this.leg.fog;
+    const inside = !!f && this.state === 'sailing' && this.pos.y < f.y1 && this.pos.y > f.y0;
+    // Thickens over a few seconds at the edge of the bank.
+    const edge = f ? Math.min(1, Math.min(this.pos.y - f.y0, f.y1 - this.pos.y) / 120) : 0;
+    const target = inside ? Math.max(0.15, edge) : 0;
+    this.fogAmt += (target - this.fogAmt) * (1 - Math.exp(-1.5 * dt));
+    if (this.fogAmt < 0.005 && target === 0) {
+      if (this.fogShown) {
+        this.fogShown = false;
+        this.fogAmt = 0;
+        this.setWeather(this.storm ? 'storm' : this.leg.weather ?? 'clear');
+        this.hud.chart.setFog(0);
+        for (const o of this.legObjects) {
+          if (o.userData.fogHidden) {
+            o.visible = true;
+            o.userData.fogHidden = false;
+          }
+        }
+        if (this.fogDome) this.fogDome.visible = false;
+      }
+      return;
+    }
+    if (!this.fogShown) {
+      this.fogShown = true;
+      this.hud.showBanner('A fog bank. Listen for the gulls and the surf', 3000);
+      this.nextFogCall = this.elapsed + 2;
+    }
+    const a = this.fogAmt;
+    const fog = this.scene.fog as THREE.Fog;
+    const grey = new THREE.Color(0xb9c2c7);
+    fog.near = THREE.MathUtils.lerp(this.fogBase.near, 4, a);
+    fog.far = THREE.MathUtils.lerp(this.fogBase.far, 55, a);
+    fog.color.copy(this.fogBase.colour).lerp(grey, a);
+    const wu = this.water.uniforms;
+    wu.uFogNear.value = fog.near;
+    wu.uFogFar.value = fog.far;
+    (wu.uHorizon.value as THREE.Color).copy(fog.color);
+    // The sun is hidden in the murk: no glitter path on the water.
+    (wu.uSunColour.value as THREE.Color).setRGB(...((this.storm ? [0.08, 0.08, 0.09] : [1.0, 0.93, 0.8]) as [number, number, number])).multiplyScalar(1 - 0.92 * a);
+    this.sun.intensity = (this.storm ? 1.1 : 3.2) * (1 - 0.5 * a);
+    // A grey dome behind everything, tone-mapped like the fogged sea so the two meet without
+    // a seam. The background clear colour isn't tone-mapped, so it is darkened to match.
+    if (!this.fogDome) {
+      this.fogDome = new THREE.Mesh(
+        new THREE.SphereGeometry(240, 24, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, fog: false, transparent: true, depthWrite: false }),
+      );
+      this.fogDome.renderOrder = -100;
+      this.fogDome.frustumCulled = false;
+      this.scene.add(this.fogDome);
+    }
+    const dm = this.fogDome.material as THREE.MeshBasicMaterial;
+    dm.color.copy(fog.color);
+    dm.opacity = Math.min(1, a * 1.6);
+    this.fogDome.visible = true;
+    this.fogDome.position.copy(this.camera.position);
+    this.skyDome.visible = !this.storm && a < 0.6;
+    this.cloudRing.visible = !this.storm && a < 0.35;
+    this.hud.chart.setFog(a);
+    // Thick fog swallows everything past arm's length. Far objects are hidden outright:
+    // fogged materials are tone-mapped differently from the sea and would show as pale cut-outs.
+    const cam = this.camera.position;
+    for (const o of this.legObjects) {
+      const far = a > 0.5 && Math.hypot(o.position.x - cam.x, o.position.z - cam.z) > 90;
+      if (far && o.visible) {
+        o.visible = false;
+        o.userData.fogHidden = true;
+      } else if (!far && o.userData.fogHidden) {
+        o.visible = true;
+        o.userData.fogHidden = false;
+      }
+    }
+    // Gulls cry over the island and surf breaks on it: pan them toward it.
+    if (inside && this.elapsed > this.nextFogCall) {
+      const cx = this.leg.island.x + 120;
+      const cy = this.leg.island.y + 68;
+      const rel = Math.atan2(cx - this.pos.x, -(cy - this.pos.y)) - this.heading;
+      const pan = Math.max(-1, Math.min(1, Math.sin(rel)));
+      const near = 1 - Math.min(1, Math.hypot(cx - this.pos.x, cy - this.pos.y) / 1800);
+      audio.sfx(Math.random() < 0.6 ? 'gull' : 'surf', { pan, strength: 0.5 + near * 0.8 });
+      this.nextFogCall = this.elapsed + 1.8 + Math.random() * 1.6;
+    }
+  }
+
   /** Prise the wedged chest loose. What's inside is luck. */
   private takeCliffLoot(c: { h: Cliff; chest: THREE.Group }): void {
     this.cliffLoot = this.cliffLoot.filter((x) => x !== c);
@@ -929,8 +1078,14 @@ class Game {
     this.boat.setFishing(true);
     // Island shallows only hold crabs and small fish; the big ones are out in the ocean.
     const shallows = Math.hypot(this.pos.x - (this.leg.island.x + 120), this.pos.y - (this.leg.island.y + 68)) < SHALLOWS_RANGE;
+    const baited = this.save.bait > 0;
+    if (baited) {
+      this.save.bait--;
+      writeSave(this.save);
+    }
     if (shallows) this.hud.showBanner('Shallow water: only crabs and small fish here', 1800);
-    this.fishing = new Fishing(shallows ? 'island' : 'sea', (r) => {
+    else if (baited) this.hud.showBanner(`Baited hook. ${this.save.bait} bait left`, 1600);
+    this.fishing = new Fishing(shallows ? 'island' : 'sea', baited, (r) => {
       this.fishing = null;
       this.boat.setFishing(false);
       if (r.shark && this.state === 'sailing') {
@@ -1152,12 +1307,21 @@ class Game {
     (wu.uHorizon.value as THREE.Color).set(this.storm ? 0x5d6b78 : HORIZON);
     wu.uFogNear.value = fog.near;
     wu.uFogFar.value = fog.far;
+    this.fogBase = { near: fog.near, far: fog.far, colour: fog.color.clone() };
     this.rain.visible = this.storm;
     this.cloudRing.visible = !this.storm;
   }
 
   private updateWorld(dt: number): void {
     const b = this.boat.root.position;
+    this.updateFog(dt);
+    for (const a of this.adrift) {
+      const p = a.g.position;
+      p.y = waveHeight(p.x, p.z, this.elapsed, this.sea) - 0.15;
+      a.g.rotation.y += dt * 0.15;
+      const glint = a.g.getObjectByName('glint') as THREE.Sprite | undefined;
+      if (glint) glint.scale.setScalar(1.6 + (0.5 + 0.5 * Math.sin(this.elapsed * 2.6 + p.x)) * 2.2);
+    }
     // Wedged chests glint so they catch the eye from far off.
     for (const c of this.cliffLoot) {
       const g = c.chest.getObjectByName('glint') as THREE.Sprite | undefined;

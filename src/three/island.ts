@@ -208,7 +208,17 @@ export class IslandMode {
       a.textContent = `You reached ${isle.name}`;
       a.classList.add('show');
       window.setTimeout(() => a.classList.remove('show'), 3200);
-      window.setTimeout(() => this.say.say('Look for a cracked <b>X</b> in the sand and hold <b>E</b> to dig. People here have work and wares too.', 5200), 3600);
+      const mapped = this.spots().find((sp) => sp.needsMap && !this.save.dug.includes(sp.id));
+      window.setTimeout(
+        () =>
+          this.say.say(
+            mapped
+              ? 'Your torn map marks an <b>X</b> on this island. Find it in the sand and hold <b>E</b> to dig.'
+              : 'Look for a cracked <b>X</b> in the sand and hold <b>E</b> to dig. People here have work and wares too.',
+            5200,
+          ),
+        3600,
+      );
     }
   }
 
@@ -235,7 +245,7 @@ export class IslandMode {
 
     this.placeBoat();
 
-    for (const spot of isle.digSpots) {
+    for (const spot of this.spots()) {
       if (this.save.dug.includes(spot.id)) {
         this.addHole(spot.col, spot.row);
         continue;
@@ -474,7 +484,7 @@ export class IslandMode {
 
   private onDigSpot(): boolean {
     const t = this.tileAt(this.heroPos.x, this.heroPos.y);
-    return this.isle.digSpots.some((s) => s.col === t.col && s.row === t.row && !this.save.dug.includes(s.id));
+    return this.spots().some((s) => s.col === t.col && s.row === t.row && !this.save.dug.includes(s.id));
   }
 
   /** Your boat, pulled up on the beach bow onto the sand, with your crew standing by. */
@@ -768,8 +778,13 @@ export class IslandMode {
 
   // ---------------------------------------------------------------- digging
 
+  /** Dig spots on this island, leaving out any marked only on a torn map not yet found. */
+  private spots(): DigSpot[] {
+    return this.isle.digSpots.filter((s) => !s.needsMap || this.save.maps.includes(s.needsMap));
+  }
+
   private finishDig(col: number, row: number): void {
-    const spot = this.isle.digSpots.find((s) => s.col === col && s.row === row && !this.save.dug.includes(s.id));
+    const spot = this.spots().find((s) => s.col === col && s.row === row && !this.save.dug.includes(s.id));
     const { x, z } = spot ? this.tileCentre(col, row) : { x: this.heroPos.x, z: this.heroPos.y };
     this.addHole(col, row, x, z);
     audio.sfx('sand');
@@ -805,7 +820,11 @@ export class IslandMode {
     this.chest = { mesh: chest, life: 2.4 };
     this.hero.gesture('chest');
     this.popText(`+${spot.coin} coin`, new THREE.Vector3(x, this.groundY(x, z) + 1.6, z));
-    const left = this.isle.digSpots.filter((s) => !this.save.dug.includes(s.id)).length;
+    const left = this.spots().filter((s) => !this.save.dug.includes(s.id)).length;
+    if (spot.needsMap) {
+      this.say.say(`The spot on the torn map! <b>${spot.coin} coin</b> in an old chest.`);
+      return;
+    }
     this.say.say(left > 0 ? `Treasure! <b>${spot.coin} coin</b>. There may be more hidden here.` : `Treasure! <b>${spot.coin} coin</b>. That feels like all of it.`);
   }
 
@@ -819,7 +838,13 @@ export class IslandMode {
     this.prompt.hide();
     this.keys.clear();
     this.hero.fish(true);
-    this.fishing = new Fishing('island', (r) => {
+    const baited = this.save.bait > 0;
+    if (baited) {
+      this.save.bait--;
+      writeSave(this.save);
+      this.say.say(`Baited hook. ${this.save.bait} bait left.`, 1600);
+    }
+    this.fishing = new Fishing('island', baited, (r) => {
       this.fishing = null;
       this.hero.fish(false);
       if (r.shark) {

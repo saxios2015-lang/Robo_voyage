@@ -11,6 +11,8 @@ export interface DigSpot {
   coin: number;
   /** 'x' shows a cracked X in the sand; 'glint' only sparkles now and then. */
   clue: 'x' | 'glint';
+  /** Only there once this torn map piece (from a message in a bottle) has been found. */
+  needsMap?: string;
 }
 
 export interface Npc {
@@ -137,6 +139,8 @@ export const ISLANDS: IslandData[] = [
       { id: 'i2-x', col: 6, row: 9, coin: 90, clue: 'x' },
       { id: 'i2-ridge', col: 22, row: 5, coin: 70, clue: 'glint' },
       { id: 'i2-marsh', col: 15, row: 10, coin: 60, clue: 'glint' },
+      // Marked on the torn map from the bottle adrift on leg 1.
+      { id: 'i2-bottle', col: 23, row: 4, coin: 150, clue: 'x', needsMap: 'map-1' },
     ],
     npcs: [
       { id: 'fisher2', col: 8, row: 12, kind: 'fisher', lines: ['Fisher: The clams here are fat. Want a shift?'] },
