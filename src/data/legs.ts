@@ -265,6 +265,7 @@ const PICKUPS_3: Pickup[] = [
 
 const PICKUPS_2: Pickup[] = [
   { id: 'l2-crate-a', kind: 'crate', x: 700, y: 2050 },
+  { id: 'l2-crate-needles', kind: 'crate', x: 1350, y: 5480 },
   { id: 'l2-barrel-a', kind: 'barrel', x: 360, y: 1700 },
   { id: 'l2-crate-b', kind: 'crate', x: 880, y: 1520 },
   { id: 'l2-barrel-b', kind: 'barrel', x: 560, y: 1300 },
@@ -355,21 +356,21 @@ export const LEGS: LegData[] = [
     weather: 'storm',
     hazards: [
       // Rocks strewn across the approach to the island: weave through them to land.
-      { kind: 'rocks', rocks: [{ x: 410, y: 360, r: 10 }, { x: 730, y: 350, r: 11 }, { x: 320, y: 440, r: 9 }, { x: 830, y: 460, r: 10 }, { x: 490, y: 520, r: 8 }, { x: 670, y: 560, r: 9 }, { x: 230, y: 600, r: 10 }, { x: 930, y: 620, r: 9 }, { x: 550, y: 680, r: 11 }, { x: 370, y: 740, r: 9 }, { x: 780, y: 760, r: 10 }, { x: 150, y: 500, r: 8 }, { x: 1000, y: 420, r: 9 }, { x: 610, y: 420, r: 7 }] },
+      // A reef in two arms funnels you into a channel up to the island.
+      { kind: 'rocks', rocks: [{ x: 200, y: 820, r: 12 }, { x: 960, y: 860, r: 11 }, { x: 221, y: 748, r: 11 }, { x: 910, y: 785, r: 10 }, { x: 243, y: 676, r: 10 }, { x: 860, y: 710, r: 9 }, { x: 265, y: 605, r: 12 }, { x: 810, y: 635, r: 11 }, { x: 286, y: 533, r: 11 }, { x: 760, y: 560, r: 10 }, { x: 308, y: 461, r: 10 }, { x: 710, y: 485, r: 9 }, { x: 330, y: 390, r: 12 }, { x: 660, y: 410, r: 11 }] },
       // 1. Off Gull Rock, a current shoves you east.
       { kind: 'current', y: 6300, height: 250, dx: 1, dy: 0.1, strength: 32, bend: { amp: 160, len: 1500 } },
-      // Off to the right: a cliff with a wedged chest behind a field of spikes.
-      { kind: 'cliff', x: 1480, y0: 4950, y1: 6000, loot: { id: 'l2-cliff', x: 1464, y: 5480 } },
+      // Off to the right: the Needles, tall sea stacks with wreck salvage caught among them.
       {
         kind: 'rocks',
-        spiky: true,
         rocks: [
-          { x: 1360, y: 5320, r: 9 }, { x: 1420, y: 5370, r: 8 }, { x: 1330, y: 5440, r: 9 },
-          { x: 1400, y: 5500, r: 9 }, { x: 1455, y: 5560, r: 8 }, { x: 1340, y: 5590, r: 9 },
-          { x: 1430, y: 5640, r: 8 }, { x: 1455, y: 5410, r: 7 }, { x: 1300, y: 5520, r: 7 },
-          { x: 1385, y: 5700, r: 8 },
+          { x: 1300, y: 5300, r: 34 }, { x: 1420, y: 5420, r: 40 }, { x: 1250, y: 5520, r: 28 },
+          { x: 1390, y: 5640, r: 36 }, { x: 1500, y: 5560, r: 26 }, { x: 1180, y: 5380, r: 22 },
         ],
       },
+      // Two pirate sloops work this stretch: one past the Needles, one before the heavy seas.
+      { kind: 'pirate', y: 4800, x0: 200, x1: 1400, speed: 36, range: 320 },
+      { kind: 'pirate', y: 2000, x0: 250, x1: 1350, speed: 40, range: 340 },
       // 2. The first squid, just off the direct line.
       { kind: 'squid', x: 860, y: 5600, radius: 110 },
       // 3. A big wave from the west while you steer around it.

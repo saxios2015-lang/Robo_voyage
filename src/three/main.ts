@@ -148,7 +148,7 @@ class Game {
   private nextFogCall = 0;
   private fogBase = { near: 180, far: 900, colour: new THREE.Color(HORIZON) };
   /** Drifting storm cells: where each is now, its art, and its lightning clock. */
-  private cells: { h: StormCell; x: number; dir: number; g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line; boltT: number; nextBolt: number; nextSwell: number; warned: boolean }[] = [];
+  private cells: { h: StormCell; x: number; y: number; dir: number; /** Heading (rad) for cells that roam; null = plain east-west drift. */ heading: number | null; turn: number; g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line; boltT: number; nextBolt: number; nextSwell: number; warned: boolean }[] = [];
   private inCell = false;
   /** The ship going down at the start, and the wreckage bobbing round it. */
   private wreck: { g: THREE.Group; t: number } | null = null;
@@ -316,11 +316,11 @@ class Game {
         // On the later legs every crossing brings its storm somewhere else, bigger or smaller.
         if (leg.randomStorms) {
           const speed = (6 + Math.random() * 8) * (Math.random() < 0.5 ? -1 : 1);
-          h = { ...h, x: Math.random() * leg.width, y: leg.height * (0.2 + Math.random() * 0.6), radius: Math.round(h.radius * (0.55 + Math.random() * 0.9)), speed };
+          h = { ...h, x: Math.random() * leg.width, y: leg.height * (0.12 + Math.random() * 0.76), radius: Math.round(h.radius * (0.55 + Math.random() * 0.9)), speed };
         }
         const art = stormCellArt(h.radius * S);
         add(art.g);
-        this.cells.push({ h, x: h.x, dir: Math.sign(h.speed) || 1, g: art.g, rain: art.rain, bolt: art.bolt, boltT: 0, nextBolt: 2, nextSwell: 3, warned: false });
+        this.cells.push({ h, x: h.x, y: h.y, dir: Math.sign(h.speed) || 1, heading: leg.randomStorms ? Math.random() * Math.PI * 2 : null, turn: 0, g: art.g, rain: art.rain, bolt: art.bolt, boltT: 0, nextBolt: 2, nextSwell: 3, warned: false });
       } else if (h.kind === 'cliff') {
         const wall = cliffWall((h.y1 - h.y0) * S, seed++);
         wall.position.set(h.x * S, 0, h.y0 * S);
@@ -631,7 +631,7 @@ class Game {
           heading: this.heading,
           home: bearing,
           leg: this.leg,
-          cells: this.cells.map((c) => ({ x: c.x, y: c.h.y, radius: c.h.radius })),
+          cells: this.cells.map((c) => ({ x: c.x, y: c.y, radius: c.h.radius })),
           loot: this.cliffLoot.map((c) => c.h.loot),
           adrift: this.adrift.filter((a) => a.p.kind !== 'bottle').map((a) => a.p),
           islandName: this.isle.name,
@@ -936,10 +936,23 @@ class Game {
     let inside = false;
     for (const c of this.cells) {
       const h = c.h;
-      c.x += c.dir * Math.abs(h.speed) * dt;
-      if (c.x > leg.width + h.radius * 0.3) c.dir = -1;
-      if (c.x < -h.radius * 0.3) c.dir = 1;
-      const d = Math.hypot(c.x - this.pos.x, h.y - this.pos.y);
+      if (c.heading === null) {
+        c.x += c.dir * Math.abs(h.speed) * dt;
+        if (c.x > leg.width + h.radius * 0.3) c.dir = -1;
+        if (c.x < -h.radius * 0.3) c.dir = 1;
+      } else {
+        // A roaming storm: it wanders in slow curves anywhere on the crossing, turning back at the edges.
+        c.turn += (Math.random() - 0.5) * 0.6 * dt;
+        c.turn = Math.max(-0.12, Math.min(0.12, c.turn));
+        c.heading += c.turn * dt;
+        const v = Math.abs(h.speed) * 1.6;
+        c.x += Math.cos(c.heading) * v * dt;
+        c.y += Math.sin(c.heading) * v * dt;
+        const y0 = leg.height * 0.1, y1 = leg.height * 0.9;
+        if (c.x < 0 || c.x > leg.width) { c.heading = Math.PI - c.heading; c.x = Math.max(0, Math.min(leg.width, c.x)); }
+        if (c.y < y0 || c.y > y1) { c.heading = -c.heading; c.y = Math.max(y0, Math.min(y1, c.y)); }
+      }
+      const d = Math.hypot(c.x - this.pos.x, c.y - this.pos.y);
       if (!c.warned && d < h.radius + 380) {
         c.warned = true;
         this.hud.showBanner('Storm cell ahead! Lightning and big swells inside.', 2600);
@@ -986,7 +999,7 @@ class Game {
       const a = Math.random() * Math.PI * 2;
       const rr = Math.sqrt(Math.random()) * r * 0.9;
       tx = c.x * S + Math.cos(a) * rr;
-      tz = c.h.y * S + Math.sin(a) * rr;
+      tz = c.y * S + Math.sin(a) * rr;
     }
     // A jagged bolt from the cloud base down to the sea.
     const pts: number[] = [];
@@ -1548,7 +1561,7 @@ class Game {
     }
     // Storm cells drift; their rain falls and bolts fade.
     for (const c of this.cells) {
-      c.g.position.set(c.x * S, 0, c.h.y * S);
+      c.g.position.set(c.x * S, 0, c.y * S);
       const pos = c.rain.geometry.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i += 2) {
         let y = pos.getY(i) - 40 * dt;
@@ -1560,7 +1573,7 @@ class Game {
       if (c.boltT > 0) {
         c.boltT -= dt;
         // The bolt is in world space; undo the group offset.
-        c.bolt.position.set(-c.x * S, 0, -c.h.y * S);
+        c.bolt.position.set(-c.x * S, 0, -c.y * S);
         if (c.boltT <= 0) c.bolt.visible = false;
       }
     }
