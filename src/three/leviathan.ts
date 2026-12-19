@@ -19,7 +19,7 @@ interface Strip {
 }
 
 const ARM_COUNT = 8;
-const BODY = new THREE.Color(0x5a1e2a);
+const BODY = new THREE.Color(0x7a2a36);
 /** Body plan is laid out in metres for a ~25 m animal; this scales the whole squid. */
 const SIZE = 1.3;
 
@@ -94,6 +94,13 @@ export class DeepSquid {
   /** Where it is (world x/z, metres) and which way it swims. */
   private x = 0;
   private z = 0;
+  /**
+   * Its position relative to the boat. It swims along this path while the path
+   * travels with the boat, so it always crosses just ahead of the bow, even
+   * while the player keeps rowing.
+   */
+  private rx = 0;
+  private rz = 0;
   private dx = 1;
   private dz = 0;
   private speed = 3.6;
@@ -155,8 +162,9 @@ export class DeepSquid {
   }
 
   /**
-   * Send it across in front of and under a boat at (bx, bz) heading `heading`
-   * (0 = north, clockwise). It crosses from `side` (-1 port, 1 starboard).
+   * Send it past a boat at (bx, bz) heading `heading` (0 = north, clockwise):
+   * it comes from far ahead and glides by close alongside the hull on `side`
+   * (-1 port, 1 starboard), swimming toward the stern and away behind.
    */
   start(bx: number, bz: number, heading: number, side: -1 | 1 = -1): void {
     const fx = Math.sin(heading);
@@ -164,20 +172,20 @@ export class DeepSquid {
     // Starboard of the boat in world x/z.
     const rx = -fz;
     const rz = fx;
-    // Swim across the bow, angled slightly back toward the boat so it passes under it.
-    const dirX = -side * rx - fx * 0.3;
-    const dirZ = -side * rz - fz * 0.3;
-    const len = Math.hypot(dirX, dirZ);
-    this.dx = dirX / len;
-    this.dz = dirZ / len;
-    // Start far enough off that the trailing tentacles are hidden too, and
-    // aim the line so the mantle crosses just ahead of the bow.
-    const reach = 55;
-    const mid = { x: bx + fx * 9, z: bz + fz * 9 };
-    this.x = mid.x - this.dx * reach;
-    this.z = mid.z - this.dz * reach;
-    this.speed = 3.6;
-    this.dur = (reach * 2 + 14) / this.speed;
+    // Swims the opposite way to the boat, mantle first.
+    this.dx = -fx;
+    this.dz = -fz;
+    // Its centreline runs 7 m off the hull, so the near edge of the mantle and
+    // fins slides past a few metres from the oars.
+    const off = 7 * side;
+    const ahead = 50;
+    const behind = 32;
+    this.rx = fx * ahead + rx * off;
+    this.rz = fz * ahead + rz * off;
+    this.x = bx + this.rx;
+    this.z = bz + this.rz;
+    this.speed = 4.5;
+    this.dur = (ahead + behind) / this.speed;
     this.t = 0;
     this.active = true;
     this.group.visible = true;
@@ -188,7 +196,8 @@ export class DeepSquid {
     return Math.hypot(x - (this.x + this.dx * 4), z - (this.z + this.dz * 4));
   }
 
-  update(dt: number, elapsed: number, sea: SeaState): void {
+  /** `bx`, `bz`: the boat's world position this frame. */
+  update(dt: number, elapsed: number, sea: SeaState, bx: number, bz: number): void {
     if (!this.active) return;
     this.t += dt;
     if (this.t >= this.dur) {
@@ -198,12 +207,14 @@ export class DeepSquid {
     }
     // A slow pulse of jet swimming: surges, then glides.
     const surge = 1 + 0.45 * Math.sin(this.t * 1.4);
-    this.x += this.dx * this.speed * surge * dt;
-    this.z += this.dz * this.speed * surge * dt;
+    this.rx += this.dx * this.speed * surge * dt;
+    this.rz += this.dz * this.speed * surge * dt;
+    this.x = bx + this.rx;
+    this.z = bz + this.rz;
     // Rises out of the dark, then sinks away again.
     const k = this.t / this.dur;
-    const vis = Math.min(1, k / 0.18) * Math.min(1, (1 - k) / 0.22);
-    this.bodyMat.opacity = 0.8 * vis;
+    const vis = Math.min(1, k / 0.12) * Math.min(1, (1 - k) / 0.22);
+    this.bodyMat.opacity = 0.92 * vis;
     this.haloMat.opacity = 0.65 * vis;
 
     const fx = this.dx;

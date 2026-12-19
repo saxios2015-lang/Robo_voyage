@@ -11,7 +11,7 @@ export type Scene = 'title' | 'sea' | 'island' | 'silent';
 export type Sfx =
   | 'oar' | 'oarWeak' | 'waveWarn' | 'waveHit' | 'rockHit' | 'capsize' | 'breath' | 'arrive'
   | 'cast' | 'bite' | 'hooked' | 'catch' | 'escape'
-  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep';
+  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf';
 
 const MUTE_KEY = 'rowboat-voyage-muted';
 
@@ -252,6 +252,21 @@ class AudioEngine {
         // A rushing whoosh and a rising horn note.
         this.noiseBurst(t, { type: 'bandpass', from: 400, to: 2600, q: 0.9, attack: 0.08, length: 0.7, gain: 0.45 }, out);
         this.tone(t, { type: 'sawtooth', from: 180, to: 360, attack: 0.03, length: 0.45, gain: 0.08, lp: 1400 }, out);
+        break;
+      case 'gull': {
+        // Two or three falling cries, thin and nasal, from over the island.
+        const n = 2 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < n; i++) {
+          const f = 1500 + Math.random() * 400;
+          this.tone(t + i * 0.24, { type: 'sawtooth', from: f, to: f * 0.62, attack: 0.02, length: 0.2, gain: 0.05 * s, lp: 2600 }, out);
+          this.tone(t + i * 0.24, { type: 'sine', from: f * 1.01, to: f * 0.6, attack: 0.02, length: 0.2, gain: 0.05 * s }, out);
+        }
+        break;
+      }
+      case 'surf':
+        // Waves breaking on a beach somewhere in the murk.
+        this.noiseBurst(t, { type: 'lowpass', from: 500, to: 1800, q: 0.6, attack: 0.9, length: 2.2, gain: 0.3 * s }, out);
+        this.noiseBurst(t + 0.8, { type: 'highpass', from: 2500, to: 1200, q: 0.5, attack: 0.3, length: 1.4, gain: 0.08 * s }, out);
         break;
       case 'deep':
         // A vast shape below: a long, low groan through the hull and a slow surge of water.

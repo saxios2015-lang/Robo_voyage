@@ -19,6 +19,10 @@ export interface SaveData {
   hold: string[];
   /** Loot islets already looted, by id. */
   loot: string[];
+  /** Torn map pieces found in bottles, by id; each one reveals a dig spot on a later island. */
+  maps: string[];
+  /** Baited hooks left: a baited cast that would come up empty gets a second roll. */
+  bait: number;
   stats: { clams: number; fish: number; coinEarned: number };
 }
 
@@ -33,6 +37,8 @@ export function freshSave(): SaveData {
     crew: [],
     hold: [],
     loot: [],
+    maps: [],
+    bait: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
   };
 }

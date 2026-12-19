@@ -24,6 +24,8 @@ export interface ChartState {
   cells: { x: number; y: number; radius: number }[];
   /** Loot still to be taken. */
   loot: { x: number; y: number }[];
+  /** Wreckage adrift, to row over and grab. */
+  adrift?: { x: number; y: number }[];
   islandName: string;
 }
 
@@ -62,6 +64,14 @@ export class Chart {
 
   setVisible(on: boolean): void {
     this.el.style.display = on ? 'block' : 'none';
+  }
+
+  /** Fog blurs the chart: you can't make out much ahead. */
+  private fog = 0;
+  setFog(a: number): void {
+    this.fog = a;
+    const c = this.el.querySelector('canvas') as HTMLCanvasElement;
+    c.style.filter = a > 0.01 ? `drop-shadow(0 6px 14px rgba(0,0,0,0.45)) blur(${(a * 6).toFixed(1)}px) grayscale(${(a * 0.6).toFixed(2)})` : '';
   }
 
   draw(s: ChartState, now: number): void {
@@ -196,6 +206,14 @@ export class Chart {
       ctx.arc(l.x, l.y, 46, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Wreckage adrift: small brown squares.
+    for (const a of s.adrift ?? []) {
+      ctx.fillStyle = '#7a4a22';
+      ctx.strokeStyle = '#3a2210';
+      ctx.lineWidth = 4 / k;
+      ctx.fillRect(a.x - 16, a.y - 16, 32, 32);
+      ctx.strokeRect(a.x - 16, a.y - 16, 32, 32);
+    }
     ctx.restore();
 
     // The boat, always low on the chart pointing up.
@@ -267,7 +285,7 @@ export class Chart {
     ctx.stroke();
     ctx.restore();
 
-    this.label.textContent = `Homeward: ${s.islandName}`;
+    this.label.textContent = this.fog > 0.4 ? 'Fog: steer by the gulls and surf' : `Homeward: ${s.islandName}`;
   }
 }
 

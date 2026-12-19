@@ -67,9 +67,12 @@ export class Fishing {
 
   constructor(
     private where: 'island' | 'sea',
+    /** A baited hook: a cast that would come up empty gets a second roll. */
+    baited: boolean,
     private onDone: (r: FishingResult) => void,
   ) {
     this.catch = rollCatch(where);
+    if (baited && this.catch === null) this.catch = rollCatch(where);
     if (!document.getElementById('fish-css')) {
       const s = document.createElement('style');
       s.id = 'fish-css';
@@ -149,9 +152,10 @@ export class Fishing {
     }
   }
 
-  /** Anything bigger than a small fish needs Space held while reeling. */
+  /** Big fish (striped bass and up) need Space held while reeling. */
   private get heavy(): boolean {
-    return !!this.fish && this.fish.id !== 'smallfish' && this.fish.id !== 'sardine';
+    // Crabs and small fry reel in without bracing (stefanos).
+    return !!this.fish && !['smallfish', 'sardine', 'crab'].includes(this.fish.id);
   }
 
   get busy(): boolean {
