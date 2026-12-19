@@ -779,8 +779,17 @@ export class IslandMode {
     }
     this.prompt.hide();
     this.keys.clear();
-    this.fishing = new Fishing('island', this.isle.id, false, (r) => {
+    this.fishing = new Fishing('island', (r) => {
       this.fishing = null;
+      if (r.shark) {
+        // A shark bite costs a visit to the island's healer.
+        const fee = Math.min(this.save.coin, 10);
+        this.save.coin -= fee;
+        writeSave(this.save);
+        this.refreshHud();
+        this.say.say(`The shark bit you. The healer patches you up${fee ? ` for <b>${fee} coin</b>` : ''}.`, 3200);
+        return;
+      }
       if (!r.fish) return;
       this.save.hold.push(r.fish.id);
       this.save.stats.fish += 1;
