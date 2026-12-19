@@ -4,9 +4,8 @@ import { ISLANDS, type IslandData } from '../data/islands';
 import { clearSave, freshSave, loadSave, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
-import { COLOURS } from './toon';
-import { Water, waveHeight } from './water';
-import { ISLE_TILE, S, clouds, currentBand, island, rock, sky, waveWall, whirlpool } from './world';
+import { HORIZON, SeaState, Water, waveHeight, type Swell } from './water';
+import { ISLE_TILE, S, clouds, island, rock, sky } from './world';
 
 // Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
@@ -43,27 +42,50 @@ interface Wave {
   hit: boolean;
   hitAt?: number;
   age: number;
-  mesh: THREE.Group;
+  swell: Swell;
 }
+
+// Shared soft round sprite for wake foam and spray.
+let dot: THREE.CanvasTexture | null = null;
+function softDot(): THREE.CanvasTexture {
+  if (dot) return dot;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  for (let i = 0; i < 7; i++) {
+    const x = 20 + Math.random() * 24;
+    const y = 20 + Math.random() * 24;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 14 + Math.random() * 10);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  dot = new THREE.CanvasTexture(c);
+  return dot;
+}
+const WAKE_GEO = new THREE.PlaneGeometry(1, 1);
+const SPRAY_GEO = new THREE.PlaneGeometry(0.8, 0.8);
 
 class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
-  private water = new Water();
+  private sunDir = new THREE.Vector3(0.42, 0.33, -0.84).normalize();
+  private water = new Water(this.sunDir);
+  private sea = new SeaState();
   private boat = new BoatModel();
   private hud = new Hud(TUNE.maxHull);
   private clock = new THREE.Timer();
   private cloudRing = clouds();
   private sun: THREE.DirectionalLight;
-  private skyDome: THREE.Mesh;
+  private skyDome: THREE.Object3D;
 
   private leg!: LegData;
   private isle!: IslandData;
   private islandGroup: THREE.Group | null = null;
   private legObjects: THREE.Object3D[] = [];
-  private whirlMeshes: THREE.Object3D[] = [];
-  private currentMeshes: THREE.Mesh[] = [];
+  private rockFoam: THREE.Object3D[] = [];
   private save: SaveData = loadSave() ?? freshSave();
 
   // Boat state (map units)
@@ -99,17 +121,19 @@ class Game {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.62;
     document.getElementById('game')!.append(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 3000);
-    this.scene.fog = new THREE.Fog(COLOURS.skyHorizon, 160, 520);
-    this.water.setFog(new THREE.Color(COLOURS.skyHorizon), 160, 520);
+    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.3, 3000);
+    this.scene.fog = new THREE.Fog(HORIZON, 180, 900);
+    this.water.setFog(180, 900);
 
-    this.skyDome = sky(this.scene);
+    this.skyDome = sky(this.scene, this.renderer, this.sunDir);
+    this.skyDome.scale.setScalar(2000);
     this.scene.add(this.cloudRing);
-    this.scene.add(new THREE.HemisphereLight(0xd8f0ff, 0x2f6f9f, 1.6));
-    this.sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
-    this.sun.position.set(40, 80, -50);
+    this.scene.add(new THREE.HemisphereLight(0xbcd6ee, 0x1d3a52, 0.6));
+    this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     const sc = this.sun.shadow.camera;
@@ -135,8 +159,8 @@ class Game {
   private loadLeg(id: number): void {
     for (const o of this.legObjects) this.scene.remove(o);
     this.legObjects = [];
-    this.whirlMeshes = [];
-    this.currentMeshes = [];
+    this.rockFoam = [];
+    this.sea = new SeaState();
     const leg = LEGS.find((l) => l.id === id);
     if (!leg) throw new Error(`No leg ${id}`);
     this.leg = leg;
@@ -153,17 +177,15 @@ class Game {
       if (h.kind === 'rocks') {
         for (const r of h.rocks) {
           const m = rock(r.r * S * 1.3, seed++);
-          m.position.set(r.x * S, 0, r.y * S);
+          m.position.set(r.x * S, -0.2, r.y * S);
+          const foam = m.getObjectByName('foam');
+          if (foam) this.rockFoam.push(foam);
           add(m);
         }
       } else if (h.kind === 'whirlpool') {
-        const w = whirlpool(h);
-        this.whirlMeshes.push(w);
-        add(w);
+        this.sea.whirls.push({ x: h.x * S, z: h.y * S, radius: h.radius * S * 0.95, depth: 3.2 });
       } else if (h.kind === 'current') {
-        const c = currentBand(h, leg);
-        this.currentMeshes.push(c);
-        add(c);
+        this.sea.bands.push({ z0: h.y * S, z1: (h.y + h.height) * S, dx: h.dx, dz: h.dy });
       }
     }
     this.islandGroup = island(isle);
@@ -202,9 +224,9 @@ class Game {
     this.hud.setVisible(false);
     const canContinue = this.save.islandReached > 0;
     this.overlay = screen(`
-      <div class="top"><h1>ROWBOAT VOYAGE</h1><p>one small boat, one very big sea</p></div>
+      <div class="top"><h1>Rowboat Voyage</h1><p>one small boat, one very big sea</p></div>
       <div class="bottom">
-        <button class="go">Set off!</button>
+        <button class="go">Set off</button>
         ${canContinue ? '<p class="small">Your coin and treasure finds are kept.</p>' : ''}
         <p class="small">Row: tap A and D (or Left and Right) in turn</p>
       </div>
@@ -230,8 +252,8 @@ class Game {
     this.tilt = 0;
     this.hull = TUNE.maxHull;
     this.invulnerable = 1.5;
-    for (const w of this.waves) this.scene.remove(w.mesh);
     this.waves = [];
+    this.sea.swells = [];
     this.firedWaves.clear();
     this.capsizeT = 0;
     this.boat.body.rotation.set(0, 0, 0);
@@ -407,17 +429,16 @@ class Game {
     // Waves start just inside the fog so the player sees them coming.
     const start = 420;
     const half = 900;
-    let w: Omit<Wave, 'mesh'>;
+    let w: Omit<Wave, 'swell'>;
     if (from === 'north') w = { dx: 0, dy: 1, pos: this.pos.y - start, across: this.pos.x, half, speed, strength, hit: false, age: 0 };
     else {
       const dx = from === 'east' ? -1 : 1;
       w = { dx, dy: 0, pos: this.pos.x - dx * start, across: this.pos.y, half, speed, strength, hit: false, age: 0 };
     }
-    const mesh = waveWall(half * 2 * S, strength >= 1);
-    if (w.dx !== 0) mesh.rotation.y = w.dx > 0 ? -Math.PI / 2 : Math.PI / 2;
-    else mesh.rotation.y = Math.PI;
-    this.scene.add(mesh);
-    this.waves.push({ ...w, mesh });
+    // The wave is a ridge in the sea surface itself (see water.ts).
+    const swell: Swell = { dx: w.dx, dz: w.dy, pos: 0, amp: 0 };
+    this.sea.swells.push(swell);
+    this.waves.push({ ...w, swell });
     // Say where it comes from, relative to the bow, so the player can turn into it.
     const bearing = Math.atan2(-w.dx, w.dy) - this.heading;
     const rel = Math.atan2(Math.sin(bearing), Math.cos(bearing));
@@ -429,11 +450,10 @@ class Game {
     for (const w of this.waves) {
       w.pos += (w.dx !== 0 ? w.dx : w.dy) * w.speed * dt;
       w.age += dt;
-      // Place and grow the mesh; it sinks away after passing.
-      const rise = Math.min(1, w.age / 1.5) * (w.hit ? Math.max(0, 1 - (w.age - w.hitAt!) / 3) : 1);
-      if (w.dy !== 0) w.mesh.position.set(w.across * S, -0.6 + rise * 0.8, w.pos * S);
-      else w.mesh.position.set(w.pos * S, -0.6 + rise * 0.8, w.across * S);
-      w.mesh.scale.set(1, Math.max(0.01, rise), 1);
+      // The ridge builds up, then flattens out a few seconds after it passes the boat.
+      const rise = Math.min(1, w.age / 2) * (w.hit ? Math.max(0, 1 - (w.age - w.hitAt!) / 4) : 1);
+      w.swell.pos = (w.dx !== 0 ? w.dx : w.dy) * w.pos * S;
+      w.swell.amp = rise * (w.strength >= 1 ? 3.2 : 1.5);
       if (w.hit || this.state !== 'sailing') continue;
       const boatAlong = w.dy !== 0 ? this.pos.y * w.dy : this.pos.x * w.dx;
       const crestAlong = w.pos * (w.dy !== 0 ? w.dy : w.dx);
@@ -451,8 +471,8 @@ class Game {
         this.splash(14);
       }
     }
-    for (const w of this.waves.filter((v) => v.age >= 20)) this.scene.remove(w.mesh);
     this.waves = this.waves.filter((w) => w.age < 20);
+    this.sea.swells = this.waves.map((w) => w.swell);
   }
 
   private damage(n: number): void {
@@ -517,7 +537,8 @@ class Game {
   }
 
   private spawnFoam(spread: number, up: number): void {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.25 + Math.random() * 0.25, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+    const m = new THREE.Mesh(SPRAY_GEO, new THREE.MeshBasicMaterial({ map: softDot(), color: 0xffffff, transparent: true, depthWrite: false }));
+    m.scale.setScalar(0.4 + Math.random() * 0.6);
     const p = this.boat.root.position;
     m.position.set(p.x + (Math.random() - 0.5) * spread * 2, p.y + 0.2, p.z + (Math.random() - 0.5) * spread * 2);
     m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 3, up * (0.5 + Math.random()), (Math.random() - 0.5) * 3);
@@ -529,14 +550,14 @@ class Game {
     const x = this.pos.x * S;
     const z = this.pos.y * S;
     const t = this.elapsed;
-    const y = waveHeight(x, z, t);
-    this.boat.root.position.set(x, y + 0.15, z);
+    const y = waveHeight(x, z, t, this.sea);
+    this.boat.root.position.set(x, y - 0.32, z);
     this.boat.root.rotation.y = -this.heading;
     // Pitch and roll follow the sea surface, plus tilt from waves and whirlpools.
     const fx = Math.sin(this.heading);
     const fz = -Math.cos(this.heading);
-    const ahead = waveHeight(x + fx * 2, z + fz * 2, t) - waveHeight(x - fx * 2, z - fz * 2, t);
-    const side = waveHeight(x - fz * 1.2, z + fx * 1.2, t) - waveHeight(x + fz * 1.2, z - fx * 1.2, t);
+    const ahead = waveHeight(x + fx * 2, z + fz * 2, t, this.sea) - waveHeight(x - fx * 2, z - fz * 2, t, this.sea);
+    const side = waveHeight(x - fz * 1.2, z + fx * 1.2, t, this.sea) - waveHeight(x + fz * 1.2, z - fx * 1.2, t, this.sea);
     this.roll *= Math.exp(-3 * dt);
     const tiltRoll = (this.tilt / 100) * 0.55 * Math.sin(t * 5);
     if (this.capsizeT > 0) {
@@ -554,12 +575,14 @@ class Game {
     // Foam trail from the stern while moving.
     this.foamTimer -= dt;
     if (this.state === 'sailing' && this.vel.length() > 10 && this.foamTimer <= 0) {
-      this.foamTimer = 0.05;
-      const m = new THREE.Mesh(new THREE.CircleGeometry(0.18 + Math.random() * 0.15, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+      this.foamTimer = 0.035;
+      const m = new THREE.Mesh(WAKE_GEO, new THREE.MeshBasicMaterial({ map: softDot(), color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
+      m.rotation.z = Math.random() * Math.PI;
+      m.scale.setScalar(0.5 + Math.random() * 0.4);
       // Alternate sides of the stern so the wake spreads into a V.
       const sideSgn = Math.random() < 0.5 ? -1 : 1;
-      m.position.set(x - fx * 2.2 - fz * sideSgn * 0.6, y + 0.25, z - fz * 2.2 + fx * sideSgn * 0.6);
+      m.position.set(x - fx * 2.0 - fz * sideSgn * 0.55, y + 0.25, z - fz * 2.0 + fx * sideSgn * 0.55);
       m.userData.drift = new THREE.Vector2(-fz * sideSgn * 0.8, fx * sideSgn * 0.8);
       m.userData.trail = true;
       this.scene.add(m);
@@ -568,13 +591,18 @@ class Game {
     for (const f of this.foam) {
       f.life -= dt * (f.mesh.userData.trail ? 0.55 : 1.2);
       const mat = f.mesh.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.max(0, f.life) * (f.mesh.userData.trail ? 0.8 : 1);
+      mat.opacity = Math.max(0, f.life) * (f.mesh.userData.trail ? 0.45 : 0.9);
       if (f.mesh.userData.trail) {
-        f.mesh.scale.setScalar(1 + (1 - f.life) * 1.2);
+        f.mesh.scale.multiplyScalar(1 + dt * 0.9);
         const d = f.mesh.userData.drift as THREE.Vector2;
         f.mesh.position.x += d.x * dt;
         f.mesh.position.z += d.y * dt;
-        f.mesh.position.y = waveHeight(f.mesh.position.x, f.mesh.position.z, t) + 0.25;
+        f.mesh.position.y = waveHeight(f.mesh.position.x, f.mesh.position.z, t, this.sea) + 0.12;
+      } else if (f.mesh instanceof THREE.Mesh && f.mesh.geometry === SPRAY_GEO) {
+        f.mesh.lookAt(this.camera.position);
+        const v = f.mesh.userData.v as THREE.Vector3;
+        v.y -= 9 * dt;
+        f.mesh.position.addScaledVector(v, dt);
       } else {
         const v = f.mesh.userData.v as THREE.Vector3;
         v.y -= 9 * dt;
@@ -582,7 +610,6 @@ class Game {
       }
       if (f.life <= 0) {
         this.scene.remove(f.mesh);
-        f.mesh.geometry.dispose();
         mat.dispose();
       }
     }
@@ -623,20 +650,18 @@ class Game {
     this.camera.lookAt(this.camLook);
   }
 
-  private updateWorld(dt: number): void {
+  private updateWorld(_dt: number): void {
     const b = this.boat.root.position;
-    this.water.update(this.elapsed, b);
+    this.water.update(this.elapsed, b, this.sea);
     this.cloudRing.position.set(b.x, 0, b.z);
-    this.sun.position.set(b.x + 40, 80, b.z - 50);
+    this.sun.position.copy(b).addScaledVector(this.sunDir, 120);
     this.sun.target.position.copy(b);
-    for (const w of this.whirlMeshes) {
-      const spin = w.getObjectByName('spin');
-      if (spin) spin.rotation.z += dt * 1.8;
-    }
-    for (const c of this.currentMeshes) {
-      const tex = (c.material as THREE.MeshBasicMaterial).map!;
-      // Scroll along the texture's own x axis, which was rotated to the flow.
-      tex.offset.x -= dt * 0.6;
+    // Rock foam rises and falls with the swell.
+    for (const f of this.rockFoam) {
+      const w = new THREE.Vector3();
+      f.getWorldPosition(w);
+      f.position.y = waveHeight(w.x, w.z, this.elapsed, this.sea) + 0.35;
+      (f as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = 0.3 + 0.2 * Math.sin(this.elapsed * 2 + w.x);
     }
   }
 
@@ -644,6 +669,19 @@ class Game {
   teleport(x: number, y: number): void {
     this.pos.set(x, y);
     this.vel.set(0, 0);
+    this.syncBoat(0);
+    this.snapCamera();
+  }
+
+  /** Run the simulation forward without drawing (for testing on slow machines). */
+  advance(seconds: number): void {
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      this.elapsed += 1 / 30;
+      if (this.state === 'sailing') this.simulate(1 / 30);
+      this.updateWaves(1 / 30);
+      this.syncBoat(1 / 30);
+      this.updateCamera(1 / 30);
+    }
   }
 
   debugState(): Record<string, number | string | boolean> {
