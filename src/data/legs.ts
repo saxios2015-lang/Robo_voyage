@@ -155,6 +155,8 @@ export interface LegData {
   brief?: string;
   /** Past this y (map px), a giant squid glides by under the boat, once per crossing. */
   squidPass?: { y: number };
+  /** Scenery: two pirate ships fighting it out in the distance, at this point (map px, may lie off the chart). */
+  battle?: { x: number; y: number };
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -245,6 +247,7 @@ export const LEGS: LegData[] = [
     squidPass: { y: 1100 },
     fog: { y0: 1180, y1: 1800 },
     pickups: PICKUPS_2,
+    battle: { x: -60, y: 5700 },
     from: 'Gull Rock',
     weather: 'storm',
     hazards: [

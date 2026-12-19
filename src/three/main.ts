@@ -8,7 +8,7 @@ import { baseFov, isTouch } from './mobile';
 import { Fishing } from './fishing';
 import { audio } from './audio';
 import { IslandMode } from './island';
-import { shipByGrade } from '../data/ships';
+import { shipByGrade, shortHanded } from '../data/ships';
 import { crewById } from '../data/crew';
 import { crewLook } from './people';
 import { DeepSquid } from './leviathan';
@@ -155,7 +155,10 @@ class Game {
   private hull = TUNE.maxHull;
   private maxHull = TUNE.maxHull;
   /** What the boat carries this crossing: speed from the ship, help from the crew. */
-  private outfit = { key: '1|', speedMul: 1, rowers: 0, lookout: false };
+  private outfit = { key: '1|', speedMul: 1, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
+  /** Planks the carpenters can still patch this crossing, and when the next patch is done. */
+  private patches = 0;
+  private patchAt = Infinity;
   private warnedWhirls = new Set<object>();
   private lastStroke = { side: null as Side | null, time: -10 };
   private strokes = 0;
@@ -418,7 +421,23 @@ class Game {
       this.boat.onDip = (p, k) => this.bladeSplash(p, k);
     }
     const rowers = ship.oars ? crew.filter((c) => c.stat === 'rowing').length : 0;
-    this.outfit = { key, speedMul: 1 + (ship.speed - 1) * 0.5, rowers, lookout: crew.some((c) => c.stat === 'lookout') };
+    const stats = crew.map((c) => c.stat);
+    const count = (k: string) => stats.filter((x) => x === k).length;
+    // Every hand short of what she needs makes her slower and slower to answer the oars.
+    const missing = Object.entries(ship.needs ?? {}).reduce((n, [k, want]) => n + Math.max(0, want - count(k)), 0);
+    const sailors = count('sailing');
+    this.outfit = {
+      key,
+      speedMul: (1 + (ship.speed - 1) * 0.5) * Math.pow(0.8, missing),
+      rowers,
+      lookout: stats.includes('lookout'),
+      // The square sail needs a sailor to set it; a second trims it better.
+      sail: ship.sail && sailors > 0 ? 1 + 0.4 * (Math.min(3, sailors) - 1) : 0,
+      helm: stats.includes('helm'),
+      carpenters: count('carpenter'),
+      turnMul: Math.max(0.55, 1 - 0.15 * missing),
+      short: shortHanded(ship, stats),
+    };
     this.maxHull = ship.hull;
     this.hud.setMaxHull(ship.hull);
   }
@@ -430,6 +449,12 @@ class Game {
     this.hud.setVisible(true);
     this.resetToStart(false);
     this.state = 'sailing';
+    const ship = shipByGrade(this.save.shipGrade);
+    if (this.outfit.short) {
+      window.setTimeout(() => {
+        if (this.state === 'sailing') this.hud.showBanner(`Short-handed: the ${ship.name} wants ${this.outfit.short}. Slow going.`, 3600);
+      }, this.leg.wreck ? 3400 : 300);
+    }
   }
 
   private resetToStart(washedBack: boolean): void {
@@ -442,6 +467,8 @@ class Game {
     this.bursting = false;
     this.tilt = 0;
     this.hull = this.maxHull;
+    this.patches = this.outfit.carpenters * 2;
+    this.patchAt = Infinity;
     this.warnedWhirls.clear();
     this.releaseSquid();
     this.life.reset();
@@ -502,7 +529,8 @@ class Game {
     this.vel.y += -Math.cos(this.heading) * thrust;
 
     const dir = side === 'left' ? -1 : 1;
-    const turn = quality === 1 ? TUNE.wobblePerStroke : TUNE.turnPerStroke;
+    // A helmsman holds her straight; a short-handed boat answers sluggishly.
+    const turn = (quality === 1 ? TUNE.wobblePerStroke * (this.outfit.helm ? 0.5 : 1) : TUNE.turnPerStroke) * this.outfit.turnMul;
     this.spin += dir * turn;
     this.boat.stroke(side);
     audio.sfx(quality > 0.5 ? 'oar' : 'oarWeak', { pan: side === 'left' ? -0.35 : 0.35 });
@@ -604,12 +632,34 @@ class Game {
     this.tilt = Math.max(0, this.tilt - TUNE.tiltDecay * dt);
     this.invulnerable = Math.max(0, this.invulnerable - dt);
 
+    // Under sail: while the boat is being rowed along, the sailors keep the square sail
+    // full and it adds its own push. Stop rowing (to fish, say) and they let it fly.
+    const underSail = this.outfit.sail > 0 && !this.fishing && !this.grab && this.elapsed - this.lastStroke.time < 2.5;
+    this.boat.setSail(underSail);
+    if (underSail) {
+      const push = 4.5 * this.outfit.sail * this.outfit.speedMul * dt;
+      this.vel.x += fwdX * push;
+      this.vel.y += fwdY * push;
+    }
+    // The carpenter patches a sprung plank a few seconds after it goes.
+    if (this.elapsed > this.patchAt) {
+      this.patchAt = Infinity;
+      if (this.hull < this.maxHull && this.patches > 0) {
+        this.patches--;
+        this.hull++;
+        audio.sfx('dig');
+        this.hud.showBanner(`Your carpenter patched the hull (+1). ${this.patches} patch${this.patches === 1 ? '' : 'es'} left this crossing`, 2400);
+        if (this.hull < this.maxHull && this.patches > 0) this.patchAt = this.elapsed + 8;
+      }
+    }
+
     for (const h of leg.hazards) {
       if (h.kind === 'current') {
         // The water itself moves, so the boat drifts with it whichever way it points.
         if (this.pos.y >= h.y && this.pos.y <= h.y + h.height && this.pos.x >= (h.x0 ?? -Infinity) && this.pos.x <= (h.x1 ?? Infinity)) {
-          this.pos.x += h.dx * h.strength * dt;
-          this.pos.y += h.dy * h.strength * dt;
+          const hold = this.outfit.helm ? 0.7 : 1;
+          this.pos.x += h.dx * h.strength * hold * dt;
+          this.pos.y += h.dy * h.strength * hold * dt;
           if (!this.warnedWhirls.has(h)) {
             this.warnedWhirls.add(h);
             this.hud.showBanner(h.dy > 0.5 ? 'Strong current against you! Burst through or row round it.' : 'A current is sweeping you sideways!', 2600);
@@ -774,7 +824,7 @@ class Game {
         w.hit = true;
         w.hitAt = w.age;
         const sideOn = Math.abs(Math.sin(this.heading) * w.dy - -Math.cos(this.heading) * w.dx);
-        this.tilt += (15 + 95 * sideOn * sideOn) * w.strength;
+        this.tilt += (15 + 95 * sideOn * sideOn) * w.strength * (this.outfit.helm ? 0.6 : 1);
         this.vel.x += w.dx * 40 * PACE * w.strength;
         this.vel.y += w.dy * 40 * PACE * w.strength;
         this.roll += (w.dx || w.dy) * 0.6 * sideOn * w.strength;
@@ -1026,6 +1076,7 @@ class Game {
     this.shake = 0.8;
     this.splash(8);
     if (this.hull <= 0) return this.capsize('Your boat sank');
+    if (this.patches > 0 && this.patchAt === Infinity) this.patchAt = this.elapsed + 8;
     // Every lost plank is a 50% chance the catch goes over the side (stefanos decided).
     this.save = loadSave() ?? this.save;
     if (this.save.hold.length > 0 && Math.random() < 0.5) {
@@ -1262,8 +1313,10 @@ class Game {
     const title = this.state === 'title' || this.state === 'arrived';
     // While the giant squid passes, the view lifts to look down into the water at it.
     this.deepLift += ((this.deep.active ? 1 : 0) - this.deepLift) * (1 - Math.exp(-0.8 * dt));
-    const back = 9 + this.deepLift * 2;
-    const up = 4.2 + this.deepLift * 7;
+    // Longer boats (and ones with a mast) pull the camera back and up to keep them in frame.
+    const big = Math.max(0, this.boat.length - 4.2);
+    const back = 9 + big * 0.6 + this.deepLift * 2;
+    const up = 4.2 + big * 0.35 + this.deepLift * 7;
     const desired = new THREE.Vector3(b.x - fx * back, Math.max(b.y, 0) + up, b.z - fz * back);
     if (title) {
       // Slow orbit around the boat on the title screen.

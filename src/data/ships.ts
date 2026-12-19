@@ -1,4 +1,6 @@
-// The six ship grades from the spec. Numbers are starting values for playtesting.
+import type { CrewStat } from './crew';
+
+// The ship grades, smallest to largest. Numbers are starting values for playtesting.
 // Speed is relative to the dinghy rowed well (1.0).
 
 export interface ShipData {
@@ -18,15 +20,24 @@ export interface ShipData {
   /** Texture key used at sea and on the beach. */
   texture: string;
   blurb: string;
+  /** Hands she needs to sail well. Short-handed she is slow, and a missing sailor leaves the sail furled. */
+  needs?: Partial<Record<CrewStat, number>>;
 }
 
 export const SHIPS: ShipData[] = [
-  { grade: 1, name: 'Dinghy', seats: 1, minCrew: 0, speed: 1.0, hull: 4, price: 0, hold: 3, oars: true, sail: false, texture: 'ship-1', blurb: 'Your little boat. One pair of oars.' },
-  { grade: 2, name: 'Two-seat rowboat', seats: 2, minCrew: 0, speed: 1.6, hull: 5, price: 120, hold: 6, oars: true, sail: false, texture: 'ship-2', blurb: 'Room for one hired rower.' },
-  { grade: 3, name: 'Sail skiff', seats: 3, minCrew: 1, speed: 2.2, hull: 6, price: 400, hold: 10, oars: true, sail: true, texture: 'ship-3', blurb: 'One sail and oars. Needs one hand.' },
-  { grade: 4, name: 'Sloop', seats: 5, minCrew: 3, speed: 3.0, hull: 9, price: 1000, hold: 16, oars: false, sail: true, texture: 'ship-4', blurb: 'One mast, a wheel, three hands.' },
-  { grade: 5, name: 'Brigantine', seats: 8, minCrew: 5, speed: 4.0, hull: 14, price: 2400, hold: 26, oars: false, sail: true, texture: 'ship-5', blurb: 'Two masts. Five hands to sail her.' },
-  { grade: 6, name: 'Galleon', seats: 12, minCrew: 8, speed: 5.5, hull: 20, price: 5000, hold: 40, oars: false, sail: true, texture: 'ship-6', blurb: 'Three masts. A real crew.' },
+  // Boats someone could really have had around 1400, each bigger than the last (stefanos).
+  { grade: 1, name: 'Cock-boat', seats: 1, minCrew: 0, speed: 1.0, hull: 4, price: 0, hold: 3, oars: true, sail: false, texture: 'ship-1', blurb: 'Your ship\'s little boat. One pair of oars.' },
+  { grade: 2, name: 'Two-seat rowboat', seats: 2, minCrew: 0, speed: 1.6, hull: 5, price: 120, hold: 6, oars: true, sail: false, texture: 'ship-2', blurb: 'Clinker-built, room for one hired rower.' },
+  { grade: 3, name: 'Currach', seats: 3, minCrew: 0, speed: 2.0, hull: 5, price: 260, hold: 10, oars: true, sail: false, texture: 'ship-3', blurb: 'Tarred hides on a wicker frame. Light and quick, but she wants a second rower.', needs: { rowing: 1 } },
+  { grade: 4, name: 'Sailing coble', seats: 3, minCrew: 0, speed: 2.2, hull: 6, price: 450, hold: 12, oars: true, sail: true, texture: 'ship-4', blurb: 'A clinker fishing boat with a square sail. She needs a sailor to set it.', needs: { sailing: 1 } },
+  { grade: 5, name: 'Balinger', seats: 5, minCrew: 0, speed: 2.6, hull: 8, price: 900, hold: 16, oars: true, sail: true, texture: 'ship-5', blurb: 'A long oared coaster with a square sail. Two rowers and a sailor at least; a helmsman holds her steady.', needs: { rowing: 2, sailing: 1 } },
+  // Ships for later islands (no model yet, so no shipwright sells them).
+  { grade: 6, name: 'Cog', seats: 7, minCrew: 3, speed: 2.8, hull: 12, price: 1800, hold: 28, oars: false, sail: true, texture: 'ship-6', blurb: 'A broad merchant ship with castles fore and aft. Shrugs off waves.', needs: { sailing: 2, helm: 1 } },
+  { grade: 7, name: 'Hulk', seats: 9, minCrew: 4, speed: 3.0, hull: 15, price: 3000, hold: 38, oars: false, sail: true, texture: 'ship-7', blurb: 'A great round-bellied trader with a cavernous hold.', needs: { sailing: 3, helm: 1, carpenter: 1 } },
+  { grade: 8, name: 'Carrack', seats: 12, minCrew: 6, speed: 3.6, hull: 20, price: 5500, hold: 50, oars: false, sail: true, texture: 'ship-8', blurb: 'The newest kind of ship: three masts, high castles, built for the ocean.', needs: { sailing: 4, helm: 1, carpenter: 1 } },
+  // The top of the ladder: a royal "great ship" like Henry V's Grace Dieu (1418), about 66 m,
+  // clinker-built, towering castles, three masts, bombards and swivel guns, a crew of hundreds.
+  { grade: 9, name: 'Great ship', seats: 16, minCrew: 10, speed: 3.8, hull: 30, price: 12000, hold: 70, oars: false, sail: true, texture: 'ship-9', blurb: 'A king\'s warship: towering castles, three masts and bombards on her decks.', needs: { sailing: 6, helm: 1, carpenter: 2, gunner: 3 } },
 ];
 
 export function shipByGrade(grade: number): ShipData {
@@ -36,4 +47,29 @@ export function shipByGrade(grade: number): ShipData {
 /** Trade-in: the old ship is worth half of what was paid for it. */
 export function tradeInValue(paid: number): number {
   return Math.floor(paid * 0.5);
+}
+
+export const STAT_NAME: Record<CrewStat, [string, string]> = {
+  rowing: ['rower', 'rowers'],
+  sailing: ['sailor', 'sailors'],
+  lookout: ['lookout', 'lookouts'],
+  helm: ['helmsman', 'helmsmen'],
+  carpenter: ['carpenter', 'carpenters'],
+  gunner: ['gunner', 'gunners'],
+};
+
+/** "2 rowers and 1 sailor" for a ship's needs, or '' if she needs none. */
+export function needsText(needs: Partial<Record<CrewStat, number>> | undefined): string {
+  const parts = Object.entries(needs ?? {}).map(([k, n]) => `${n} ${STAT_NAME[k as CrewStat][n === 1 ? 0 : 1]}`);
+  return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/** Which of a ship's needs the crew don't cover, as text ('' if she's fully crewed). */
+export function shortHanded(ship: ShipData, stats: CrewStat[]): string {
+  const missing: Partial<Record<CrewStat, number>> = {};
+  for (const [k, n] of Object.entries(ship.needs ?? {})) {
+    const have = stats.filter((s) => s === k).length;
+    if (have < n) missing[k as CrewStat] = n - have;
+  }
+  return needsText(missing);
 }

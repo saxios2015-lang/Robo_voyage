@@ -3,7 +3,12 @@
 // Sailing: the sail fills faster (grade 3 and up).
 // Lookout: hazards show earlier (a warning marker at the screen edge).
 
-export type CrewStat = 'rowing' | 'sailing' | 'lookout';
+/**
+ * What a hand is good at. Rowers pull an oar, sailors set and trim a sail, lookouts
+ * call hazards early, a helmsman keeps a long boat steady and beam-on to nothing,
+ * a carpenter patches sprung planks at sea, and gunners serve a warship's bombards.
+ */
+export type CrewStat = 'rowing' | 'sailing' | 'lookout' | 'helm' | 'carpenter' | 'gunner';
 
 export interface CrewData {
   id: string;
@@ -30,6 +35,9 @@ export const CREW: CrewData[] = [
   { id: 'hal', name: 'Hal', stat: 'rowing', fee: 65, wage: 7, look: { shirt: '#8a3b2f', hair: '#2b1d14', skin: '#a8703f' }, line: 'Rowed whalers for ten years.' },
   { id: 'sola', name: 'Sola', stat: 'lookout', fee: 55, wage: 6, look: { shirt: '#6a4f8a', hair: '#c9c9c9', skin: '#e8cf8e' }, line: 'I can spot a fin at a mile.' },
   { id: 'kit', name: 'Kit', stat: 'sailing', fee: 85, wage: 9, look: { shirt: '#2f6b5a', hair: '#d06a2a', skin: '#f0c08a' }, line: 'Sails, ropes, knots. All of it.' },
+  { id: 'wat', name: 'Wat', stat: 'carpenter', fee: 60, wage: 6, look: { shirt: '#7a5a3a', hair: '#5a3a22', skin: '#e8cf8e' }, line: 'Bring me a plank and a mallet.' },
+  { id: 'aldous', name: 'Aldous', stat: 'helm', fee: 90, wage: 9, look: { shirt: '#3a3f5a', hair: '#9a9a9a', skin: '#d8a878' }, line: 'I have held a tiller through worse.' },
+  { id: 'joan', name: 'Joan', stat: 'carpenter', fee: 70, wage: 7, look: { shirt: '#5a7a4a', hair: '#8a3a1a', skin: '#f0c08a' }, line: 'No leak I cannot stop.' },
   { id: 'wren', name: 'Wren', stat: 'lookout', fee: 40, wage: 5, look: { shirt: '#4fa354', hair: '#14141c', skin: '#c08a55' }, line: 'Squid leave ripples. I watch.' },
 ];
 

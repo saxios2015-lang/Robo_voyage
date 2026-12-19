@@ -190,12 +190,12 @@ function sirenRock(seed: number): { g: THREE.Group; singers: THREE.Object3D[]; l
 }
 
 /** A single-masted sloop about 12 m long with a black sail, bow along +z. */
-function sloopMesh(): THREE.Group {
+function sloopMesh(sailColour = 0x1b1a1c): THREE.Group {
   const g = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ color: 0x3c2716, roughness: 0.8, map: grainTexture('#4a3020', 26, 'sloop') });
   const trim = new THREE.MeshStandardMaterial({ color: 0x7a1c16, roughness: 0.7 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x1d1d1f, roughness: 0.4, metalness: 0.7 });
-  const sail = new THREE.MeshStandardMaterial({ color: 0x1b1a1c, roughness: 1, side: THREE.DoubleSide });
+  const sail = new THREE.MeshStandardMaterial({ color: sailColour, roughness: 1, side: THREE.DoubleSide });
   // Hull: a box with its plan pinched to a bow and its sheer swept up at the ends.
   const geo = new THREE.BoxGeometry(3.4, 2.0, 12, 4, 2, 16);
   const p = geo.attributes.position;
@@ -343,6 +343,36 @@ interface Plume {
   size: number;
 }
 
+interface Duellist {
+  g: THREE.Group;
+  hits: number;
+  /** Seconds since it began to sink, or -1 while afloat. */
+  sink: number;
+  nextSmoke: number;
+  /** When and where the winner broke off to sail away. */
+  endT?: number;
+  endAng?: number;
+}
+
+interface DuelShot {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  t: number;
+  m: THREE.Mesh;
+  target: Duellist;
+  hit: boolean;
+}
+
+/** A drifting puff of smoke, a flash or a flame. */
+interface Puff {
+  s: THREE.Sprite;
+  life: number;
+  max: number;
+  rise: number;
+  grow: number;
+  alpha: number;
+}
+
 /** Collision radius of a siren rock, in px. */
 const SIREN_ROCK = 16;
 /** Whales come up this close to the boat to hit it, in px. */
@@ -364,6 +394,9 @@ export class SeaLife {
   private distracted = 0;
   private bait = { x: 0, y: 0 };
   private scene: THREE.Scene;
+  /** The distant pirate battle on this leg, if any. Scenery: it can't touch the boat. */
+  private duel: { x: number; y: number; t: number; ships: Duellist[]; shots: DuelShot[]; next: number; turn: number; volley: number; warned: boolean } | null = null;
+  private puffs: Puff[] = [];
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -376,6 +409,16 @@ export class SeaLife {
     this.sirens = [];
     this.sloops = [];
     this.schools = [];
+    this.duel = null;
+    if (leg.battle) {
+      const ships: Duellist[] = [0x1b1a1c, 0x5a1712].map((c) => {
+        const g = sloopMesh(c);
+        g.scale.setScalar(1.6);
+        add(g);
+        return { g, hits: 0, sink: -1, nextSmoke: 0 };
+      });
+      this.duel = { x: leg.battle.x, y: leg.battle.y, t: 0, ships, shots: [], next: 2, turn: 0, volley: 0, warned: false };
+    }
     const foam: THREE.Object3D[] = [];
     let seed = 40;
     for (const h of leg.hazards) {
@@ -479,6 +522,15 @@ export class SeaLife {
     this.tickSirens(dt, t, host, on);
     this.tickPirates(dt, t, sea, host, on);
     this.tickSharks(dt, t, sea, host, on);
+    this.tickDuel(dt, t, sea, host, on);
+    for (const p of this.puffs) {
+      p.life -= dt;
+      p.s.position.y += p.rise * dt;
+      p.s.scale.multiplyScalar(1 + p.grow * dt);
+      (p.s.material as THREE.SpriteMaterial).opacity = Math.max(0, p.life / p.max) * p.alpha;
+      if (p.life <= 0) this.scene.remove(p.s);
+    }
+    this.puffs = this.puffs.filter((p) => p.life > 0);
     // White water columns settle back into the sea.
     for (const p of this.plumes) {
       p.life -= dt;
@@ -833,6 +885,136 @@ export class SeaLife {
     }
   }
 
+  // -------------------------------------------------------------- the distant battle
+
+  /**
+   * Two pirate ships circle each other far off the route and trade broadsides:
+   * flashes, smoke, splashes and the boom rolling in late. One takes a beating,
+   * burns, and goes down; the other sails away. It never involves the boat.
+   */
+  private tickDuel(dt: number, t: number, sea: SeaState, host: LifeHost, on: boolean): void {
+    const d = this.duel;
+    if (!d) return;
+    const bp = host.pos;
+    const dist = Math.hypot(d.x - bp.x, d.y - bp.y);
+    // The fight plays out only while it can be seen, so the player doesn't miss it.
+    const live = dist < 2400;
+    if (live) d.t += dt;
+    const cx = d.x * S;
+    const cz = d.y * S;
+    const [a, b] = d.ships;
+    const over = a.sink >= 0 || b.sink >= 0;
+    d.ships.forEach((sh, i) => {
+      const winner = over && sh.sink < 0;
+      let ang = d.t * 0.045 + i * Math.PI;
+      let R = 26;
+      let x = cx + Math.cos(ang) * R;
+      let z = cz + Math.sin(ang) * R;
+      let yaw = Math.atan2(-Math.sin(ang), Math.cos(ang));
+      if (winner) {
+        // Sails off north-west, out of sight.
+        const k = Math.max(0, d.t - (sh.endT ??= d.t));
+        ang = sh.endAng ??= ang;
+        R = 26;
+        x = cx + Math.cos(ang) * R - k * 4;
+        z = cz + Math.sin(ang) * R - k * 2.5;
+        yaw = Math.atan2(-4, -2.5);
+      }
+      const y = waveHeight(x, z, t, sea) - 0.6;
+      sh.g.position.set(x, y, z);
+      sh.g.rotation.order = 'YXZ';
+      sh.g.rotation.set(0, yaw, 0);
+      sh.g.rotation.z = Math.sin(t * 0.7 + i) * 0.05;
+      if (sh.sink >= 0) {
+        if (live) sh.sink += dt;
+        const k = Math.min(1, sh.sink / 30);
+        sh.g.rotation.z = 0.15 + k * 0.6;
+        sh.g.rotation.x = k * 0.35;
+        sh.g.position.y = y - k * k * 26;
+        sh.g.visible = k < 1;
+      }
+      // Damage shows: smoke from the deck, then fire.
+      if (live && sh.hits >= 3 && sh.g.visible) {
+        sh.nextSmoke -= dt;
+        if (sh.nextSmoke <= 0) {
+          sh.nextSmoke = 0.22;
+          const p = sh.g.position;
+          this.puff(p.x + (Math.random() - 0.5) * 4, p.y + 3, p.z + (Math.random() - 0.5) * 4, 0x2a2624, 5, 6, 2.4, 0.15, 0.8);
+          if (sh.hits >= 7) this.puff(p.x + (Math.random() - 0.5) * 3, p.y + 2.2, p.z + (Math.random() - 0.5) * 3, 0xff8a2a, 3.5, 0.7, 1.5, 0.6, 0.9, true);
+        }
+      }
+    });
+    if (!live) return;
+    if (on && !d.warned && dist < 1900) {
+      d.warned = true;
+      const rel = Math.atan2(d.x - bp.x, -(d.y - bp.y)) - host.heading();
+      const side = Math.sin(rel) > 0 ? 'right' : 'left';
+      host.banner(`Cannon fire off to your ${side}! Two pirate ships are fighting.`, 3200);
+    }
+    // Broadsides, turn about: three guns in quick succession.
+    if (!over) {
+      d.next -= dt;
+      if (d.next <= 0) {
+        const shooter = d.ships[d.turn];
+        const target = d.ships[1 - d.turn];
+        const from = shooter.g.position.clone();
+        const toTarget = target.g.position.clone().sub(from).setY(0).normalize();
+        const muzzle = from.clone().addScaledVector(toTarget, 3).add(new THREE.Vector3((Math.random() - 0.5) * 8, 2.2, (Math.random() - 0.5) * 8));
+        this.puff(muzzle.x, muzzle.y, muzzle.z, 0xffd08a, 7, 0.22, 0, 0, 1, true);
+        this.puff(muzzle.x, muzzle.y, muzzle.z, 0xe8e2d8, 5, 4.5, 1, 0.16, 0.85);
+        const hit = Math.random() < 0.5;
+        const to = target.g.position.clone().add(
+          hit ? new THREE.Vector3((Math.random() - 0.5) * 5, 1, (Math.random() - 0.5) * 5) : new THREE.Vector3((Math.random() - 0.5) * 26, 0, (Math.random() - 0.5) * 26),
+        );
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+        m.position.copy(muzzle);
+        this.scene.add(m);
+        d.shots.push({ from: muzzle, to, t: 0, m, target, hit });
+        // The boom arrives late from that far off, and faint.
+        const rel = Math.atan2(d.x - bp.x, -(d.y - bp.y)) - host.heading();
+        const delay = Math.min(1.5, dist * S / 340);
+        setTimeout(() => audio.sfx('cannon', { pan: Math.max(-1, Math.min(1, Math.sin(rel))), strength: Math.max(0.15, 0.5 - dist / 5000) }), delay * 1000);
+        d.volley++;
+        if (d.volley >= 3) {
+          d.volley = 0;
+          d.turn = 1 - d.turn;
+          d.next = 2 + Math.random() * 2;
+        } else d.next = 0.25 + Math.random() * 0.2;
+      }
+    }
+    for (const sh of d.shots) {
+      sh.t += dt;
+      const k = Math.min(1, sh.t / 1.4);
+      sh.m.position.lerpVectors(sh.from, sh.to, k);
+      sh.m.position.y += Math.sin(k * Math.PI) * 6;
+      if (k >= 1) {
+        this.scene.remove(sh.m);
+        if (sh.hit && sh.target.sink < 0) {
+          sh.target.hits++;
+          // Splinters and a burst of flame.
+          this.puff(sh.to.x, sh.to.y + 1, sh.to.z, 0xffa040, 3, 0.35, 1, 0.5, 1, true);
+          this.puff(sh.to.x, sh.to.y + 1.5, sh.to.z, 0x3a3330, 4, 3.5, 2, 0.15, 0.7);
+          // The red-sailed ship loses the fight.
+          if (sh.target === b && sh.target.hits >= 11) sh.target.sink = 0;
+          if (sh.target === a && sh.target.hits >= 7) sh.target.hits = 6;
+        } else {
+          this.plume(sh.to.x, waveHeight(sh.to.x, sh.to.z, t, sea), sh.to.z, 3, 1.2);
+        }
+      }
+    }
+    d.shots = d.shots.filter((sh) => sh.t < 1.4);
+  }
+
+  private puff(x: number, y: number, z: number, colour: number, size: number, life: number, rise: number, grow: number, alpha: number, glow = false): void {
+    const s = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: puff(), color: colour, transparent: true, opacity: alpha, depthWrite: false, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending, fog: !glow }),
+    );
+    s.position.set(x, y, z);
+    s.scale.setScalar(size);
+    this.scene.add(s);
+    this.puffs.push({ s, life, max: life, rise, grow, alpha });
+  }
+
   private plume(x: number, y: number, z: number, size: number, life: number): void {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff(), color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
     s.position.set(x, y + size * 0.6, z);
@@ -846,7 +1028,11 @@ export class SeaLife {
     for (const p of this.plumes) this.scene.remove(p.s);
     for (const s of this.sloops) for (const m of s.smoke) this.scene.remove(m.s);
     for (const s of this.sloops) s.smoke = [];
+    for (const p of this.puffs) this.scene.remove(p.s);
+    if (this.duel) for (const sh of this.duel.shots) this.scene.remove(sh.m);
+    if (this.duel) this.duel.shots = [];
     this.balls = [];
     this.plumes = [];
+    this.puffs = [];
   }
 }
