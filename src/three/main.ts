@@ -7,6 +7,8 @@ import { Hud, screen } from './hud';
 import { Fishing } from './fishing';
 import { IslandMode } from './island';
 import { shipByGrade } from '../data/ships';
+import { crewById } from '../data/crew';
+import { crewLook } from './people';
 import { HORIZON, SeaState, Water, waveHeight, type Swell } from './water';
 import { ISLE_TILE, S, clouds, island, rock, sky } from './world';
 
@@ -100,6 +102,10 @@ class Game {
   private exhausted = false;
   private tilt = 0;
   private hull = TUNE.maxHull;
+  private maxHull = TUNE.maxHull;
+  /** What the boat carries this crossing: speed from the ship, help from the crew. */
+  private outfit = { key: '1|', speedMul: 1, rowers: 0, lookout: false };
+  private warnedWhirls = new Set<object>();
   private lastStroke = { side: null as Side | null, time: -10 };
   private strokes = 0;
   private invulnerable = 0;
@@ -147,6 +153,7 @@ class Game {
     sc.right = sc.top = 30;
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(this.water.mesh, this.boat.root);
+    this.boat.onDip = (p, k) => this.bladeSplash(p, k);
 
     this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), title: () => this.toTitle() });
     window.addEventListener('resize', () => {
@@ -210,7 +217,7 @@ class Game {
       if (this.mode !== 'sea') return;
       if (left.includes(e.code)) this.stroke('left');
       else if (right.includes(e.code)) this.stroke('right');
-      else if (e.code === 'KeyF' && this.state === 'sailing' && !this.fishing) this.startFishing();
+      else if (e.code === 'KeyJ' && this.state === 'sailing' && !this.fishing) this.startFishing();
       else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
         (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
       }
@@ -249,7 +256,27 @@ class Game {
     });
   }
 
+  /** Rebuild the boat for the current ship and crew, and set the crossing's stats. */
+  private fitOut(): void {
+    this.save = loadSave() ?? this.save;
+    const ship = shipByGrade(this.save.shipGrade);
+    const crew = this.save.crew.map((id) => crewById(id)).filter((c) => c !== undefined);
+    const key = `${ship.grade}|${this.save.crew.join(',')}`;
+    if (key !== this.outfit.key) {
+      const old = this.boat;
+      this.boat = new BoatModel({ grade: ship.grade, crew: crew.map((c) => ({ look: crewLook(c), rowing: c.stat === 'rowing' })) });
+      this.scene.remove(old.root);
+      this.scene.add(this.boat.root);
+      this.boat.onDip = (p, k) => this.bladeSplash(p, k);
+    }
+    const rowers = ship.oars ? crew.filter((c) => c.stat === 'rowing').length : 0;
+    this.outfit = { key, speedMul: 1 + (ship.speed - 1) * 0.5, rowers, lookout: crew.some((c) => c.stat === 'lookout') };
+    this.maxHull = ship.hull;
+    this.hud.setMaxHull(ship.hull);
+  }
+
   private startSailing(): void {
+    this.fitOut();
     this.overlay?.remove();
     this.overlay = null;
     this.hud.setVisible(true);
@@ -265,7 +292,8 @@ class Game {
     this.stamina = 100;
     this.exhausted = false;
     this.tilt = 0;
-    this.hull = TUNE.maxHull;
+    this.hull = this.maxHull;
+    this.warnedWhirls.clear();
     this.invulnerable = 1.5;
     this.waves = [];
     this.sea.swells = [];
@@ -298,7 +326,8 @@ class Game {
 
     // Tired arms push less, and an out-of-breath rower barely moves the boat.
     const tired = this.exhausted ? 0.08 : 0.3 + 0.7 * (this.stamina / 100);
-    const thrust = TUNE.strokeImpulse * quality * tired;
+    // A bigger boat glides faster, and every hired rower pulls with you.
+    const thrust = TUNE.strokeImpulse * quality * tired * this.outfit.speedMul * (1 + 0.22 * this.outfit.rowers);
     this.vel.x += Math.sin(this.heading) * thrust;
     this.vel.y += -Math.cos(this.heading) * thrust;
 
@@ -306,7 +335,7 @@ class Game {
     const turn = quality === 1 ? TUNE.wobblePerStroke : TUNE.turnPerStroke;
     this.spin += dir * turn * (this.exhausted ? 0.35 : 0.5 + 0.5 * tired);
 
-    this.stamina = Math.max(0, this.stamina - TUNE.strokeCost);
+    this.stamina = Math.max(0, this.stamina - TUNE.strokeCost * (1 - 0.15 * this.outfit.rowers));
     if (this.stamina <= 0 && !this.exhausted) {
       this.exhausted = true;
       this.hud.showBanner('Out of breath!', 1200);
@@ -392,6 +421,12 @@ class Game {
         const dx = h.x - this.pos.x;
         const dy = h.y - this.pos.y;
         const d = Math.hypot(dx, dy);
+        if (this.outfit.lookout && d < h.radius + 380 && !this.warnedWhirls.has(h)) {
+          this.warnedWhirls.add(h);
+          const rel = Math.atan2(dx, -dy) - this.heading;
+          const side = Math.sin(rel) > 0 ? 'right' : 'left';
+          this.hud.showBanner(`Lookout: whirlpool ahead, ${side}!`, 2600);
+        }
         if (d < h.core) return this.capsize('The whirlpool took you under');
         if (d < h.radius) {
           const k = 1 - d / h.radius;
@@ -419,7 +454,7 @@ class Game {
           }
         }
       } else if (h.kind === 'wave') {
-        if (!this.firedWaves.has(h) && this.pos.y < h.triggerY) {
+        if (!this.firedWaves.has(h) && this.pos.y < h.triggerY + (this.outfit.lookout ? 260 : 0)) {
           this.firedWaves.add(h);
           this.spawnWave(h.from, h.speed, 1);
         }
@@ -562,7 +597,7 @@ class Game {
     this.showTitle();
   }
 
-  /** At sea: stop rowing, then F casts. The boat keeps drifting while the line is out. */
+  /** At sea: stop rowing, then J casts. The boat keeps drifting while the line is out. */
   private startFishing(): void {
     if (this.vel.length() > 15) {
       this.hud.showBanner('Stop rowing to fish', 1400);
@@ -574,8 +609,10 @@ class Game {
       this.hud.showBanner('Your hold is full', 1400);
       return;
     }
+    this.boat.setFishing(true);
     this.fishing = new Fishing('sea', this.leg.id, false, (r) => {
       this.fishing = null;
+      this.boat.setFishing(false);
       if (!r.fish || this.state !== 'sailing') return;
       this.save = loadSave() ?? this.save;
       this.save.hold.push(r.fish.id);
@@ -593,6 +630,20 @@ class Game {
 
   private splash(n: number): void {
     for (let i = 0; i < n; i++) this.spawnFoam(1.2, 2.5);
+  }
+
+  /** A small splash where an oar blade enters or leaves the water. */
+  private bladeSplash(at: THREE.Vector3, strength: number): void {
+    if (this.state !== 'sailing') return;
+    const y = waveHeight(at.x, at.z, this.elapsed, this.sea);
+    for (let i = 0; i < Math.round(4 * strength); i++) {
+      const m = new THREE.Mesh(SPRAY_GEO, new THREE.MeshBasicMaterial({ map: softDot(), color: 0xffffff, transparent: true, depthWrite: false }));
+      m.scale.setScalar((0.25 + Math.random() * 0.3) * strength);
+      m.position.set(at.x + (Math.random() - 0.5) * 0.4, y + 0.05, at.z + (Math.random() - 0.5) * 0.4);
+      m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.2 + Math.random() * 1.4 * strength, (Math.random() - 0.5) * 1.2);
+      this.scene.add(m);
+      this.foam.push({ mesh: m, life: 0.8 });
+    }
   }
 
   private spawnFoam(spread: number, up: number): void {
@@ -627,7 +678,7 @@ class Game {
       this.boat.body.rotation.x = Math.atan(ahead / 4) * 0.8;
       this.boat.body.rotation.z = Math.atan(side / 2.4) * 0.8 + this.roll + tiltRoll;
     }
-    const blink = this.invulnerable > 0 && this.state === 'sailing' && this.hull < TUNE.maxHull && Math.floor(t * 10) % 2 === 0;
+    const blink = this.invulnerable > 0 && this.state === 'sailing' && this.hull < this.maxHull && Math.floor(t * 10) % 2 === 0;
     this.boat.root.visible = !blink;
     this.boat.update(dt, t, this.exhausted);
 

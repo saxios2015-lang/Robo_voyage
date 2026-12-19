@@ -276,6 +276,13 @@ export class Water {
         }
       `,
     });
+    // Skip pixels a boat's hull mask marked, so the sea never shows inside a hull.
+    mat.stencilWrite = true;
+    mat.stencilRef = 1;
+    mat.stencilFunc = THREE.NotEqualStencilFunc;
+    mat.stencilFail = THREE.KeepStencilOp;
+    mat.stencilZFail = THREE.KeepStencilOp;
+    mat.stencilZPass = THREE.KeepStencilOp;
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
   }
