@@ -28,7 +28,8 @@ const TUNE = {
   spinDrag: 3.0,
   turnPerStroke: 0.95,
   wobblePerStroke: 0.32,
-  strokeCost: 6,
+  // 4 per stroke gives 25 strokes from full, 50% more than before (stefanos asked).
+  strokeCost: 4,
   staminaRegenRowing: 5,
   staminaRegenCoasting: 22,
   /** Once stamina hits zero the rower is out of breath until it refills to this. */
