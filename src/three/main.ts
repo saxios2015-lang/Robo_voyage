@@ -10,6 +10,7 @@ import { IslandMode } from './island';
 import { shipByGrade } from '../data/ships';
 import { crewById } from '../data/crew';
 import { crewLook } from './people';
+import { DeepSquid } from './leviathan';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
 import { ISLE_TILE, S, cliffWall, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
@@ -107,6 +108,10 @@ class Game {
   /** A squid has hold of the boat: strokes rowed so far to break free. */
   private grab: { sq: { h: Squid; patch: THREE.Mesh; rest: number }; strokes: number; t: number } | null = null;
   private tentacles = squidTentacles();
+  /** The giant squid that glides by under the boat near the island (once per crossing). */
+  private deep = new DeepSquid();
+  private deepDone = false;
+  private deepLift = 0;
   private rain = rainDrops();
   private storm = false;
   private flash = 0;
@@ -177,7 +182,7 @@ class Game {
     this.scene.add(this.cloudRing);
     this.tentacles.visible = false;
     this.rain.visible = false;
-    this.scene.add(this.tentacles, this.rain);
+    this.scene.add(this.tentacles, this.rain, this.deep.group);
     this.scene.add(new THREE.HemisphereLight(0xbcd6ee, 0x1d3a52, 0.6));
     this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
@@ -212,6 +217,8 @@ class Game {
     this.cliffLoot = [];
     this.cells = [];
     this.inCell = false;
+    this.deep.stop();
+    this.deepDone = false;
     this.wreck = null;
     this.flotsam = [];
     this.rockFoam = [];
@@ -394,6 +401,10 @@ class Game {
     this.warnedWhirls.clear();
     this.releaseSquid();
     for (const q of this.squids) q.rest = 0;
+    if (this.deep.active) {
+      this.deep.stop();
+      this.deepDone = false;
+    }
     this.invulnerable = 1.5;
     this.waves = [];
     this.sea.swells = [];
@@ -639,6 +650,9 @@ class Game {
     }
 
     this.updateCells(dt);
+
+    // Set piece: past the storm, with the island in sight, something vast glides under the boat.
+    if (!this.deepDone && leg.squidPass && this.pos.y < leg.squidPass.y && !this.inCell) this.summonDeep();
 
     if (this.elapsed > this.nextRandomWave) {
       const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
@@ -1049,15 +1063,17 @@ class Game {
     const fx = Math.sin(this.heading);
     const fz = -Math.cos(this.heading);
     const title = this.state === 'title' || this.state === 'arrived';
-    const back = 9;
-    const up = 4.2;
+    // While the giant squid passes, the view lifts to look down into the water at it.
+    this.deepLift += ((this.deep.active ? 1 : 0) - this.deepLift) * (1 - Math.exp(-0.8 * dt));
+    const back = 9 + this.deepLift * 2;
+    const up = 4.2 + this.deepLift * 7;
     const desired = new THREE.Vector3(b.x - fx * back, Math.max(b.y, 0) + up, b.z - fz * back);
     if (title) {
       // Slow orbit around the boat on the title screen.
       const a = this.elapsed * 0.15 + 2.4;
       desired.set(b.x + Math.sin(a) * 9, 3, b.z + Math.cos(a) * 9);
     }
-    const look = title ? new THREE.Vector3(b.x, b.y + 1, b.z) : new THREE.Vector3(b.x + fx * 8, b.y + 1.2, b.z + fz * 8);
+    const look = title ? new THREE.Vector3(b.x, b.y + 1, b.z) : new THREE.Vector3(b.x + fx * (8 + this.deepLift * 3), b.y + 1.2 - this.deepLift * 2, b.z + fz * (8 + this.deepLift * 3));
     const k = snap ? 1 : 1 - Math.exp(-3.5 * dt);
     this.camPos.lerp(desired, k);
     this.camLook.lerp(look, snap ? 1 : 1 - Math.exp(-5 * dt));
@@ -1097,6 +1113,16 @@ class Game {
 
   private get burstOn(): boolean {
     return this.bursting && !this.exhausted && this.stamina > 0 && this.state === 'sailing' && !this.fishing;
+  }
+
+  private summonDeep(): void {
+    this.deepDone = true;
+    this.deep.start(this.pos.x * S, this.pos.y * S, this.heading, Math.random() < 0.5 ? -1 : 1);
+    audio.sfx('deep');
+    this.hud.showBanner('Something vast is moving beneath the boat...', 3200);
+    setTimeout(() => {
+      if (this.deep.active) this.hud.showBanner('A giant squid! Keep still and let it pass.', 2800);
+    }, 7000);
   }
 
   private releaseSquid(): void {
@@ -1183,6 +1209,7 @@ class Game {
         c.rotation.z = (c.userData.lean as number) + Math.sin(this.elapsed * 1.8 + i * 1.7) * 0.18;
       });
     }
+    this.deep.update(dt, this.elapsed, this.sea);
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
