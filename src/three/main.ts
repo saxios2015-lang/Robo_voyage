@@ -869,7 +869,8 @@ class Game {
       // The ridge builds up, then flattens out a few seconds after it passes the boat.
       const rise = Math.min(1, w.age / 2) * (w.hit ? Math.max(0, 1 - (w.age - w.hitAt!) / 4) : 1);
       w.swell.pos = (w.dx !== 0 ? w.dx : w.dy) * w.pos * S;
-      w.swell.amp = rise * (w.strength >= 1 ? 3.2 * w.strength : 1.5);
+      const big = this.leg.waves ?? { height: 1, damage: 1 };
+      w.swell.amp = rise * (w.strength >= 1 ? 3.2 * w.strength : 1.5) * big.height;
       if (w.hit || this.state !== 'sailing') continue;
       const boatAlong = w.dy !== 0 ? this.pos.y * w.dy : this.pos.x * w.dx;
       const crestAlong = w.pos * (w.dy !== 0 ? w.dy : w.dx);
@@ -881,21 +882,21 @@ class Game {
         const sideOn = Math.abs(Math.sin(this.heading) * w.dy - -Math.cos(this.heading) * w.dx);
         const grade = shipByGrade(this.save.shipGrade).grade;
         // Bigger boats are knocked about less.
-        this.tilt += (15 + 95 * sideOn * sideOn) * Math.min(1.2, w.strength) * (this.outfit.helm ? 0.6 : 1) * (1 - 0.08 * (grade - 1));
+        this.tilt += (15 + 95 * sideOn * sideOn) * Math.min(1.2, w.strength) * (this.outfit.helm ? 0.6 : 1) * (1 - 0.08 * (grade - 1)) * Math.min(1.5, big.damage);
         // Heavy seas swamp a boat too small for them, even bow-on.
         if (w.rating && grade < w.rating && sideOn <= 0.5 && this.invulnerable <= 0 && Math.random() < Math.min(0.9, (w.rating - grade) * 0.3)) {
-          this.damage(1);
+          this.damage(big.damage);
           if (this.hull > 0) this.hud.showBanner('Swamped! She is too small for these seas.', 2200);
         }
-        this.vel.x += w.dx * 40 * PACE * w.strength;
-        this.vel.y += w.dy * 40 * PACE * w.strength;
+        this.vel.x += w.dx * 40 * PACE * w.strength * big.damage;
+        this.vel.y += w.dy * 40 * PACE * w.strength * big.damage;
         this.roll += (w.dx || w.dy) * 0.6 * sideOn * w.strength;
         this.shake = 0.5 + sideOn * w.strength;
         this.splash(14);
         audio.sfx('waveHit', { strength: 0.5 + 0.5 * sideOn * w.strength });
         // Taking a wave side-on (more than about 30 degrees off the bow or stern) cracks a plank.
         if (sideOn > 0.5 && this.invulnerable <= 0) {
-          this.damage(1);
+          this.damage(big.damage);
           if (this.hull > 0) this.hud.showBanner('Hit side-on! The hull took damage. Face the waves.', 2200);
         }
       }

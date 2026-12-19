@@ -216,6 +216,8 @@ export interface LegData {
   battle?: { x: number; y: number };
   /** Cold northern water: a grey-blue sea, a paler sky, and breath you can see. */
   cold?: boolean;
+  /** Waves on this leg: crest height and planks lost per hit, as multiples of the usual. */
+  waves?: { height: number; damage: number };
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -417,6 +419,8 @@ export const LEGS: LegData[] = [
     from: 'Whalebone Cay',
     brief: 'North into cold water: kelp, waterspouts, and drifting ice in the fog.',
     cold: true,
+    // Northern swells: twice as high and twice as damaging (stefanos).
+    waves: { height: 2, damage: 2 },
     fog: { y0: 3500, y1: 4300 },
     pickups: PICKUPS_4,
     hazards: [
