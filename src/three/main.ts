@@ -341,9 +341,6 @@ class Game {
     this.overlay = screen(`
       <div class="top"><h1>Rowboat Voyage</h1><p>the year of our Lord 1400</p></div>
       <div class="bottom">
-        <p class="story">${reached
-          ? 'The wreck is far behind you now. Home still lies across the ocean.'
-          : 'A storm broke your ship apart in the middle of the ocean. Everything went down with her: your purse, your goods, the letters that said who you are. All you have is a little rowboat and a pair of oars. Home lies across the sea. Row for it.'}</p>
         <button class="go">${reached ? `Continue at ${reached.name}` : 'Take up the oars'}</button>
         ${reached ? '<button class="new">New voyage</button>' : ''}
         <p class="small">Row: tap A and D (or Left and Right) in turn. Tap Shift to burst.</p>
