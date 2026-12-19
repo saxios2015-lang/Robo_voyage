@@ -1,0 +1,20 @@
+{
+  "name": "rowboat-voyage",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A top-down pixel-art browser game about one person in a tiny rowboat crossing a vast sea.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "phaser": "^4.3.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

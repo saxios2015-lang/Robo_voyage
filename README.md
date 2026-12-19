@@ -1,3 +1,57 @@
 # Rowboat Voyage
 
-A top-down pixel-art browser game about a tiny rowboat crossing a vast sea.
+A top-down pixel-art browser game about one person in a tiny rowboat trying to reach a destination very far away. Built with Phaser 4, TypeScript and Vite.
+
+This is the first playable slice: the dinghy, the first sea leg and the first island, Gull Rock. All art is placeholder pixel art drawn in code (`src/art/textures.ts`).
+
+## Play it locally
+
+```sh
+npm install
+npm run dev
+```
+
+Then open the address Vite prints (usually http://localhost:5173).
+
+## Controls
+
+| At sea | |
+| --- | --- |
+| A / D or Left / Right | Pull the left or right oar. Alternate at a steady beat to row fast. Tap one side only to turn that way. Mashing is slow. |
+| Tap the left or right half of the screen | Same, on touch screens |
+| Esc | Back to the title |
+
+| On an island | |
+| --- | --- |
+| Arrow keys or WASD | Walk (or hold a finger where you want to go) |
+| E | Talk to people. Hold E for 2 seconds to dig. |
+
+## What's in this slice
+
+- **Rowing** with rhythm, stamina (green bar) and turning by rowing one side.
+- **Compass** (top right) always pointing at the island, and a **distance bar** along the top.
+- **Hazards** from the spec's leg 1: a side current, a big wave (turn the bow into it, side-on capsizes you), a whirlpool ringed by rocks, a current pushing back, and random swells.
+- **Hull** (planks, top left) and **tilt** (yellow bar). Capsizing or sinking washes you back to the start and costs 20 percent of your coin.
+- **Gull Rock**: landing saves silently. Walk the island, dig at the cracked X and find two more hidden spots (watch for a glint). Treasure totals 150 coin. The fisher and the shipwright are there but their shops are for the next build.
+- **Save**: progress is kept in the browser's localStorage. The title screen offers Continue.
+
+## Layout
+
+```
+src/
+  main.ts            game config (480 x 270, pixel art, scaled to fit)
+  art/               palette and placeholder textures
+  data/legs.ts       sea legs: size, start, island, hazard set piece
+  data/islands.ts    island maps, dig spots, people
+  scenes/            Boot, Title, Sea, Island
+  systems/save.ts    localStorage save
+```
+
+New legs and islands are added by editing `src/data/`.
+
+## Build
+
+```sh
+npm run build    # type check, then a static build in dist/
+npm run preview  # serve dist/ locally
+```
