@@ -19,6 +19,11 @@ export interface FishData {
 }
 
 export const FISH: FishData[] = [
+  // What a cast can bring up now (odds are in CATCH_ODDS below).
+  { id: 'smallfish', name: 'Small fish', price: 3, where: ['island', 'sea'], minLeg: 1, weight: 0, fight: 1, colour: '#a3a7b0' },
+  { id: 'crab', name: 'Crab', price: 5, where: ['island', 'sea'], minLeg: 1, weight: 0, fight: 1, colour: '#c8462e' },
+  { id: 'bass', name: 'Striped bass', price: 14, where: ['island', 'sea'], minLeg: 1, weight: 0, fight: 2, colour: '#7d8a6a' },
+  // Older catches, kept so the market still buys them from saved holds.
   { id: 'sardine', name: 'Sardine', price: 3, where: ['island', 'sea'], minLeg: 1, weight: 10, fight: 1, colour: '#a3a7b0' },
   { id: 'mackerel', name: 'Mackerel', price: 6, where: ['island', 'sea'], minLeg: 1, weight: 7, fight: 1, colour: '#3f7fae' },
   { id: 'bream', name: 'Sea bream', price: 9, where: ['island'], minLeg: 1, weight: 4, fight: 2, colour: '#e8cf8e' },
@@ -32,7 +37,31 @@ export function fishById(id: string): FishData | undefined {
   return FISH.find((f) => f.id === id);
 }
 
-/** Pick which fish bites. `rand` returns 0..1. */
+/**
+ * What one cast brings up (stefanos's odds): 50% nothing, 25% a small fish,
+ * 12% a crab, 10% a striped bass, 2% a big tuna, 1% a shark that hurts you.
+ */
+export const CATCH_ODDS: { catch: string | null; chance: number }[] = [
+  { catch: null, chance: 0.5 },
+  { catch: 'smallfish', chance: 0.25 },
+  { catch: 'crab', chance: 0.12 },
+  { catch: 'bass', chance: 0.1 },
+  { catch: 'tuna', chance: 0.02 },
+  { catch: 'shark', chance: 0.01 },
+];
+
+export type Catch = FishData | 'shark' | null;
+
+export function rollCatch(rand: () => number = Math.random): Catch {
+  let r = rand();
+  for (const o of CATCH_ODDS) {
+    r -= o.chance;
+    if (r < 0) return o.catch === 'shark' ? 'shark' : o.catch ? fishById(o.catch)! : null;
+  }
+  return null;
+}
+
+/** Pick which fish bites (older weighted table, no longer used for casts). `rand` returns 0..1. */
 export function rollFish(where: 'island' | 'sea', leg: number, storm: boolean, rand: () => number = Math.random): FishData {
   const pool = FISH.filter((f) => f.where.includes(where) && f.minLeg <= leg && (!f.storm || storm));
   const total = pool.reduce((s, f) => s + f.weight * (storm && f.storm ? 3 : 1), 0);

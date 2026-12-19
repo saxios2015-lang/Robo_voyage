@@ -1,4 +1,4 @@
-import { rollFish, type FishData } from '../data/fish';
+import { rollCatch, type Catch, type FishData } from '../data/fish';
 import { audio } from './audio';
 
 // The fishing minigame, drawn as an HTML panel over the 3D view so the boat keeps
@@ -32,6 +32,8 @@ type Phase = 'wait' | 'bite' | 'reel' | 'done';
 export interface FishingResult {
   fish: FishData | null;
   cancelled?: boolean;
+  /** A shark took the bait and bit you. */
+  shark?: boolean;
 }
 
 export class Fishing {
@@ -40,6 +42,9 @@ export class Fishing {
   private t = 0;
   private biteAt: number;
   private fish: FishData | null = null;
+  /** Decided when the line goes in. */
+  private catch: Catch = rollCatch();
+  private shark = false;
   private holding = false;
   private zone = 0.5; // centre, 0 bottom .. 1 top
   private zoneVel = 0;
@@ -52,8 +57,6 @@ export class Fishing {
 
   constructor(
     private where: 'island' | 'sea',
-    private leg: number,
-    private storm: boolean,
     private onDone: (r: FishingResult) => void,
   ) {
     if (!document.getElementById('fish-css')) {
@@ -105,6 +108,9 @@ export class Fishing {
     if (this.phase === 'wait' && this.t > 0.4) {
       // Reeling in early just pulls the line out.
       this.finish({ fish: null, cancelled: true });
+    } else if (this.phase === 'bite' && this.catch === 'shark') {
+      this.shark = true;
+      this.showResult('<b style="color:#ff8a7a">A shark!</b><br/>' + (this.where === 'sea' ? 'It rams the boat and tears the line away.' : 'It bites your hand and tears the line away.'));
     } else if (this.phase === 'bite') {
       this.phase = 'reel';
       audio.sfx('hooked');
@@ -130,10 +136,13 @@ export class Fishing {
     if (this.phase === 'wait') {
       const bob = Math.sin(this.t * 3) * 3;
       this.q('.bob').style.transform = `translateY(${bob}px)`;
-      if (this.t >= this.biteAt) {
+      if (this.t >= this.biteAt && this.catch === null) {
+        // Half the casts bring up nothing at all.
+        this.showResult('Nothing’s biting. Try another cast.');
+      } else if (this.t >= this.biteAt) {
         this.phase = 'bite';
         this.t = 0;
-        this.fish = rollFish(this.where, this.leg, this.storm);
+        this.fish = this.catch === 'shark' ? null : this.catch;
         this.q('.bang').style.display = 'block';
         this.q('.title').textContent = 'A bite! Press J now!';
         audio.sfx('bite');
@@ -193,7 +202,8 @@ export class Fishing {
     r.innerHTML = html;
     r.style.display = 'block';
     const fish = this.fish;
-    window.setTimeout(() => this.finish({ fish }), 1500);
+    const shark = this.shark;
+    window.setTimeout(() => this.finish({ fish, shark }), shark ? 2200 : 1500);
   }
 
   /** Close the panel; safe to call more than once (e.g. when the boat capsizes). */

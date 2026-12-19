@@ -128,7 +128,7 @@ class Game {
   private fishing: Fishing | null = null;
 
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -619,9 +619,14 @@ class Game {
       return;
     }
     this.boat.setFishing(true);
-    this.fishing = new Fishing('sea', this.leg.id, false, (r) => {
+    this.fishing = new Fishing('sea', (r) => {
       this.fishing = null;
       this.boat.setFishing(false);
+      if (r.shark && this.state === 'sailing') {
+        this.hud.showBanner('Shark! It rammed the boat', 2000);
+        this.damage(1);
+        return;
+      }
       if (!r.fish || this.state !== 'sailing') return;
       this.save = loadSave() ?? this.save;
       this.save.hold.push(r.fish.id);
