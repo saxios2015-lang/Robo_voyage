@@ -220,6 +220,7 @@ export class IslandMode {
         ['J', '', 'Fish at the water'],
         ['X', '', 'Throw back cheapest catch, or stop fishing'],
         ['L', '', "Captain's log"],
+        ['B', '', 'Your boats: choose which to sail'],
         ['M', '', 'Sound on / off'],
         ['Esc', '', 'Menu'],
       ])}
@@ -773,6 +774,8 @@ export class IslandMode {
         this.say.say(name ? `You threw a ${name.toLowerCase()} back into the sea. <b>${this.save.hold.length}/${this.holdCap()}</b>` : 'Your hold is empty.', 2200);
       } else if (e.code === 'KeyJ') {
         this.nearest('J')?.act();
+      } else if (e.code === 'KeyB') {
+        this.openFleet();
       } else if (e.code === 'Escape') {
         this.openPause();
       }
@@ -876,6 +879,18 @@ export class IslandMode {
     boat.body.rotation.x = -0.06;
     boat.update(1, 0, false);
     this.boatProps.push(boat.root);
+    // Your other boats, drawn up on the beach either side.
+    this.owned()
+      .filter((g) => g !== this.save.shipGrade)
+      .forEach((g, i) => {
+        const other = new BoatModel({ grade: g });
+        const side = i % 2 === 0 ? -1 : 1;
+        other.root.position.set((isle.boat.col + 0.5 + side * (4 + Math.floor(i / 2) * 4)) * T, -0.35, (isle.boat.row + 0.4) * T);
+        other.root.rotation.y = side * 0.25;
+        other.body.rotation.x = -0.05;
+        other.update(1, 0, false);
+        this.boatProps.push(other.root);
+      });
     this.save.crew.forEach((id, i) => {
       const c = crewById(id);
       if (!c) return;
@@ -1302,14 +1317,19 @@ export class IslandMode {
     });
   }
 
+  private owned(): number[] {
+    const o = this.save.owned ?? [];
+    return o.includes(this.save.shipGrade) ? o : [...o, this.save.shipGrade];
+  }
+
   private openShipwright(): void {
-    this.openMenu('The shipwright', '“Bigger boat, more seats, more hold. I take your old one in part exchange.”', () => {
+    this.openMenu('The shipwright', '“Bigger boat, more seats, more hold. Keep your old one on the beach, or sell it to me.”', () => {
       const cur = shipByGrade(this.save.shipGrade);
-      const credit = tradeInValue(this.save.shipPaid);
+      const owned = this.owned();
       const items: MenuItem[] = [
         {
-          title: `You have: ${cur.name}`,
-          detail: `${cur.seats} seat${cur.seats > 1 ? 's' : ''} · hold ${cur.hold} fish · hull ${cur.hull} · trade-in ${credit} coin`,
+          title: `You sail: ${cur.name}`,
+          detail: `${cur.seats} seat${cur.seats > 1 ? 's' : ''} · hold ${cur.hold} fish · hull ${cur.hull}${owned.length > 1 ? ` · you own ${owned.length} boats: change at your boat` : ''}`,
           disabled: true,
           pick: () => undefined,
         },
@@ -1317,32 +1337,100 @@ export class IslandMode {
       for (const grade of this.isle.shipsForSale) {
         const ship = SHIPS.find((sh) => sh.grade === grade);
         if (!ship) continue;
-        if (ship.grade <= cur.grade) {
-          items.push({ title: ship.name, detail: 'You already sail something as good.', disabled: true, pick: () => undefined });
+        if (owned.includes(ship.grade)) {
+          items.push({ title: ship.name, detail: 'You own her already. Choose her at your boat.', disabled: true, pick: () => undefined });
           continue;
         }
-        const cost = Math.max(0, ship.price - credit);
-        const short = this.save.coin < cost;
+        const short = this.save.coin < ship.price;
         items.push({
           title: `Buy the ${ship.name}`,
-          detail: `${ship.blurb} ${ship.seats} seats · hold ${ship.hold} fish · hull ${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}.${credit ? ` ${ship.price} less ${credit} trade-in.` : ''}${short ? ` You need ${cost - this.save.coin} more coin.` : ''}`,
-          price: `${cost} coin`,
+          detail: `${ship.blurb} ${ship.seats} seats · hold ${ship.hold} fish · hull ${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}. You keep your ${cur.name}.${short ? ` You need ${ship.price - this.save.coin} more coin: sell a boat you don't use?` : ''}`,
+          price: `${ship.price} coin`,
           disabled: short,
           pick: () => {
-            this.save.coin -= cost;
+            this.save.coin -= ship.price;
             audio.sfx('coin');
-            this.save.shipGrade = ship.grade;
-            // A new boat comes with a sound hull.
-            delete this.save.hull;
+            this.save.owned = [...owned, ship.grade];
+            this.layUp(ship.grade);
             this.save.shipPaid = ship.price;
             writeSave(this.save);
             this.placeBoat();
             this.refreshHud();
-            return `She's yours. The ${ship.name} is on the beach. The barkeep knows sailors who want a seat.`;
+            return `She's yours. The ${ship.name} is on the beach, and your old boat is drawn up beside her. The barkeep knows sailors who want a seat.`;
+          },
+        });
+      }
+      // Sell a boat you aren't sailing.
+      for (const grade of owned) {
+        if (grade === this.save.shipGrade) continue;
+        const ship = shipByGrade(grade);
+        const credit = tradeInValue(ship.price);
+        items.push({
+          title: `Sell your ${ship.name}`,
+          detail: 'The shipwright buys her at half what she cost.',
+          price: `+${credit} coin`,
+          pick: () => {
+            this.save.owned = owned.filter((g) => g !== grade);
+            if (this.save.hulls) delete this.save.hulls[grade];
+            earn(this.save, credit);
+            audio.sfx('coin');
+            writeSave(this.save);
+            this.refreshHud();
+            return `Sold the ${ship.name} for ${credit} coin.`;
           },
         });
       }
       items.push({ title: 'Leave', pick: () => 'close' });
+      return items;
+    });
+  }
+
+  /** Haul the boat you sail up the beach (keeping her hull as it is) and take another. */
+  private layUp(grade: number): void {
+    const hulls = { ...(this.save.hulls ?? {}) };
+    if (this.save.hull !== undefined) hulls[this.save.shipGrade] = this.save.hull;
+    else delete hulls[this.save.shipGrade];
+    this.save.shipGrade = grade;
+    this.save.shipPaid = shipByGrade(grade).price;
+    if (hulls[grade] !== undefined) {
+      this.save.hull = hulls[grade];
+      delete hulls[grade];
+    } else delete this.save.hull;
+    this.save.hulls = hulls;
+  }
+
+  /** Choose which of your boats to sail (stefanos). */
+  private openFleet(): void {
+    this.openMenu('Your boats', this.owned().length > 1 ? 'Pick the one to sail. The others wait on the beach.' : 'You own one boat. Buy another at the shipwright and keep both.', () => {
+      const items: MenuItem[] = this.owned()
+        .slice()
+        .sort((a, b) => a - b)
+        .map((grade): MenuItem => {
+          const ship = shipByGrade(grade);
+          const sailing = grade === this.save.shipGrade;
+          const planks = sailing ? (this.save.hull ?? ship.hull) : (this.save.hulls?.[grade] ?? ship.hull);
+          const tooFewSeats = this.save.crew.length > ship.seats - 1;
+          const tooSmallHold = this.save.hold.length > ship.hold;
+          const why = tooFewSeats
+            ? ` Only ${ship.seats - 1} seat${ship.seats - 1 === 1 ? '' : 's'} for crew: let some go at the tavern first.`
+            : tooSmallHold
+              ? ` Her hold takes ${ship.hold} fish: sell some first.`
+              : '';
+          return {
+            title: sailing ? `${ship.name} (sailing her)` : `Sail the ${ship.name}`,
+            detail: `${ship.seats} seat${ship.seats > 1 ? 's' : ''} · hold ${ship.hold} fish · hull ${planks}/${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}.${why}`,
+            disabled: sailing || tooFewSeats || tooSmallHold,
+            pick: () => {
+              this.layUp(grade);
+              audio.sfx('select');
+              writeSave(this.save);
+              this.placeBoat();
+              this.refreshHud();
+              return `You'll sail the ${ship.name}. Your crew carry the gear across.`;
+            },
+          };
+        });
+      items.push({ title: 'Back', pick: () => { window.setTimeout(() => this.openBoat(), 30); return 'close'; } });
       return items;
     });
   }
@@ -1535,6 +1623,16 @@ export class IslandMode {
           detail: 'Practice the crossing. Your coin and finds are kept.',
           pick: () => {
             window.setTimeout(() => this.hooks.sail(last.id), 50);
+            return 'close';
+          },
+        });
+      }
+      if (this.owned().length > 1) {
+        list.push({
+          title: 'Change boat',
+          detail: `You own ${this.owned().length} boats. Choose which one to sail.`,
+          pick: () => {
+            window.setTimeout(() => this.openFleet(), 30);
             return 'close';
           },
         });

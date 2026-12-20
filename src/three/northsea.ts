@@ -294,8 +294,8 @@ function kelpBed(h: KelpBed): Kelp {
   }
   const blade = new THREE.PlaneGeometry(0.55, 2.4);
   blade.rotateX(-Math.PI / 2);
-  const fronds = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ map: kelpTexture(), color: 0x8c8060, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.15 }), n);
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshStandardMaterial({ color: 0x4a4010, roughness: 0.5, envMapIntensity: 0.3 }), spots.filter((s) => s.bulb).length);
+  const fronds = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ map: kelpTexture(), color: h.weed ? new THREE.Color(2.2, 1.55, 0.45) : 0x8c8060, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.15 }), n);
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshStandardMaterial({ color: h.weed ? 0x9a7018 : 0x4a4010, roughness: 0.5, envMapIntensity: 0.3 }), spots.filter((s) => s.bulb).length);
   fronds.frustumCulled = false;
   bulbs.frustumCulled = false;
   return { h, fronds, bulbs, spots };
@@ -556,7 +556,7 @@ export class NorthSea {
     const ink = this.kelpAt(bp.x, bp.y);
     if (on && ink > 0.4 && !this.inKelp) {
       this.inKelp = true;
-      host.banner('Kelp! The oars foul in the weed. Burst through or row round.', 2600);
+      host.banner(this.kelp.some((k) => k.h.weed) ? 'Sargasso weed! Burst through it.' : 'Kelp! The oars foul in the weed. Burst through or row round.', 2600);
     } else if (ink < 0.05) this.inKelp = false;
 
     // ----- a few snowflakes drift down round the camera in the cold.

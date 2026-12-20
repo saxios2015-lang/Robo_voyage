@@ -65,6 +65,12 @@ export const CREW: CrewData[] = [
   { id: 'sorcha', name: 'Sorcha', stat: 'sailing', fee: 160, wage: 13, look: { shirt: '#5a3a5a', hair: '#1a1a1a', skin: '#f2d0b8' }, line: 'I can sail through a squall without spilling the wind.' },
   { id: 'diarmuid', name: 'Diarmuid', stat: 'helm', fee: 175, wage: 15, look: { shirt: '#2a3a5a', hair: '#c8a060', skin: '#e8c0a0' }, line: 'Waves in sets of four? Count them and steer.' },
   { id: 'eithne', name: 'Eithne', stat: 'lookout', fee: 140, wage: 12, look: { shirt: '#4a6a5a', hair: '#a04a2a', skin: '#f4d4bc' }, line: 'I see the dark air on the water before you feel it.' },
+  // Antillia tavern: Portuguese sailors whose grandfathers came with the bishops.
+  { id: 'vasco', name: 'Vasco', stat: 'helm', fee: 190, wage: 16, look: { shirt: '#7a2a2a', hair: '#1a1410', skin: '#b88050' }, line: 'I steered round the Maelstrom twice. The third time I will charge you double.' },
+  { id: 'catarina', name: 'Catarina', stat: 'lookout', fee: 160, wage: 13, look: { shirt: '#2a6a7a', hair: '#2a1a10', skin: '#c8905a' }, line: 'A swordfish fin at half a league. I never miss one.' },
+  { id: 'duarte', name: 'Duarte', stat: 'rowing', fee: 140, wage: 12, look: { shirt: '#6a5a2a', hair: '#3a2a1a', skin: '#a87040' }, line: 'Weed grips the oars. My arms grip harder.' },
+  { id: 'filipa', name: 'Filipa', stat: 'carpenter', fee: 150, wage: 13, look: { shirt: '#5a3a6a', hair: '#4a2a1a', skin: '#d8a070' }, line: 'A bill through the planks? I have plugged worse.' },
+  { id: 'bartolomeu', name: 'Bartolomeu', stat: 'sailing', fee: 185, wage: 15, look: { shirt: '#2a3a6a', hair: '#8a8a8a', skin: '#c08a55' }, line: 'I will round any cape you like. Even the one at the end of the world.' },
   { id: 'fergal', name: 'Fergal', stat: 'gunner', fee: 210, wage: 17, look: { shirt: '#3a2a2a', hair: '#4a4a4a', skin: '#d8a880' }, line: 'Pirates out here are fast. My shot is faster.' },
 ];
 

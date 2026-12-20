@@ -89,6 +89,8 @@ html.touch .fish .title { padding: 0 36px; }
   html.compact #hud:not(.cave-hud) .tbtn.logb { left: calc(10px + env(safe-area-inset-left)); right: auto; top: calc(178px + env(safe-area-inset-top)); width: 42px; height: 42px; }
   html.compact #hud .tbtn.haulb { left: calc(124px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; font-size: 11px; }
   html.compact #hud .tbtn.harpb { right: calc(118px + env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
+  /* On the island: LOG sits above MENU in the bottom-right corner. */
+  html.compact .isle-hud .tbtn.logb { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
   html.compact #hud .warn { bottom: calc(110px + env(safe-area-inset-bottom)); }
   html.compact #chart { width: 100px; height: 116px; }
   html.compact #chart canvas { width: 100px; height: 100px; }

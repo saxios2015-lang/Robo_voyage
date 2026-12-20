@@ -24,6 +24,7 @@ import { SeaLife, type LifeHost } from './creatures';
 import { NorthSea } from './northsea';
 import { FireSea } from './firesea';
 import { WindSea } from './windsea';
+import { WarmSea } from './warmsea';
 import { Gulls } from './gulls';
 import { DayNight, daylight, setTimeOfDay } from './daynight';
 import { post } from './post';
@@ -152,6 +153,8 @@ class Game {
   private fire = new FireSea();
   /** Gusts of wind that shove the boat about. */
   private wind = new WindSea();
+  /** Swordfish that charge the boat (leg 9). */
+  private warm = new WarmSea();
   private enc!: Encounters;
   private encHost!: EncounterHost;
   private harpoonBtn: HTMLElement | null = null;
@@ -440,6 +443,7 @@ class Game {
     this.rockFoam.push(...this.north.load(leg, add));
     this.fire.load(leg, add, this.scene);
     this.wind.load(leg, add);
+    this.warm.load(leg, add);
     this.gulls.load(leg.width, add);
     this.setWeather(leg.weather ?? 'clear', leg.cold ?? false);
     this.islandGroup = island(isle);
@@ -648,6 +652,7 @@ class Game {
     this.north.reset();
     this.fire.reset();
     this.wind.reset();
+    this.warm.reset();
     this.gulls.reset();
     this.rough = null;
     for (const q of this.squids) q.rest = 0;
@@ -952,6 +957,7 @@ class Game {
           north: this.north.marks(),
           fire: this.fire.marks(),
           wind: this.wind.marks(),
+          warm: this.warm.marks(),
           gulls: this.gulls.marks(),
           swimmer: this.overboard ? { x: this.overboard.x, y: this.overboard.y } : undefined,
           omens: this.enc.marks(),
@@ -2105,7 +2111,9 @@ class Game {
     const chill = cold && !this.storm;
     // Volcanic ash: a brown haze, a coppery sun.
     const ashy = !!this.leg?.ash && !this.storm && !chill;
-    this.renderer.toneMappingExposure = this.storm ? 0.42 : chill ? 0.58 : ashy ? 0.56 : 0.62;
+    // Warm southern water: a hot white sun and a bright blue-green sea.
+    const warm = !!this.leg?.warm && !this.storm && !chill && !ashy;
+    this.renderer.toneMappingExposure = this.storm ? 0.42 : chill ? 0.58 : ashy ? 0.56 : warm ? 0.66 : 0.62;
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : ashy ? 0x9a8068 : HORIZON);
     fog.near = this.storm ? 90 : chill ? 140 : ashy ? 130 : 180;
@@ -2113,11 +2121,13 @@ class Game {
     // Overcast: a flat grey sky, no sun path on the water, greyer reflections.
     this.skyDome.visible = !this.storm;
     this.scene.background = this.storm ? new THREE.Color(0x5d6b78) : null;
-    this.sun.intensity = this.storm ? 1.1 : chill ? 2.4 : ashy ? 2.3 : 3.2;
+    this.sun.intensity = this.storm ? 1.1 : chill ? 2.4 : ashy ? 2.3 : warm ? 3.7 : 3.2;
     const wu = this.water.uniforms;
     (wu.uSunColour.value as THREE.Color).setRGB(...((this.storm ? [0.08, 0.08, 0.09] : chill ? [0.85, 0.88, 0.9] : ashy ? [1.0, 0.72, 0.48] : [1.0, 0.93, 0.8]) as [number, number, number]));
     (wu.uZenith.value as THREE.Color).set(this.storm ? 0x4a5662 : chill ? 0x4d7896 : ashy ? 0x6a6a72 : ZENITH);
     (wu.uHorizon.value as THREE.Color).set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : ashy ? 0x9a8068 : HORIZON);
+    (wu.uDeep.value as THREE.Color).set(warm ? 0x03405a : 0x02253d);
+    (wu.uShallow.value as THREE.Color).set(warm ? 0x169a98 : 0x0f6a78);
     wu.uFogNear.value = fog.near;
     wu.uFogFar.value = fog.far;
     this.fogBase = { near: fog.near, far: fog.far, colour: fog.color.clone() };
@@ -2196,6 +2206,7 @@ class Game {
     this.north.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.fire.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.wind.tick(dt, this.elapsed, this.sea, this.lifeHost);
+    this.warm.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.gulls.tick(dt, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
     this.tickEncounters(dt);
     for (const q of this.squids) {
@@ -2269,6 +2280,7 @@ class Game {
       this.north.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.fire.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.wind.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
+      this.warm.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.gulls.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
       this.tickEncounters(1 / 30);
       this.syncBoat(1 / 30);

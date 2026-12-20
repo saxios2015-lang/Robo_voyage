@@ -4,6 +4,7 @@ import type { LifeMarks } from './creatures';
 import type { NorthMarks } from './northsea';
 import type { FireMarks } from './firesea';
 import type { WindMarks } from './windsea';
+import type { WarmMarks } from './warmsea';
 
 // The sea chart in the top-right corner: a round parchment map drawn heading-up
 // around the boat, in the style of a 1400s portolan chart. A dial ring round the
@@ -40,6 +41,8 @@ export interface ChartState {
   north?: NorthMarks;
   fire?: FireMarks;
   wind?: WindMarks;
+  /** Swordfish charging right now. */
+  warm?: WarmMarks;
   /** Pods of gulls over a big fish. */
   gulls?: { x: number; y: number }[];
   /** A hand thrown overboard, waiting to be hauled in. */
@@ -434,6 +437,17 @@ export class Chart {
         ctx.lineTo(ox + gu.dx * 50 + gu.dy * 14, oy + gu.dy * 50 - gu.dx * 14);
         ctx.stroke();
       }
+    }
+    // A swordfish charging: a dark fin.
+    for (const f of s.warm?.fish ?? []) {
+      ctx.fillStyle = 'rgba(20,40,70,0.95)';
+      ctx.beginPath();
+      const u = 1 / k;
+      ctx.moveTo(f.x - 7 * u, f.y + 4 * u);
+      ctx.quadraticCurveTo(f.x - u, f.y - 3 * u, f.x + 3 * u, f.y - 11 * u);
+      ctx.lineTo(f.x + 7 * u, f.y + 4 * u);
+      ctx.closePath();
+      ctx.fill();
     }
     // Where burning rock is about to land: a red target.
     for (const b of s.fire?.targets ?? []) {

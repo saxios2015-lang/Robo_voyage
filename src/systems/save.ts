@@ -32,6 +32,10 @@ export interface SaveData {
   bait: number;
   /** Planks left in your boat's hull: damage carries from leg to leg until you mend it (stefanos). Absent = sound. */
   hull?: number;
+  /** Every boat you own, by grade (stefanos: choose which of your boats to sail). Absent = just shipGrade. */
+  owned?: number[];
+  /** Planks left in each boat laid up on the beach, by grade (absent = sound). */
+  hulls?: Record<number, number>;
   /** Fishing gear bought at the tackle shop, kept for good (see data/tackle.ts). */
   gear: string[];
   /** Each hired hand's morale, 0..100 (see systems/crewlife.ts). */
@@ -92,6 +96,7 @@ export function loadSave(): SaveData | null {
     const data = JSON.parse(raw) as Partial<SaveData>;
     const fresh = freshSave();
     const save: SaveData = { ...fresh, ...data, crewRestored: data.crewRestored ?? false, stats: { ...fresh.stats, ...(data.stats ?? {}) }, journal: { ...fresh.journal, ...(data.journal ?? {}) } };
+    if (!save.owned?.includes(save.shipGrade)) save.owned = [...(save.owned ?? []), save.shipGrade];
     if (!save.crewRestored) {
       restoreLostCrew(save);
       writeSave(save);
