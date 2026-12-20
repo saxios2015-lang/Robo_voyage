@@ -353,6 +353,8 @@ export interface LegData {
     rogueSize?: number;
     /** Share of random swells that come as a set of 3 or 4 in quick succession. */
     setShare?: number;
+    /** Waves in such a set (default 3 or 4). */
+    setSize?: [number, number];
   };
   /** Storm cells land somewhere new, at a new size and drift, on every crossing. */
   randomStorms?: boolean;
@@ -943,7 +945,7 @@ export const LEGS: LegData[] = [
     brief: 'South-west to Antillia, 6000 fathoms of warm sea: the weed sea, swordfish that charge the boat, the Maelstrom, and the fastest pirates yet.',
     warm: true,
     // Bigger rogues again, and more sets.
-    waves: { height: 3.3, damage: 2, bigShare: 0.76, rogueShare: 0.22, rogueSize: 2.0, setShare: 0.35 },
+    waves: { height: 3.3, damage: 2, bigShare: 0.76, rogueShare: 0.22, rogueSize: 2.0, setShare: 0.35, setSize: [2, 3] },
     randomStorms: true,
     fog: { y0: 9600, y1: 10400 },
     pickups: PICKUPS_9,

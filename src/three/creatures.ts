@@ -433,6 +433,8 @@ const CHASE_START = 1.15;
 const CHASE_TIME = Infinity;
 /** A chasing pirate sails at this share of your own speed, so she is always 30% slower than you (stefanos). */
 const CHASE_SHARE = 0.7;
+/** Pirate sighting and gun range, 10% under the leg figures (stefanos). */
+const RANGE_SCALE = 0.9;
 /** Slowest a chaser creeps (px/s), so a boat lying still is still caught. */
 const CHASE_CREEP = 10;
 /** Seconds a cannonball is in the air. */
@@ -575,7 +577,7 @@ export class SeaLife {
   marks(): LifeMarks {
     return {
       sharks: this.schools.flatMap((sc) => sc.sharks.map((s) => ({ x: s.x, y: s.y }))),
-      pirates: this.sloops.map((s) => ({ x: s.x, y: s.y, dir: s.vx >= 0 ? 1 : -1, range: s.h.range })),
+      pirates: this.sloops.map((s) => ({ x: s.x, y: s.y, dir: s.vx >= 0 ? 1 : -1, range: s.h.range * RANGE_SCALE })),
     };
   }
 
@@ -779,7 +781,7 @@ export class SeaLife {
       const h = s.h;
       // Pass too close and she comes about and follows you for the rest of the crossing.
       const near = Math.hypot(s.x - bp.x, s.y - bp.y);
-      if (on && s.chase === 0 && near < h.range * CHASE_START) {
+      if (on && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START) {
         // One sighting brings the whole pack about.
         const pack = this.sloops.filter((o) => o.h === h && o.chase === 0);
         for (const o of pack) {
@@ -837,7 +839,7 @@ export class SeaLife {
       s.smoke = s.smoke.filter((m) => m.life > 0);
       if (!on) continue;
       const d = near;
-      if (!s.warned && d < h.range + 300) {
+      if (!s.warned && d < h.range * RANGE_SCALE + 300) {
         for (const o of this.sloops) if (o.h === h) o.warned = true;
         host.banner(
           h.big
@@ -855,12 +857,12 @@ export class SeaLife {
         host.hit(h.big ? 'Run down by the pirate ship!' : 'Run down by the pirate sloop!', 30);
       }
       s.reload -= dt;
-      if (d < h.range && s.reload <= 0) {
+      if (d < h.range * RANGE_SCALE && s.reload <= 0) {
         // The big ship fires a broadside of three: a wider spread, a little slower to reload.
         s.reload = h.big ? 6 : 5;
         const shots = h.big ? 3 : 1;
         // The gunner aims where the boat is now: keep rowing and the shot falls astern.
-        const spread = (8 + 18 * (d / h.range)) * (h.big ? 1.6 : 1);
+        const spread = (8 + 18 * (d / (h.range * RANGE_SCALE))) * (h.big ? 1.6 : 1);
         const gx = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
         const side = Math.sign(bp.y - s.y) || 1;
         for (let k = 0; k < shots; k++) {

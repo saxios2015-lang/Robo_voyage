@@ -114,7 +114,7 @@ export class Hud {
         ['Shift', '', 'Tap to burst (2x)'],
         ['J', '', 'Fish when stopped'],
         ['X', '', 'Throw back cheapest catch, or stop fishing'],
-        ['F', '', 'Hold 3 s: patch hull (hammer)'],
+        ['F', '', 'Hold 2 s: patch hull (hammer)'],
         ['S', '', 'Hold 3 s: haul a man overboard back in'],
         ['H', '', 'Throw the harpoon (sea serpent)'],
         ['L', '', "Captain's log"],

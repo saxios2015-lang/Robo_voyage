@@ -697,7 +697,7 @@ class Game {
 
   // ------------------------------------------------------------- rowing
 
-  /** F with a hammer from the tackle shop: hold it 3 seconds to patch a plank yourself (stefanos). */
+  /** F with a hammer from the tackle shop: hold it 2 seconds to patch a plank yourself (stefanos). */
   private startHammer(): void {
     this.save = loadSave() ?? this.save;
     if (!this.save.gear.includes('hammer')) {
@@ -711,13 +711,13 @@ class Game {
     this.hammering = true;
     this.hammerT = 0;
     this.hammerTick = 0;
-    this.hud.showBanner('Hammering... hold F for 3 seconds', 1600);
+    this.hud.showBanner('Hammering... hold F for 2 seconds', 1600);
   }
 
   private stopHammer(done: boolean): void {
     if (!this.hammering) return;
     this.hammering = false;
-    if (!done && this.hammerT > 0.5) this.hud.showBanner('Patch not finished. Hold F for the full 3 seconds', 1800);
+    if (!done && this.hammerT > 0.5) this.hud.showBanner('Patch not finished. Hold F for the full 2 seconds', 1800);
     this.hammerT = 0;
   }
 
@@ -729,10 +729,10 @@ class Game {
     if (this.hammerTick <= 0) {
       this.hammerTick = 0.7;
       audio.sfx('rockHit');
-      const left = Math.ceil(3 - this.hammerT);
+      const left = Math.ceil(2 - this.hammerT);
       if (left > 0) this.hud.showBanner(`Hammering a patch... ${left}s`, 900);
     }
-    if (this.hammerT >= 3) {
+    if (this.hammerT >= 2) {
       this.hull = Math.min(this.maxHull, this.hull + 1);
       this.hud.showBanner(`Plank patched! Hull ${this.hull}/${this.maxHull}${this.hull < this.maxHull ? '. Keep holding F for another' : ''}`, 2200);
       this.hammerT = 0;
@@ -1184,7 +1184,11 @@ class Game {
         const rogue = big && Math.random() < (leg.waves?.rogueShare ?? 0);
         this.spawnWave(from, big ? 64 : 55, rogue ? (leg.waves?.rogueSize ?? 1.5) : big ? 1 : 0.6);
         // Sometimes the sea sends a whole set: three or four, one after another.
-        if (Math.random() < (leg.waves?.setShare ?? 0)) this.queueSet(from, 64, 1, 2 + Math.floor(Math.random() * 2), 3.2 + Math.random());
+        if (Math.random() < (leg.waves?.setShare ?? 0)) {
+          // Leg 9's sets are one wave shorter (stefanos).
+          const [lo, hi] = leg.waves?.setSize ?? [3, 4];
+          this.queueSet(from, 64, 1, lo - 1 + Math.floor(Math.random() * (hi - lo + 1)), 3.2 + Math.random());
+        }
       }
       this.scheduleRandomWave();
     }
@@ -1820,9 +1824,10 @@ class Game {
     this.showTitle();
   }
 
-  /** At sea: stop rowing, then J casts. The boat keeps drifting while the line is out. */
+  /** At sea: stop rowing and J casts straight away. The boat keeps drifting while the line is out. */
   private startFishing(): void {
-    if (this.vel.length() > 15 * PACE) {
+    // Cast as soon as you stop rowing (stefanos): the boat may still be gliding.
+    if (this.elapsed - this.lastStroke.time < 0.4) {
       this.hud.showBanner('Stop rowing to fish', 1400);
       return;
     }
