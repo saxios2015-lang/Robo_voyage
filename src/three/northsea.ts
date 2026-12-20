@@ -340,8 +340,9 @@ export class NorthSea {
         const placed: { x: number; y: number; r: number }[] = [];
         for (let i = 0; i < h.count; i++) {
           const big = h.glacier || i % 3 === 0;
-          const r = h.glacier ? 55 + rand() * 50 : big ? 22 + rand() * 18 : 7 + rand() * 7;
-          const gap = h.glacier ? 80 : 34;
+          const k = h.glacier ? (h.size ?? 1) : 1;
+          const r = h.glacier ? (55 + rand() * 50) * k : big ? 22 + rand() * 18 : 7 + rand() * 7;
+          const gap = h.glacier ? 80 * Math.sqrt(k) : 34;
           // Keep a gap between pieces so there is always a way through, if a narrow one.
           let x = 0;
           let y = 0;

@@ -53,6 +53,10 @@ export interface WaveTrigger {
   speed: number;
   /** Size of the wave (default 1). A rogue wave is 1.5: half as big again as any before it. */
   strength?: number;
+  /** A set: this many waves in succession from the same side (default 1). */
+  count?: number;
+  /** Seconds between the waves of a set (default 3.5). */
+  gap?: number;
 }
 
 export interface RockField {
@@ -179,6 +183,8 @@ export interface IceField {
   seed: number;
   /** Great slabs of glacier ice instead of bergs and growlers: every piece is huge. */
   glacier?: boolean;
+  /** Glacier size as a multiple of the usual (default 1). */
+  size?: number;
 }
 
 /**
@@ -292,6 +298,10 @@ export interface LegData {
     bigShare?: number;
     /** Share of those full-size swells that come as rogue waves, 1.5x the size. */
     rogueShare?: number;
+    /** How big those rogue waves are (default 1.5x a full-size wave). */
+    rogueSize?: number;
+    /** Share of random swells that come as a set of 3 or 4 in quick succession. */
+    setShare?: number;
   };
   /** Storm cells land somewhere new, at a new size and drift, on every crossing. */
   randomStorms?: boolean;
@@ -365,6 +375,16 @@ const PICKUPS_7: Pickup[] = [
   { id: 'l7-crate-c', kind: 'crate', x: 1100, y: 2400 },
   // Frozen into a floe: a map of Saint Brendan's Isle.
   { id: 'l7-bottle', kind: 'bottle', x: 250, y: 6100, map: 'map-7' },
+];
+
+const PICKUPS_8: Pickup[] = [
+  { id: 'l8-crate-a', kind: 'crate', x: 600, y: 17000 },
+  { id: 'l8-barrel-a', kind: 'barrel', x: 1400, y: 13000 },
+  { id: 'l8-crate-b', kind: 'crate', x: 300, y: 10000 },
+  { id: 'l8-barrel-b', kind: 'barrel', x: 1300, y: 6000 },
+  { id: 'l8-crate-c', kind: 'crate', x: 800, y: 2900 },
+  // A map of Hy-Brasil, the island that shows itself one day in seven.
+  { id: 'l8-bottle', kind: 'bottle', x: 1550, y: 8600, map: 'map-8' },
 ];
 
 export const LEGS: LegData[] = [
@@ -744,5 +764,79 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 32, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 2.4 } },
     ],
     randomWaveEvery: [6, 9.5],
+  },
+  {
+    id: 8,
+    width: 1800,
+    height: 19020,
+    start: { x: 900, y: 18820 },
+    islandId: 8,
+    island: { x: 540, y: 160 },
+    from: "Saint Brendan's Isle",
+    brief: 'West to Hy-Brasil, 5000 fathoms: waves in sets, squalls, the biggest glaciers yet, and the fastest pirates.',
+    cold: true,
+    // Waves come in sets of three or more (stefanos), with the odd rogue among them.
+    waves: { height: 3.1, damage: 2, bigShare: 0.74, rogueShare: 0.2, rogueSize: 1.8, setShare: 0.3 },
+    randomStorms: true,
+    fog: { y0: 8200, y1: 9000 },
+    pickups: PICKUPS_8,
+    hazards: [
+      // Rocks round Hy-Brasil; the way in is from the south.
+      { kind: 'rocks', rocks: [{ x: 1451, y: 417, r: 11 }, { x: 1409, y: 538, r: 13 }, { x: 1335, y: 645, r: 13 }, { x: 1232, y: 733, r: 18 }, { x: 1108, y: 794, r: 17 }, { x: 692, y: 794, r: 14 }, { x: 568, y: 733, r: 14 }, { x: 465, y: 645, r: 12 }, { x: 391, y: 538, r: 13 }, { x: 349, y: 417, r: 12 }] },
+      { kind: 'rocks', rocks: [{ x: 678, y: 17250, r: 22 }, { x: 292, y: 17360, r: 14 }, { x: 1520, y: 16988, r: 14 }, { x: 1432, y: 17229, r: 13 }, { x: 99, y: 16668, r: 16 }, { x: 933, y: 17529, r: 21 }, { x: 1391, y: 17485, r: 13 }, { x: 921, y: 17013, r: 20 }, { x: 775, y: 16794, r: 19 }, { x: 452, y: 16808, r: 22 }, { x: 1380, y: 12909, r: 20 }, { x: 630, y: 12636, r: 20 }, { x: 700, y: 12890, r: 22 }, { x: 958, y: 12764, r: 15 }, { x: 283, y: 13010, r: 22 }, { x: 245, y: 12503, r: 18 }, { x: 1275, y: 9735, r: 22 }, { x: 667, y: 9874, r: 19 }, { x: 1713, y: 9006, r: 20 }, { x: 233, y: 9658, r: 20 }, { x: 1249, y: 10173, r: 21 }, { x: 1672, y: 9486, r: 20 }, { x: 869, y: 10164, r: 14 }, { x: 911, y: 9281, r: 14 }, { x: 266, y: 10059, r: 11 }, { x: 949, y: 9537, r: 22 }, { x: 971, y: 5828, r: 15 }, { x: 1103, y: 5624, r: 12 }, { x: 392, y: 5480, r: 14 }, { x: 1447, y: 5522, r: 13 }, { x: 514, y: 5010, r: 15 }, { x: 541, y: 5974, r: 19 }, { x: 700, y: 5352, r: 15 }, { x: 1065, y: 5362, r: 21 }, { x: 1296, y: 2861, r: 21 }, { x: 1466, y: 3183, r: 14 }, { x: 412, y: 1855, r: 11 }, { x: 807, y: 2002, r: 15 }, { x: 515, y: 2612, r: 22 }, { x: 1050, y: 2194, r: 22 }, { x: 665, y: 3252, r: 17 }, { x: 465, y: 2231, r: 15 }, { x: 161, y: 2796, r: 17 }, { x: 716, y: 1751, r: 13 }, { x: 1004, y: 3133, r: 16 }, { x: 159, y: 1829, r: 11 }] },
+      // 1. Out of the calm water: a current, then the first set of waves.
+      { kind: 'current', y: 17400, height: 260, dx: -1, dy: 0.1, strength: 40, bend: { amp: 190, len: 1700, phase: 0.7 } },
+      { kind: 'wave', triggerY: 17100, from: 'west', speed: 74, count: 3 },
+      { kind: 'wave', triggerY: 16000, from: 'east', speed: 80, strength: 1.8 },
+      // Now and then a huge rock, a stack of black stone the size of a church (stefanos).
+      { kind: 'rocks', rocks: [{ x: 1180, y: 16450, r: 85 }, { x: 1500, y: 12300, r: 95 }, { x: 300, y: 10450, r: 75 }, { x: 1450, y: 8800, r: 110 }, { x: 1300, y: 5100, r: 90 }, { x: 300, y: 3000, r: 100 }, { x: 1500, y: 1500, r: 70 }] },
+      // 2. The first pack: the fastest sloops yet.
+      { kind: 'pirate', y: 16400, x0: 150, x1: 1650, speed: 74, range: 520, count: 3 },
+      // 3. Dark air: squalls among rocks.
+      { kind: 'gust', y0: 14800, y1: 15600, every: [3.5, 6], strength: 88 },
+      { kind: 'rocks', rocks: [{ x: 313, y: 14948, r: 13 }, { x: 1590, y: 15084, r: 14 }, { x: 1630, y: 15270, r: 12 }, { x: 430, y: 15364, r: 11 }, { x: 1272, y: 14985, r: 20 }, { x: 1545, y: 14812, r: 16 }, { x: 977, y: 15284, r: 21 }, { x: 1042, y: 14989, r: 12 }, { x: 616, y: 15417, r: 17 }, { x: 796, y: 14828, r: 19 }, { x: 151, y: 15119, r: 16 }, { x: 80, y: 15348, r: 16 }, { x: 1311, y: 15196, r: 20 }, { x: 1073, y: 15107, r: 20 }, { x: 204, y: 15288, r: 12 }, { x: 1384, y: 15372, r: 16 }, { x: 974, y: 14873, r: 21 }, { x: 1122, y: 15491, r: 16 }, { x: 1398, y: 14817, r: 14 }, { x: 571, y: 14869, r: 22 }] },
+      { kind: 'wave', triggerY: 14500, from: 'north', speed: 78, count: 4, gap: 3.2 },
+      { kind: 'wave', triggerY: 12500, from: 'west', speed: 82, strength: 1.8 },
+      // 4. The biggest glaciers yet, drifting east.
+      { kind: 'ice', y0: 13300, y1: 14300, count: 6, drift: 10, seed: 81, glacier: true, size: 1.6 },
+      { kind: 'spout', x: 1200, y: 12800, radius: 240, speed: 40, x0: 300, x1: 1600 },
+      // 5. More dark air.
+      { kind: 'gust', y0: 11300, y1: 12000, every: [3.5, 6], strength: 92 },
+      { kind: 'rocks', rocks: [{ x: 1502, y: 11639, r: 13 }, { x: 1271, y: 11492, r: 21 }, { x: 145, y: 11440, r: 21 }, { x: 1048, y: 11777, r: 15 }, { x: 1555, y: 11313, r: 12 }, { x: 279, y: 11642, r: 20 }, { x: 407, y: 11745, r: 14 }, { x: 1324, y: 11858, r: 16 }, { x: 1248, y: 11959, r: 18 }, { x: 1648, y: 11412, r: 16 }, { x: 572, y: 11879, r: 19 }, { x: 1122, y: 11961, r: 20 }, { x: 1599, y: 11961, r: 18 }, { x: 334, y: 11474, r: 12 }, { x: 1024, y: 11491, r: 14 }, { x: 1416, y: 11550, r: 12 }, { x: 232, y: 11919, r: 19 }, { x: 765, y: 11391, r: 14 }] },
+      // 6. Two sloops and the great pirate ship again, faster this time.
+      { kind: 'pirate', y: 11000, x0: 200, x1: 1600, speed: 76, range: 520, count: 2 },
+      { kind: 'pirate', y: 10750, x0: 300, x1: 1500, speed: 60, range: 600, big: true },
+      { kind: 'wave', triggerY: 10600, from: 'east', speed: 80, count: 3 },
+      { kind: 'wave', triggerY: 8400, from: 'north', speed: 84, strength: 1.8 },
+      // Heavy seas: only a hulk or bigger rides them.
+      { kind: 'roughsea', y0: 9800, y1: 10300, every: [3, 4.5], rating: 7 },
+      { kind: 'whirlpool', x: 450, y: 9300, radius: 210, core: 16, pull: 88 },
+      { kind: 'whirlpool', x: 1350, y: 9150, radius: 200, core: 16, pull: 86 },
+      // 7. Fog: a siren and sharks.
+      { kind: 'siren', x: 1250, y: 8500, radius: 330 },
+      { kind: 'sharks', x: 500, y: 8600, radius: 340, count: 5 },
+      // 8. Dark air in the lee of the fog.
+      { kind: 'gust', y0: 7400, y1: 7900, every: [3.5, 5.5], strength: 92 },
+      { kind: 'rocks', rocks: [{ x: 871, y: 7778, r: 11 }, { x: 701, y: 7526, r: 17 }, { x: 265, y: 7460, r: 14 }, { x: 462, y: 7490, r: 16 }, { x: 989, y: 7862, r: 11 }, { x: 503, y: 7895, r: 17 }, { x: 1513, y: 7460, r: 22 }, { x: 1485, y: 7674, r: 11 }, { x: 797, y: 7409, r: 20 }, { x: 1349, y: 7425, r: 22 }, { x: 977, y: 7523, r: 16 }, { x: 1622, y: 7592, r: 15 }] },
+      // 9. A second field of huge glaciers, drifting west.
+      { kind: 'ice', y0: 6200, y1: 7100, count: 6, drift: -12, seed: 82, glacier: true, size: 1.7 },
+      { kind: 'wave', triggerY: 5800, from: 'west', speed: 82, count: 4, gap: 3, strength: 1.2 },
+      { kind: 'wave', triggerY: 4700, from: 'east', speed: 84, strength: 1.8 },
+      // 10. The last pack.
+      { kind: 'pirate', y: 4800, x0: 150, x1: 1650, speed: 78, range: 540, count: 3 },
+      // 11. The last of the dark air.
+      { kind: 'gust', y0: 3600, y1: 4300, every: [3, 5], strength: 96 },
+      { kind: 'rocks', rocks: [{ x: 341, y: 3953, r: 18 }, { x: 1702, y: 3604, r: 12 }, { x: 126, y: 4025, r: 17 }, { x: 609, y: 3721, r: 19 }, { x: 1635, y: 3773, r: 16 }, { x: 413, y: 4102, r: 22 }, { x: 1077, y: 4224, r: 12 }, { x: 1207, y: 3820, r: 22 }, { x: 602, y: 3967, r: 12 }, { x: 850, y: 3934, r: 15 }, { x: 241, y: 4188, r: 16 }, { x: 1334, y: 4228, r: 20 }, { x: 321, y: 3653, r: 14 }, { x: 227, y: 3852, r: 15 }, { x: 1508, y: 4203, r: 14 }, { x: 1494, y: 3819, r: 12 }] },
+      { kind: 'whale', x: 900, y: 3300, radius: 420, every: [5, 8] },
+      { kind: 'wave', triggerY: 2600, from: 'north', speed: 82, count: 3 },
+      { kind: 'wave', triggerY: 1700, from: 'west', speed: 86, strength: 1.8 },
+      { kind: 'spout', x: 700, y: 2200, radius: 240, speed: 42, x0: 200, x1: 1600 },
+      // Storm cells somewhere on the way (they move and resize every crossing).
+      { kind: 'stormcell', x: 400, y: 12000, radius: 900, speed: 10 },
+      { kind: 'stormcell', x: 1400, y: 5000, radius: 850, speed: -9 },
+      // 12. A head current off Hy-Brasil.
+      { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 32, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 1.9 } },
+    ],
+    randomWaveEvery: [6, 9],
   },
 ];

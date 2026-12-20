@@ -115,6 +115,7 @@ export class Hud {
         ['J', '', 'Fish when stopped'],
         ['X', '', 'Throw back cheapest catch, or stop fishing'],
         ['F', '', 'Hold 10 s: patch hull (hammer)'],
+        ['S', '', 'Hold 3 s: haul a man overboard back in'],
         ['M', '', 'Sound on / off'],
       ])}
       <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div><div class="oar b">BURST</div>
