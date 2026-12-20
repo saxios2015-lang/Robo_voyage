@@ -20,7 +20,7 @@ export const GEAR: GearData[] = [
   { id: 'fishbox', name: 'Fish box', price: 30, blurb: 'A stout lidded box lashed under the thwart: your catch stays aboard when the boat takes a hit at sea.' },
   { id: 'lure', name: 'Feathered lure', price: 35, blurb: 'Out on open water, the big fish come to it: more bass and tuna instead of small fry.' },
   { id: 'harpoon', name: 'Whaler\'s harpoon', price: 40, blurb: 'A barbed iron on a stout line. If a sea serpent rises, row within a long throw and press H to strike it. Three good strikes and the bounty is yours.' },
-  { id: 'sword', name: 'Arming sword', price: 80, onlyAt: [8], blurb: 'A straight blade of good steel. For what waits in the Devil\'s Crevice: Space (or SWORD) to swing. Bone breaks to steel, not fists.' },
+  { id: 'sword', name: 'Arming sword', price: 80, onlyAt: [8], blurb: 'A straight blade of good steel, with a round shield (hold Q to parry). For what waits in the Devil\'s Crevice: Space (or SWORD) to swing. Steel breaks a skeleton in 2 blows; fists take 4.' },
 ];
 
 /** Gear no shop sells: only given as a reward. */

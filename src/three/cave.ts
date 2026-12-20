@@ -25,8 +25,13 @@ export interface CaveResult {
 /** Hero walk speed (m/s), turn rate (rad/s), sword reach (m) and its arc (rad either side). */
 const WALK = 4.2;
 const TURN = 2.8;
-const REACH = 2.5;
-const ARC = 1.2;
+const REACH = 3.2;
+const ARC = 1.3;
+/** A swing turns you toward the nearest skeleton within this range (m). */
+const AIM = 4.5;
+/** Damage per hit: steel breaks bone fast; bare fists do it, slowly. */
+const SWORD_HIT = 2;
+const FIST_HIT = 1;
 const SWING_COOL = 0.6;
 /** Skeletons: walk speed, hit points, wake range, how far they strike, damage. */
 const SK_SPEED = 2.7;
@@ -34,6 +39,8 @@ const SK_HP = 4;
 const SK_WAKE = 11;
 const SK_REACH = 1.9;
 const SK_DAMAGE = 14;
+/** The shield (comes with the sword): hold Q to parry blows from the front, within this angle (rad). */
+const PARRY_ARC = 1.5;
 export const HOARD = 3000;
 
 /** Tunnel half-width and length, chamber centre and radius (metres). */
@@ -181,10 +188,17 @@ export class CaveMode {
   private swingCool = 0;
   private arc: THREE.Mesh;
   private arcT = 0;
+  /** Time into the current swing (s), or -1 when not swinging: raise overhead, then chop down. */
+  private swingT = -1;
+  private handGoal = new THREE.Vector3();
+  private arcPivot = new THREE.Group();
   private lights: { l: THREE.PointLight; base: number; flame: THREE.Object3D }[] = [];
   private lantern = new THREE.PointLight(0xffc888, 22, 14, 1.3);
   private ui: HTMLElement | null = null;
   private hpBar: HTMLElement | null = null;
+  /** A round wooden buckler on the left arm; raised in front while Q is held. */
+  private shield = shieldMesh();
+  private shieldUp = 0;
   private msg: HTMLElement | null = null;
   private prompt: HTMLElement | null = null;
   private opts: CaveOptions = { sword: false, looted: false };
@@ -313,11 +327,13 @@ export class CaveMode {
     }
     // The sword's swing: a pale crescent that flashes in front of you.
     this.arc = new THREE.Mesh(
-      new THREE.RingGeometry(1.0, 2.4, 24, 1, Math.PI / 2 - ARC, ARC * 2),
+      new THREE.RingGeometry(0.7, 2.1, 24, 1, -0.6, Math.PI / 2 + 0.9),
       new THREE.MeshBasicMaterial({ color: 0xdfeaff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
     );
-    this.arc.rotation.x = -Math.PI / 2;
-    this.scene.add(this.arc);
+    // A vertical crescent in the plane of up and forward: overhead round to the front.
+    this.arc.rotation.y = -Math.PI / 2;
+    this.arcPivot.add(this.arc);
+    this.scene.add(this.arcPivot);
     this.hero.root.traverse((o) => (o.castShadow = true));
     this.scene.add(this.hero.root);
   }
@@ -336,6 +352,8 @@ export class CaveMode {
     this.camYaw = Math.PI;
     this.target = null;
     this.keys.clear();
+    this.swingT = -1;
+    this.hero.reachFor('right', null);
     this.opened = opts.looted;
     this.lid.rotation.x = this.opened ? -1.9 : 0;
     this.gold.visible = !opts.looted;
@@ -354,11 +372,13 @@ export class CaveMode {
       }
     }
     void this.hero.ready.then(() => this.hero.wield(this.opts.sword ? swordMesh() : null));
+    this.hero.root.add(this.shield);
+    this.shield.visible = opts.sword;
     this.buildUi();
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     this.renderer.domElement.addEventListener('pointerdown', this.onTap);
-    this.say(opts.looted ? 'The cave is quiet now. Only bones remain.' : opts.sword ? 'Torchlight, and something moving in the dark. Sword ready: Space to swing.' : 'Torchlight, and something moving in the dark... and you have no sword!', 4200);
+    this.say(opts.looted ? 'The cave is quiet now. Only bones remain.' : opts.sword ? 'Torchlight, and something moving in the dark. Sword and shield ready: Space to swing, hold Q to parry.' : 'Torchlight, and something moving in the dark. No sword: fists will have to do. Space to punch.', 4200);
     audio.sfx('deep');
   }
 
@@ -392,6 +412,7 @@ export class CaveMode {
         .cave-hud .cprompt { position: fixed; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 8px 16px; border-radius: 10px; background: rgba(16,14,12,0.75); color: #fbf0d6; font: 600 14px system-ui, sans-serif; display: none; z-index: 6; }
         .cave-hud .help { position: fixed; right: 14px; bottom: 14px; padding: 8px 12px; border-radius: 10px; background: rgba(16,14,12,0.6); color: #e8dcc0; font: 12px/1.6 system-ui, sans-serif; z-index: 6; }
         html.touch .cave-hud .help { display: none; }
+        #hud.cave-hud .tbtn.shieldb { right: calc(120px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 76px; height: 76px; font-size: 12px; background: rgba(90,70,40,0.85); }
         #hud.cave-hud .tbtn.swordb { right: calc(22px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 86px; height: 86px; font-size: 13px; background: rgba(150,40,30,0.85); }
         #hud.cave-hud .tbtn.useb { right: calc(120px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 60px; height: 60px; }
         #hud.cave-hud .tbtn.logb { top: calc(12px + env(safe-area-inset-top)) !important; bottom: auto !important; right: calc(14px + env(safe-area-inset-right)) !important; }
@@ -400,9 +421,9 @@ export class CaveMode {
       <div class="hpbox">HEALTH<div class="hpbar"><div class="hpfill"></div></div><div class="foes"></div></div>
       <div class="cmsg"></div>
       <div class="cprompt"></div>
-      <div class="help">W/S walk · A/D turn · Space swing sword · E open / row out · L log</div>
+      <div class="help">W/S walk · A/D turn · Space swing (turns to nearest) · Q hold shield · E open / row out · L log</div>
       <div class="fade"></div>`;
-    if (isTouch) ui.append(keyButton('Space', 'SWORD', 'swordb'), keyButton('KeyE', 'USE', 'useb'), keyButton('KeyL', 'LOG', 'logb'));
+    if (isTouch) ui.append(keyButton('Space', this.opts.sword ? 'SWORD' : 'PUNCH', 'swordb'), ...(this.opts.sword ? [keyButton('KeyQ', 'SHIELD', 'shieldb')] : []), keyButton('KeyE', 'USE', 'useb'), keyButton('KeyL', 'LOG', 'logb'));
     document.body.append(ui);
     this.ui = ui;
     this.hpBar = ui.querySelector('.hpfill');
@@ -436,7 +457,10 @@ export class CaveMode {
     const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(ndc, this.camera);
     const hit = this.ray.intersectObject(this.floor)[0];
-    if (hit) this.target = new THREE.Vector2(hit.point.x, hit.point.z);
+    if (!hit) return;
+    const foe = this.alive().find((s) => Math.hypot(s.x - hit.point.x, s.z - hit.point.z) < 1.4);
+    if (foe && Math.hypot(foe.x - this.heroPos.x, foe.z - this.heroPos.y) < AIM) return this.swing();
+    this.target = new THREE.Vector2(hit.point.x, hit.point.z);
   }
 
   private walkable(x: number, z: number): boolean {
@@ -466,9 +490,21 @@ export class CaveMode {
   private swing(): void {
     if (this.swingCool > 0) return;
     this.swingCool = SWING_COOL;
-    this.hero.gesture('cast');
+    this.swingT = 0;
     audio.sfx('cast');
-    this.arcT = 0.18;
+    // Turn to face the nearest skeleton in range, so a swing can't whiff on a turned shoulder.
+    let near: Skel | null = null;
+    let best = AIM;
+    for (const s of this.alive()) {
+      const d = Math.hypot(s.x - this.heroPos.x, s.z - this.heroPos.y);
+      if (d < best) { best = d; near = s; }
+    }
+    if (near) this.yaw = Math.atan2(near.x - this.heroPos.x, near.z - this.heroPos.y);
+  }
+
+  /** The chop lands: every skeleton in reach and in front of you takes the blow. */
+  private strike(): void {
+    this.arcT = 0.16;
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
     for (const s of this.alive()) {
@@ -478,15 +514,12 @@ export class CaveMode {
       if (d > REACH) continue;
       const ang = Math.acos(THREE.MathUtils.clamp((dx * fx + dz * fz) / Math.max(0.01, d), -1, 1));
       if (ang > ARC) continue;
-      // Knock it back either way; only steel breaks bone.
+      // Knock it back; steel breaks bone in 2 blows, bare fists in 4.
       s.kx = (dx / Math.max(0.01, d)) * 2.5;
       s.kz = (dz / Math.max(0.01, d)) * 2.5;
       if (s.state === 'guard') s.state = 'chase';
-      if (!this.opts.sword) {
-        this.say('Your fists do nothing to bone! You need a sword. The tackle shop on Hy-Brasil sells one.', 2600);
-        continue;
-      }
-      s.hp -= 1;
+      s.hp -= this.opts.sword ? SWORD_HIT : FIST_HIT;
+      if (!this.opts.sword && s.hp > 0 && s.hp % 2 === 0) this.say('Bare fists crack bone, slowly. A sword (tackle shop, Hy-Brasil) would cut them down in 2.', 2200);
       s.flash = 0.18;
       audio.sfx('rockHit');
       if (s.hp <= 0) this.kill(s);
@@ -509,6 +542,19 @@ export class CaveMode {
     this.scene.remove(s.g);
     const left = this.alive().length;
     this.say(left ? `One down. ${left} left.` : 'The last of them falls apart. The hoard is yours: E to open the chest.', 2400);
+  }
+
+  /** Shield up: Q held, and you have the sword (the shield comes with it). */
+  private parrying(): boolean {
+    return this.opts.sword && this.keys.has('KeyQ');
+  }
+
+  /** Angle between where you face and the skeleton (rad). */
+  private facing(s: Skel): number {
+    const dx = s.x - this.heroPos.x;
+    const dz = s.z - this.heroPos.y;
+    const d = Math.max(0.01, Math.hypot(dx, dz));
+    return Math.acos(THREE.MathUtils.clamp((dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw)) / d, -1, 1));
   }
 
   private hurt(n: number): void {
@@ -577,6 +623,36 @@ export class CaveMode {
     }
     this.hero.root.position.set(this.heroPos.x, 0, this.heroPos.y);
     this.hero.root.rotation.y = this.yaw;
+    // Overhead chop: the sword hand rises above the head (0.22 s), then hacks down in
+    // front (0.12 s), when the blow lands, and the arm eases back (0.2 s).
+    if (this.swingT >= 0) {
+      const t0 = this.swingT;
+      this.swingT += dt;
+      const t = this.swingT;
+      const UP = 0.22;
+      const DOWN = 0.12;
+      if (t0 < UP + DOWN && t >= UP + DOWN) this.strike();
+      if (t > UP + DOWN + 0.2) {
+        this.swingT = -1;
+        this.hero.reachFor('right', null);
+      } else {
+        // Hero-local: x right(-), y up, z forward. Raised: high and a little behind the head.
+        const raised = [-0.18, 2.15, -0.15];
+        const low = [-0.12, 0.85, 0.65];
+        let k: number;
+        if (t < UP) k = 0;
+        else if (t < UP + DOWN) k = (t - UP) / DOWN;
+        else k = 1;
+        const e = k * k * (3 - 2 * k);
+        const lift = t < UP ? t / UP : 1;
+        const rest = [-0.25, 1.05, 0.2];
+        const from = t < UP ? rest.map((v, j) => v + (raised[j] - v) * lift) : raised;
+        const p = from.map((v, j) => v + (low[j] - v) * e);
+        this.handGoal.set(p[0], p[1], p[2]);
+        this.hero.root.updateMatrixWorld(true);
+        this.hero.reachFor('right', this.hero.root.localToWorld(this.handGoal));
+      }
+    }
     this.hero.update(dt, moving, this.time, WALK);
     // The skeletons.
     for (const s of this.skels) this.tickSkel(s, dt);
@@ -594,8 +670,14 @@ export class CaveMode {
     // Sword arc flash.
     this.arcT = Math.max(0, this.arcT - dt);
     (this.arc.material as THREE.MeshBasicMaterial).opacity = this.arcT * 3;
-    this.arc.position.set(this.heroPos.x, 1.1, this.heroPos.y);
-    this.arc.rotation.z = this.yaw - Math.PI / 2 + (0.18 - this.arcT) * 4;
+    this.arcPivot.position.set(this.heroPos.x, 1.35, this.heroPos.y);
+    this.arcPivot.rotation.y = this.yaw;
+    // Shield: rests on the left arm, swings up in front of the chest while parrying.
+    const up = this.parrying() ? 1 : 0;
+    this.shieldUp += (up - this.shieldUp) * (1 - Math.exp(-18 * dt));
+    const u = this.shieldUp;
+    this.shield.position.set(0.32 - 0.28 * u, 1.0 + 0.3 * u, 0.12 + 0.3 * u);
+    this.shield.rotation.set(0, -1.2 * (1 - u), 0);
     // HUD.
     if (this.hpBar) this.hpBar.style.width = `${this.hp}%`;
     const foes = this.ui?.querySelector('.foes');
@@ -664,7 +746,17 @@ export class CaveMode {
         s.state = 'strike';
         s.t = 0;
         // The blow lands if you're still in front of it.
-        if (d < SK_REACH + 0.3) this.hurt(SK_DAMAGE);
+        if (d < SK_REACH + 0.3) {
+          if (this.parrying() && this.facing(s) < PARRY_ARC) {
+            // Blocked: bone rings off the shield and the skeleton staggers back.
+            audio.sfx('rockHit');
+            s.kx = ((s.x - this.heroPos.x) / Math.max(0.01, d)) * 3;
+            s.kz = ((s.z - this.heroPos.y) / Math.max(0.01, d)) * 3;
+            s.state = 'recover';
+            s.t = -0.6;
+            this.say('Parried!', 900);
+          } else this.hurt(SK_DAMAGE);
+        }
         else audio.sfx('oarWeak');
       }
     } else if (s.state === 'strike') {
@@ -718,4 +810,18 @@ export class CaveMode {
     this.yaw = yaw;
     this.camYaw = yaw;
   }
+}
+
+/** A round wooden buckler with an iron boss and rim, faced forward (+z). */
+function shieldMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 24), new THREE.MeshStandardMaterial({ color: 0x7a4f2a, roughness: 0.8 }));
+  wood.rotation.x = Math.PI / 2;
+  const iron = new THREE.MeshStandardMaterial({ color: 0x8c8f96, roughness: 0.35, metalness: 0.85 });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.018, 8, 32), iron);
+  const boss = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), iron);
+  boss.rotation.x = Math.PI / 2;
+  boss.position.z = 0.02;
+  g.add(wood, rim, boss);
+  return g;
 }
