@@ -28,7 +28,8 @@ export const WEATHER_WISE: Record<number, string> = {
 
 /** Chance of a sea serpent on a crossing (legs 3 and on). */
 export function serpentChance(leg: LegData): number {
-  return leg.id >= 3 ? 0.3 : 0;
+  // No serpent on leg 9 (stefanos).
+  return leg.id >= 3 && leg.id !== 9 ? 0.3 : 0;
 }
 
 /** Chance that a crossing's night brings a ghost ship. */

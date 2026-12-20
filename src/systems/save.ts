@@ -93,7 +93,7 @@ export function freshSave(): SaveData {
     crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
     crewRestored: true,
-    grants: [...COIN_GRANTS.map((g) => g.id), ROWER_GRANT],
+    grants: [...COIN_GRANTS.map((g) => g.id), ...HAND_GRANTS.map(([id]) => id)],
     journal: freshJournal(),
     requests: [],
   };
@@ -118,10 +118,12 @@ export function loadSave(): SaveData | null {
       save.grants = [...given, ...due.map((g) => g.id)];
       writeSave(save);
     }
-    // stefanos asked for his rower back (Dec 20). Stays pending until a seat is free.
-    if (!save.grants?.includes(ROWER_GRANT) && giveRower(save)) {
-      save.grants = [...(save.grants ?? []), ROWER_GRANT];
-      writeSave(save);
+    // stefanos asked for his rower and then his sailor back (Dec 20). Each stays pending until a seat is free.
+    for (const [id, stat] of HAND_GRANTS) {
+      if (!save.grants?.includes(id) && giveHand(save, stat)) {
+        save.grants = [...(save.grants ?? []), id];
+        writeSave(save);
+      }
     }
     return save;
   } catch {
@@ -129,16 +131,19 @@ export function loadSave(): SaveData | null {
   }
 }
 
-const ROWER_GRANT = 'rower-dec20';
+const HAND_GRANTS: [string, CrewStat][] = [
+  ['rower-dec20', 'rowing'],
+  ['sailor-dec20', 'sailing'],
+];
 
-/** Seat the best rower from the taverns already reached, free. False if no seat or no rower. */
-function giveRower(save: SaveData): boolean {
+/** Seat the best hand of this kind from the taverns already reached, free. False if no seat or no such hand. */
+function giveHand(save: SaveData, stat: CrewStat): boolean {
   const seats = Math.max(0, (shipByGrade(save.shipGrade)?.seats ?? 1) - 1);
-  // Already has a rower (rehired or given back): nothing to give, mark it done.
-  if (save.crew.some((id) => CREW.find((c) => c.id === id)?.stat === 'rowing')) return true;
+  // Already has one (rehired or given back): nothing to give, mark it done.
+  if (save.crew.some((id) => CREW.find((c) => c.id === id)?.stat === stat)) return true;
   if (save.crew.length >= seats) return false;
   const reached = ISLANDS.filter((i) => i.id <= save.islandReached).flatMap((i) => i.tavern);
-  const pick = CREW.filter((c) => c.stat === 'rowing' && reached.includes(c.id) && !save.crew.includes(c.id)).sort((a, b) => b.fee - a.fee)[0];
+  const pick = CREW.filter((c) => c.stat === stat && reached.includes(c.id) && !save.crew.includes(c.id)).sort((a, b) => b.fee - a.fee)[0];
   if (!pick) return false;
   save.crew.push(pick.id);
   return true;
