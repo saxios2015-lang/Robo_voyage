@@ -431,8 +431,10 @@ const CHASE_START = 1.15;
  * up and can't be shaken off, only outrun for a while.
  */
 const CHASE_TIME = Infinity;
-/** Chase speed as a multiple of her beat speed: a little faster than steady rowing, slower than a burst. */
-const CHASE_SPEED = 0.75;
+/** A chasing pirate sails at this share of your own speed, so she is always 20% slower than you (stefanos). */
+const CHASE_SHARE = 0.8;
+/** Slowest a chaser creeps (px/s), so a boat lying still is still caught. */
+const CHASE_CREEP = 10;
 /** Seconds a cannonball is in the air. */
 const FLIGHT = 1.5;
 /** Seconds the sharks chase a fish thrown back instead of the boat. */
@@ -766,8 +768,13 @@ export class SeaLife {
 
   // -------------------------------------------------------------- pirates
 
+  /** Your speed over the last second or two (px/s), which chasing pirates key off. */
+  private pace = 0;
+
   private tickPirates(dt: number, t: number, sea: SeaState, host: LifeHost, on: boolean): void {
     const bp = host.pos;
+    this.pace += (host.vel.length() - this.pace) * (1 - Math.exp(-1.5 * dt));
+    const chaseSpeed = Math.max(CHASE_CREEP, this.pace * CHASE_SHARE);
     for (const s of this.sloops) {
       const h = s.h;
       // Pass too close and she comes about and follows you for the rest of the crossing.
@@ -792,7 +799,7 @@ export class SeaLife {
         const dx = tx - s.x;
         const dy = ty - s.y;
         const dd = Math.hypot(dx, dy) || 1;
-        const sp = h.speed * CHASE_SPEED * Math.min(1, dd / 60);
+        const sp = chaseSpeed * Math.min(1, dd / 60);
         s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-0.7 * dt));
         s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-0.7 * dt));
         // Off the water (landed, capsized): back to her beat.

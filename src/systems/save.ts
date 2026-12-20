@@ -70,6 +70,8 @@ export interface SaveData {
 /** One-time coin gifts stefanos asked for, paid once into an existing save on load. */
 const COIN_GRANTS: { id: string; coin: number }[] = [
   { id: 'gift-500-dec20', coin: 500 },
+  // stefanos then asked for 600 in all: the 100 more on top.
+  { id: 'gift-100-dec20', coin: 100 },
 ];
 
 export function freshSave(): SaveData {
@@ -132,6 +134,8 @@ const ROWER_GRANT = 'rower-dec20';
 /** Seat the best rower from the taverns already reached, free. False if no seat or no rower. */
 function giveRower(save: SaveData): boolean {
   const seats = Math.max(0, (shipByGrade(save.shipGrade)?.seats ?? 1) - 1);
+  // Already has a rower (rehired or given back): nothing to give, mark it done.
+  if (save.crew.some((id) => CREW.find((c) => c.id === id)?.stat === 'rowing')) return true;
   if (save.crew.length >= seats) return false;
   const reached = ISLANDS.filter((i) => i.id <= save.islandReached).flatMap((i) => i.tavern);
   const pick = CREW.filter((c) => c.stat === 'rowing' && reached.includes(c.id) && !save.crew.includes(c.id)).sort((a, b) => b.fee - a.fee)[0];
