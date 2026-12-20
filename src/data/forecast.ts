@@ -23,6 +23,7 @@ export const WEATHER_WISE: Record<number, string> = {
   6: 'Mad Meg',
   7: 'Brother Fintan',
   8: 'Old Cormac',
+  9: 'Mother Inês',
 };
 
 /** Chance of a sea serpent on a crossing (legs 3 and on). */
@@ -69,6 +70,10 @@ export function forecast(leg: LegData, omens: Omens): string {
   if (has('siren')) lines.push('And sirens. Don\'t listen.');
   if (has('whale')) lines.push('Whales breach out there. Watch for the bubbles.');
   if (leg.squidPass?.attack || has('squid')) lines.push('Something huge with arms lives down there.');
+  // New dangers first: they're what a sailor most needs to hear about.
+  if (has('swordfish')) lines.unshift('Swordfish out there, big as a man, and they charge boats. When you see the fin, turn off your line.');
+  if (h.some((x) => x.kind === 'kelp' && x.weed)) lines.splice(lines.indexOf('Kelp beds that foul your oars.'), 1, 'The weed sea: miles of golden weed that grips your oars.');
+  if (h.some((x) => x.kind === 'whirlpool' && x.radius >= 400)) lines.unshift('And the Maelstrom: a whirlpool wider than any harbour. Go round it, far round.');
   // He tells the worst of it, not every ripple.
   lines.splice(5);
   if (lines.length > 4) lines[4] = `${lines[4]} And more besides.`;

@@ -36,7 +36,7 @@ export const SIT_HIP = { y: 0.46, z: -0.34 };
 const hex = (css: string): number => parseInt(css.replace('#', ''), 16);
 
 /** Crew members who are women; everyone else in data/crew.ts is a man. */
-const WOMEN = new Set(['mara', 'ines', 'wren']);
+const WOMEN = new Set(['mara', 'ines', 'wren', 'catarina', 'filipa']);
 
 /** A hired hand's look from the crew data (css colours). */
 export function crewLook(c: { id?: string; look: { shirt: string; hair: string; skin: string } }): Look {

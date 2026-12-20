@@ -56,6 +56,7 @@ export const CONTEST_RIVALS: { name: string; fish: string }[] = [
   { name: 'Gale-eyed Robin', fish: 'bass' },
   { name: 'Brother Ciaran', fish: 'bass' },
   { name: 'Niamh', fish: 'bass' },
+  { name: 'Dom Afonso', fish: 'tuna' },
 ];
 
 export interface Contest {

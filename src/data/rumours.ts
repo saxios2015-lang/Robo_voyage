@@ -65,6 +65,14 @@ export const RUMOURS: Record<number, string[]> = {
     'You found Hy-Brasil. Nobody back home will believe you.',
     'The mist comes in every evening and the island goes with it. Be gone before then.',
     'They say the mainland is close now. A few more crossings.',
+    'South-west lies Antillia, the isle of the seven cities. Warm water all the way, and weed you could walk on.',
+    'Swordfish out there run at boats. See the fin, turn off your line. Don\'t wait to see the sword.',
+    'Halfway there is the Maelstrom. It has taken bigger ships than yours. Go round it wide.',
+  ],
+  9: [
+    'You came through the weed sea? Most boats are still in it.',
+    'Seven bishops founded seven cities here. Six of them are ruins now. This is the seventh.',
+    'Home is not far now. East with the trade wind, they say.',
   ],
 };
 

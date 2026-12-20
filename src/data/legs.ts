@@ -211,6 +211,22 @@ export interface KelpBed {
   y: number;
   rx: number;
   ry: number;
+  /** Sargasso weed (leg 9): golden floating weed instead of olive kelp. Same drag. */
+  weed?: boolean;
+}
+
+/**
+ * A swordfish run (leg 9): between y0 and y1 a swordfish charges the boat every few
+ * seconds, fin up and a white wake behind it, then leaps where it thinks you'll be.
+ * Turn or sprint off your line; a bill through the hull costs a plank.
+ */
+export interface Swordfish {
+  kind: 'swordfish';
+  y0: number;
+  y1: number;
+  every: [number, number];
+  /** How many can be charging at once (default 1). */
+  pack?: number;
 }
 
 /**
@@ -285,7 +301,7 @@ export function gorgeCave(h: Gorge): { x: number; y: number } {
   return { x: gorgeCentre(h, h.y1), y: h.y1 };
 }
 
-export type Hazard = Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+export type Hazard = Swordfish | Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -342,6 +358,8 @@ export interface LegData {
   randomStorms?: boolean;
   /** Volcanic ash: a brown haze and ash falling out of the sky. */
   ash?: boolean;
+  /** Warm southern water: a hot sun, a bright blue-green sea. */
+  warm?: boolean;
   /** Seconds between random swells; 0 turns them off. */
   randomWaveEvery: [number, number];
 }
@@ -420,6 +438,42 @@ const PICKUPS_8: Pickup[] = [
   { id: 'l8-crate-c', kind: 'crate', x: 800, y: 2900 },
   // A map of Hy-Brasil, the island that shows itself one day in seven.
   { id: 'l8-bottle', kind: 'bottle', x: 1550, y: 8600, map: 'map-8' },
+];
+
+/** Rocks scattered across a band of sea (deterministic, so every crossing is the same). */
+function scatter(seed: number, y0: number, y1: number, n: number, r0 = 11, r1 = 22, x0 = 80, x1 = 1720): { x: number; y: number; r: number }[] {
+  let st = seed * 9301 + 49297;
+  const rnd = () => (st = (st * 16807) % 2147483647) / 2147483647;
+  const out: { x: number; y: number; r: number }[] = [];
+  for (let i = 0; i < n; i++) out.push({ x: Math.round(x0 + rnd() * (x1 - x0)), y: Math.round(y0 + rnd() * (y1 - y0)), r: Math.round(r0 + rnd() * (r1 - r0)) });
+  return out;
+}
+
+/** Golden Sargasso weed laid in mats across a band, with gaps to row through. */
+function weedSea(seed: number, y0: number, y1: number): KelpBed[] {
+  let st = seed * 7919 + 13;
+  const rnd = () => (st = (st * 16807) % 2147483647) / 2147483647;
+  const out: KelpBed[] = [];
+  for (let y = y0 + 180; y < y1 - 120; y += 330 + rnd() * 120) {
+    // Two or three mats across the sea at this line, leaving a gap somewhere.
+    const gap = 200 + rnd() * 1400;
+    for (let x = 150; x < 1700; x += 420 + rnd() * 160) {
+      if (Math.abs(x - gap) < 260) continue;
+      out.push({ kind: 'kelp', weed: true, x: Math.round(x), y: Math.round(y + (rnd() - 0.5) * 80), rx: Math.round(200 + rnd() * 90), ry: Math.round(120 + rnd() * 60) });
+    }
+  }
+  return out;
+}
+
+const PICKUPS_9: Pickup[] = [
+  { id: 'l9-crate-a', kind: 'crate', x: 1300, y: 20800 },
+  { id: 'l9-barrel-a', kind: 'barrel', x: 500, y: 17000 },
+  { id: 'l9-crate-b', kind: 'crate', x: 1400, y: 13000 },
+  { id: 'l9-barrel-b', kind: 'barrel', x: 300, y: 9900 },
+  { id: 'l9-crate-c', kind: 'crate', x: 1200, y: 5600 },
+  { id: 'l9-barrel-c', kind: 'barrel', x: 600, y: 2600 },
+  // Tangled in the weed: a map of Antillia, the island of the seven cities.
+  { id: 'l9-bottle', kind: 'bottle', x: 900, y: 19400, map: 'map-9' },
 ];
 
 export const LEGS: LegData[] = [
@@ -877,6 +931,80 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 32, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 1.9 } },
     ],
     randomWaveEvery: [6, 9],
+  },
+  {
+    id: 9,
+    width: 1800,
+    height: 22700,
+    start: { x: 900, y: 22500 },
+    islandId: 9,
+    island: { x: 540, y: 160 },
+    from: 'Hy-Brasil',
+    brief: 'South-west to Antillia, 6000 fathoms of warm sea: the weed sea, swordfish that charge the boat, the Maelstrom, and the fastest pirates yet.',
+    warm: true,
+    // Bigger rogues again, and more sets.
+    waves: { height: 3.3, damage: 2, bigShare: 0.76, rogueShare: 0.22, rogueSize: 2.0, setShare: 0.35 },
+    randomStorms: true,
+    fog: { y0: 9600, y1: 10400 },
+    pickups: PICKUPS_9,
+    hazards: [
+      // Rocks round Antillia; the way in is from the south.
+      { kind: 'rocks', rocks: [{ x: 1451, y: 417, r: 13 }, { x: 1409, y: 538, r: 15 }, { x: 1335, y: 645, r: 12 }, { x: 1232, y: 733, r: 17 }, { x: 1108, y: 794, r: 16 }, { x: 692, y: 794, r: 16 }, { x: 568, y: 733, r: 15 }, { x: 465, y: 645, r: 13 }, { x: 391, y: 538, r: 14 }, { x: 349, y: 417, r: 12 }] },
+      { kind: 'rocks', rocks: [...scatter(91, 20900, 21400, 10), ...scatter(92, 17300, 17900, 10), ...scatter(93, 11600, 12400, 10), ...scatter(94, 6400, 7000, 10), ...scatter(95, 1900, 2400, 10)] },
+      // Huge rocks now and then.
+      { kind: 'rocks', rocks: [{ x: 300, y: 21000, r: 90 }, { x: 1450, y: 17300, r: 105 }, { x: 350, y: 13600, r: 95 }, { x: 1500, y: 11400, r: 110 }, { x: 250, y: 7000, r: 85 }, { x: 1450, y: 4200, r: 100 }] },
+      // 1. Out of the calm water: a warm current setting east, then a set of waves.
+      { kind: 'current', y: 21300, height: 260, dx: 1, dy: 0.1, strength: 42, bend: { amp: 200, len: 1700, phase: 1.1 } },
+      { kind: 'wave', triggerY: 21000, from: 'west', speed: 78, count: 3 },
+      // 2. The weed sea, and swordfish hunting in it.
+      ...weedSea(96, 18700, 20700),
+      { kind: 'swordfish', y0: 18500, y1: 20700, every: [4.5, 7.5] },
+      { kind: 'wave', triggerY: 19800, from: 'east', speed: 84, strength: 2.0 },
+      // 3. The first pack: faster than anything before.
+      { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 3 },
+      // 4. The Maelstrom: a whirlpool wider than a harbour, right across the way. Go round it, far round.
+      { kind: 'whirlpool', x: 900, y: 15900, radius: 560, core: 34, pull: 118 },
+      { kind: 'wave', triggerY: 15000, from: 'north', speed: 84, count: 4, gap: 3 },
+      // 5. Dark air among rocks.
+      { kind: 'gust', y0: 14100, y1: 14900, every: [3.2, 5.5], strength: 98 },
+      { kind: 'rocks', rocks: scatter(97, 14100, 14900, 20) },
+      // 6. A swordfish run: two at a time now.
+      { kind: 'swordfish', y0: 12500, y1: 14000, every: [3.5, 6], pack: 2 },
+      // Heavy seas: only a carrack or bigger rides them.
+      { kind: 'roughsea', y0: 11900, y1: 12300, every: [2.8, 4.2], rating: 8 },
+      // 7. Two sloops and the great pirate ship, faster again.
+      { kind: 'pirate', y: 11200, x0: 200, x1: 1600, speed: 112, range: 540, count: 2 },
+      { kind: 'pirate', y: 10950, x0: 300, x1: 1500, speed: 92, range: 620, big: true },
+      { kind: 'wave', triggerY: 10800, from: 'west', speed: 86, strength: 2.0 },
+      // 8. Fog: a siren and sharks.
+      { kind: 'siren', x: 500, y: 10000, radius: 340 },
+      { kind: 'sharks', x: 1300, y: 9900, radius: 360, count: 6 },
+      // 9. The weed sea again, thicker, with swordfish in it.
+      ...weedSea(98, 7600, 9300),
+      { kind: 'swordfish', y0: 7400, y1: 9400, every: [3.5, 6], pack: 2 },
+      { kind: 'wave', triggerY: 8200, from: 'east', speed: 84, count: 3 },
+      // 10. Waterspouts walk the warm sea.
+      { kind: 'spout', x: 500, y: 6800, radius: 250, speed: 44, x0: 200, x1: 1600 },
+      { kind: 'spout', x: 1300, y: 6000, radius: 250, speed: -44, x0: 200, x1: 1600 },
+      // 11. Twin whirlpools, the Maelstrom's children.
+      { kind: 'whirlpool', x: 450, y: 5200, radius: 230, core: 18, pull: 92 },
+      { kind: 'whirlpool', x: 1350, y: 5050, radius: 220, core: 18, pull: 90 },
+      { kind: 'wave', triggerY: 5600, from: 'north', speed: 86, strength: 2.0 },
+      // 12. The last pack.
+      { kind: 'pirate', y: 4400, x0: 150, x1: 1650, speed: 115, range: 560, count: 3 },
+      // 13. Dark air, then the last swordfish run before the island.
+      { kind: 'gust', y0: 3200, y1: 3900, every: [3, 5], strength: 100 },
+      { kind: 'rocks', rocks: scatter(99, 3200, 3900, 16) },
+      { kind: 'swordfish', y0: 1800, y1: 3000, every: [3, 5], pack: 2 },
+      { kind: 'whale', x: 900, y: 2700, radius: 420, every: [5, 8] },
+      { kind: 'wave', triggerY: 2200, from: 'west', speed: 86, count: 4, gap: 2.8 },
+      // Storm cells somewhere on the way (they move and resize every crossing).
+      { kind: 'stormcell', x: 400, y: 13000, radius: 900, speed: 10 },
+      { kind: 'stormcell', x: 1400, y: 6000, radius: 850, speed: -9 },
+      // 14. A head current off Antillia.
+      { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 34, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 0.6 } },
+    ],
+    randomWaveEvery: [5.5, 8.5],
   },
 ];
 
