@@ -91,7 +91,7 @@ export function freshSave(): SaveData {
     crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
     crewRestored: true,
-    grants: COIN_GRANTS.map((g) => g.id),
+    grants: [...COIN_GRANTS.map((g) => g.id), ROWER_GRANT],
     journal: freshJournal(),
     requests: [],
   };
@@ -116,10 +116,28 @@ export function loadSave(): SaveData | null {
       save.grants = [...given, ...due.map((g) => g.id)];
       writeSave(save);
     }
+    // stefanos asked for his rower back (Dec 20). Stays pending until a seat is free.
+    if (!save.grants?.includes(ROWER_GRANT) && giveRower(save)) {
+      save.grants = [...(save.grants ?? []), ROWER_GRANT];
+      writeSave(save);
+    }
     return save;
   } catch {
     return null;
   }
+}
+
+const ROWER_GRANT = 'rower-dec20';
+
+/** Seat the best rower from the taverns already reached, free. False if no seat or no rower. */
+function giveRower(save: SaveData): boolean {
+  const seats = Math.max(0, (shipByGrade(save.shipGrade)?.seats ?? 1) - 1);
+  if (save.crew.length >= seats) return false;
+  const reached = ISLANDS.filter((i) => i.id <= save.islandReached).flatMap((i) => i.tavern);
+  const pick = CREW.filter((c) => c.stat === 'rowing' && reached.includes(c.id) && !save.crew.includes(c.id)).sort((a, b) => b.fee - a.fee)[0];
+  if (!pick) return false;
+  save.crew.push(pick.id);
+  return true;
 }
 
 /**

@@ -961,7 +961,7 @@ export const LEGS: LegData[] = [
       { kind: 'swordfish', y0: 18500, y1: 20700, every: [4.5, 7.5] },
       { kind: 'wave', triggerY: 19800, from: 'east', speed: 84, strength: 2.0 },
       // 3. The first pack: faster than anything before.
-      { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 3 },
+      { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 2 },
       // 4. The Maelstrom: a whirlpool wider than a harbour, right across the way. Go round it, far round.
       { kind: 'whirlpool', x: 900, y: 15900, radius: 560, core: 34, pull: 118 },
       { kind: 'wave', triggerY: 15000, from: 'north', speed: 84, count: 4, gap: 3 },
