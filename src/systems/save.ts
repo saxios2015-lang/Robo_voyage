@@ -93,7 +93,7 @@ export function freshSave(): SaveData {
     crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
     crewRestored: true,
-    grants: [...COIN_GRANTS.map((g) => g.id), ...HAND_GRANTS.map(([id]) => id)],
+    grants: [...COIN_GRANTS.map((g) => g.id), ...HAND_GRANTS.map(([id]) => id), STARTER_GRANT],
     journal: freshJournal(),
     requests: [],
   };
@@ -107,6 +107,13 @@ export function loadSave(): SaveData | null {
     const fresh = freshSave();
     const save: SaveData = { ...fresh, ...data, crewRestored: data.crewRestored ?? false, stats: { ...fresh.stats, ...(data.stats ?? {}) }, journal: { ...fresh.journal, ...(data.journal ?? {}) } };
     if (!save.owned?.includes(save.shipGrade)) save.owned = [...(save.owned ?? []), save.shipGrade];
+    // Boats bought before boat ownership (PR 40) replaced the old one: give the starter
+    // cock-boat back once, so it shows under "Your boats" (stefanos).
+    if (!save.grants?.includes(STARTER_GRANT)) {
+      if (!save.owned!.includes(1)) save.owned = [1, ...save.owned!];
+      save.grants = [...(save.grants ?? []), STARTER_GRANT];
+      writeSave(save);
+    }
     if (!save.crewRestored) {
       restoreLostCrew(save);
       writeSave(save);
@@ -130,6 +137,8 @@ export function loadSave(): SaveData | null {
     return null;
   }
 }
+
+const STARTER_GRANT = 'starter-boat-dec20';
 
 const HAND_GRANTS: [string, CrewStat][] = [
   ['rower-dec20', 'rowing'],
