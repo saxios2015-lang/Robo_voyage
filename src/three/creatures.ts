@@ -783,7 +783,7 @@ export class SeaLife {
       const chaseSpeed = Math.max(CHASE_CREEP, this.pace * (h.chaseShare ?? CHASE_SHARE));
       // Pass too close and she comes about and follows you for the rest of the crossing.
       const near = Math.hypot(s.x - bp.x, s.y - bp.y);
-      if (on && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START) {
+      if (on && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START * (h.sight ?? 1)) {
         // One sighting brings the whole pack about.
         const pack = this.sloops.filter((o) => o.h === h && o.chase === 0);
         for (const o of pack) {

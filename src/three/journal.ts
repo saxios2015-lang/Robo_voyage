@@ -7,7 +7,7 @@ import type { SaveData } from '../systems/save';
 import { audio } from './audio';
 
 const CSS = `
-.journal-wrap { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(8,12,18,0.55); }
+.journal-wrap { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(8,12,18,0.55); }
 .journal { width: min(640px, 92vw); max-height: 86vh; overflow-y: auto; padding: 26px 32px 22px; border-radius: 6px;
   background: radial-gradient(ellipse at 30% 20%, #f6ead0, #e7d3a6 70%, #d6bd88); color: #3a2a16;
   box-shadow: 0 18px 50px rgba(0,0,0,0.55), inset 0 0 60px rgba(120,80,30,0.35); font: 15px/1.45 Georgia, 'Times New Roman', serif; }
@@ -39,14 +39,19 @@ export function closeJournal(): void {
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
-export function openJournal(save: SaveData): void {
-  if (open) return closeJournal();
+/** The parchment page style, shared with the crew roster. */
+export function ensureJournalCss(): void {
   if (!document.getElementById('journal-css')) {
     const st = document.createElement('style');
     st.id = 'journal-css';
     st.textContent = CSS;
     document.head.append(st);
   }
+}
+
+export function openJournal(save: SaveData): void {
+  if (open) return closeJournal();
+  ensureJournalCss();
   const j = save.journal;
   const isles = ISLANDS.map((i) => (i.id <= save.islandReached ? `<li>${esc(i.name)}</li>` : `<li class="dim">Not yet found</li>`)).join('');
   const landed = FISH.filter((f) => (j.catches[f.id] ?? 0) > 0).sort((a, b) => b.price - a.price);

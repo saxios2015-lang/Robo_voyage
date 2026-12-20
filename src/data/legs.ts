@@ -142,6 +142,8 @@ export interface Pirate {
   big?: boolean;
   /** Chasing speed as a share of the player's (default 0.7). */
   chaseShare?: number;
+  /** How far off she spots you and gives chase, as a multiple of the usual distance. */
+  sight?: number;
 }
 
 /**
@@ -983,7 +985,7 @@ export const LEGS: LegData[] = [
       // More in the first half (stefanos: too much open water there).
       { kind: 'rocks', rocks: [...scatter(101, 19800, 20600, 14), ...scatter(102, 16900, 17300, 12), ...scatter(103, 12600, 13300, 12)] },
       { kind: 'sharks', x: 600, y: 19300, radius: 340, count: 5 },
-      { kind: 'whirlpool', x: 1450, y: 18900, radius: 230, core: 16, pull: 100 },
+      { kind: 'whirlpool', x: 1450, y: 18900, radius: 230, core: 16, pull: 125 },
       { kind: 'whale', x: 1150, y: 18100, radius: 420, every: [5, 8] },
       { kind: 'spout', x: 600, y: 17000, radius: 240, speed: 40, x0: 200, x1: 1600 },
       { kind: 'sharks', x: 1250, y: 13100, radius: 340, count: 5 },
@@ -994,11 +996,11 @@ export const LEGS: LegData[] = [
       // More weed at the start (stefanos).
       ...weedSea(104, 20750, 21450),
       // Pirates circling the drifting wreck (see PICKUPS_9), after its cargo too.
-      { kind: 'pirate', y: 13550, x0: 900, x1: 1650, speed: 110, range: 520, count: 2, chaseShare: 0.75 },
+      { kind: 'pirate', y: 13550, x0: 900, x1: 1650, speed: 110, range: 520, count: 2, chaseShare: 0.8, sight: 1.6 },
       // 3. The first pack: faster than anything before.
-      { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 1, chaseShare: 0.75 },
+      { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 1, chaseShare: 0.8, sight: 1.6 },
       // 4. The Maelstrom: a whirlpool wider than a harbour, right across the way. Go round it, far round.
-      { kind: 'whirlpool', x: 900, y: 15900, radius: 700, core: 44, pull: 155 },
+      { kind: 'whirlpool', x: 900, y: 15900, radius: 700, core: 44, pull: 194 },
       // A waterspout hunts the approach to the Maelstrom and throws you into it (stefanos).
       { kind: 'spout', x: 900, y: 16750, radius: 260, speed: 30, x0: 150, x1: 1650, chase: 0.6, tossAt: { x: 900, y: 15900 }, keepOff: 780 },
       // The wind round the Maelstrom blows into it (stefanos): row hard to fight free.
@@ -1011,8 +1013,8 @@ export const LEGS: LegData[] = [
       // Heavy seas: only a carrack or bigger rides them.
       { kind: 'roughsea', y0: 11900, y1: 12300, every: [2.8, 4.2], rating: 8 },
       // 7. Two sloops and the great pirate ship, faster again.
-      { kind: 'pirate', y: 11200, x0: 200, x1: 1600, speed: 112, range: 540, count: 2, chaseShare: 0.75 },
-      { kind: 'pirate', y: 10950, x0: 300, x1: 1500, speed: 92, range: 620, big: true, chaseShare: 0.75 },
+      { kind: 'pirate', y: 11200, x0: 200, x1: 1600, speed: 112, range: 540, count: 2, chaseShare: 0.8, sight: 1.6 },
+      { kind: 'pirate', y: 10950, x0: 300, x1: 1500, speed: 92, range: 620, big: true, chaseShare: 0.8, sight: 1.6 },
       { kind: 'wave', triggerY: 10800, from: 'west', speed: 86, strength: 2.0 },
       // 8. Fog: a siren and sharks.
       { kind: 'siren', x: 500, y: 10000, radius: 340 },
@@ -1025,13 +1027,13 @@ export const LEGS: LegData[] = [
       { kind: 'spout', x: 500, y: 6800, radius: 250, speed: 44, x0: 200, x1: 1600 },
       { kind: 'spout', x: 1300, y: 6000, radius: 250, speed: -44, x0: 200, x1: 1600 },
       // 11. Twin whirlpools, the Maelstrom's children (stronger than any before, per stefanos).
-      { kind: 'whirlpool', x: 450, y: 5200, radius: 330, core: 22, pull: 125 },
-      { kind: 'whirlpool', x: 1350, y: 5050, radius: 320, core: 22, pull: 122 },
+      { kind: 'whirlpool', x: 450, y: 5200, radius: 330, core: 22, pull: 156 },
+      { kind: 'whirlpool', x: 1350, y: 5050, radius: 320, core: 22, pull: 153 },
       // A drawing wind between the twins, toward the west one.
       { kind: 'gust', y0: 4650, y1: 5550, every: [2, 3.5], strength: 85, toward: { x: 450, y: 5200 } },
       { kind: 'wave', triggerY: 5600, from: 'north', speed: 86, strength: 2.0 },
       // 12. The last pack.
-      { kind: 'pirate', y: 4400, x0: 150, x1: 1650, speed: 115, range: 560, count: 3, chaseShare: 0.75 },
+      { kind: 'pirate', y: 4400, x0: 150, x1: 1650, speed: 115, range: 560, count: 3, chaseShare: 0.8, sight: 1.6 },
       // 13. Dark air, then the last swordfish run before the island.
       { kind: 'gust', y0: 3200, y1: 3900, every: [3, 5], strength: 100 },
       { kind: 'rocks', rocks: scatter(99, 3200, 3900, 16) },
