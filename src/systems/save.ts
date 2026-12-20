@@ -1,4 +1,7 @@
+import { CREW, type CrewStat } from '../data/crew';
 import { fishById } from '../data/fish';
+import { ISLANDS } from '../data/islands';
+import { shipByGrade } from '../data/ships';
 // The save game lives in localStorage. Landing on an island saves silently.
 // New fields get defaults when an older save is loaded, so saves from the first slice still work.
 
@@ -34,6 +37,8 @@ export interface SaveData {
   /** Planks lost on the crossing under way: a rough one sours the crew. */
   crossingHits: number;
   stats: { clams: number; fish: number; coinEarned: number };
+  /** Set once the hands lost to the old morale walk-offs have been given back (see restoreLostCrew). */
+  crewRestored?: boolean;
 }
 
 export function freshSave(): SaveData {
@@ -54,6 +59,7 @@ export function freshSave(): SaveData {
     provisioned: false,
     crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
+    crewRestored: true,
   };
 }
 
@@ -63,9 +69,33 @@ export function loadSave(): SaveData | null {
     if (!raw) return null;
     const data = JSON.parse(raw) as Partial<SaveData>;
     const fresh = freshSave();
-    return { ...fresh, ...data, stats: { ...fresh.stats, ...(data.stats ?? {}) } };
+    const save: SaveData = { ...fresh, ...data, crewRestored: data.crewRestored ?? false, stats: { ...fresh.stats, ...(data.stats ?? {}) } };
+    if (!save.crewRestored) {
+      restoreLostCrew(save);
+      writeSave(save);
+    }
+    return save;
   } catch {
     return null;
+  }
+}
+
+/**
+ * One-time fix for saves from before crew stopped walking off over morale
+ * (stefanos lost a sailor and a rower to it). The old code kept no record of who
+ * left, so give back a sailor and a rower if the crew has none: the best hand of
+ * each from the taverns of islands already reached, free, as far as the boat seats.
+ */
+function restoreLostCrew(save: SaveData): void {
+  save.crewRestored = true;
+  if (save.islandReached < 2) return;
+  const seats = Math.max(0, (shipByGrade(save.shipGrade)?.seats ?? 1) - 1);
+  const reached = ISLANDS.filter((i) => i.id <= save.islandReached).flatMap((i) => i.tavern);
+  for (const stat of ['sailing', 'rowing'] as CrewStat[]) {
+    if (save.crew.length >= seats) break;
+    if (save.crew.some((id) => CREW.find((c) => c.id === id)?.stat === stat)) continue;
+    const pick = CREW.filter((c) => c.stat === stat && reached.includes(c.id) && !save.crew.includes(c.id)).sort((a, b) => b.fee - a.fee)[0];
+    if (pick) save.crew.push(pick.id);
   }
 }
 

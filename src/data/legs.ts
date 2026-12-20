@@ -693,6 +693,8 @@ export const LEGS: LegData[] = [
     from: 'Gale Head',
     brief: 'The long haul north to Saint Brendan\'s Isle: rogue waves, moving glaciers, faster pirates and a great pirate ship.',
     cold: true,
+    // At the end of the journey a giant squid rises and attacks the boat (stefanos).
+    squidPass: { y: 1500, attack: true },
     // The biggest waves yet: rogue waves half as big again as anything before (stefanos).
     waves: { height: 3.1, damage: 2, bigShare: 0.74, rogueShare: 0.2 },
     randomStorms: true,

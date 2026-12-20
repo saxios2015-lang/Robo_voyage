@@ -726,7 +726,7 @@ class Game {
           leg: this.leg,
           cells: this.cells.map((c) => ({ x: c.x, y: c.y, radius: c.h.radius })),
           loot: this.cliffLoot.map((c) => c.h.loot),
-          adrift: this.adrift.filter((a) => a.p.kind !== 'bottle').map((a) => a.p),
+          adrift: this.adrift.map((a) => a.p),
           islandName: this.isle.name,
           life: this.life.marks(),
           north: this.north.marks(),

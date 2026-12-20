@@ -329,7 +329,7 @@ export const ISLANDS: IslandData[] = [
     clamWage: 0.5,
     clamBeach: { c0: 9, c1: 20, r0: 13, r1: 14 },
     shipsForSale: [5, 6, 7],
-    tavern: ['godfrey', 'maud', 'piers', 'joan', 'wat'],
+    tavern: ['godfrey', 'maud', 'piers', 'johanna', 'watkin'],
     nextLeg: 7,
   },
   {
