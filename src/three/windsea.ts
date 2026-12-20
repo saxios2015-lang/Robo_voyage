@@ -186,7 +186,7 @@ export class WindSea {
     const on = host.sailing();
     const bp = host.pos;
     const zone = this.zones.find((z) => bp.y >= z.y0 && bp.y <= z.y1);
-    if (!this.gust && on && zone) {
+    if (!this.gust && on && zone && !host.sheltered?.()) {
       this.next -= dt;
       if (this.next <= 0) {
         this.next = zone.every[0] + Math.random() * (zone.every[1] - zone.every[0]);
@@ -258,7 +258,8 @@ export class WindSea {
       m.scale.set(u.len, 1, 1);
       (m.material as THREE.MeshBasicMaterial).opacity = k * 0.75 * Math.sin(cyc * Math.PI);
     }
-    if (on && k > 0) {
+    // Between the crevice cliffs the wind can't reach you (stefanos).
+    if (on && k > 0 && !host.sheltered?.()) {
       // Shoved bodily downwind (like a current), and the bow slews round.
       const push = g.strength * k;
       bp.x += g.dx * push * dt;
