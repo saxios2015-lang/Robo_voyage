@@ -74,6 +74,61 @@ export const CREW: CrewData[] = [
   { id: 'fergal', name: 'Fergal', stat: 'gunner', fee: 210, wage: 17, look: { shirt: '#3a2a2a', hair: '#4a4a4a', skin: '#d8a880' }, line: 'Pirates out here are fast. My shot is faster.' },
 ];
 
+/**
+ * Extra hands so each shipwright's island has enough of every kind its biggest ship
+ * needs (stefanos: Hy-Brasil had no carpenter and too few sailors for its ships).
+ * [island, stat, how many, fee, wage]; ids are `i<island>-<stat>-<n>`.
+ */
+const EXTRA_HANDS: [number, CrewStat, number, number, number][] = [
+  [3, 'rowing', 1, 60, 6],
+  [4, 'rowing', 1, 75, 7],
+  [5, 'sailing', 1, 110, 10],
+  [5, 'rowing', 1, 90, 8],
+  [6, 'sailing', 2, 130, 11],
+  [6, 'carpenter', 1, 115, 10],
+  [6, 'rowing', 1, 100, 9],
+  [7, 'sailing', 3, 150, 12],
+  [8, 'sailing', 5, 160, 13],
+  [8, 'carpenter', 2, 140, 12],
+  [8, 'gunner', 2, 190, 15],
+  [9, 'sailing', 5, 175, 14],
+  [9, 'carpenter', 1, 150, 13],
+  [9, 'gunner', 3, 200, 16],
+];
+
+const HAND_NAMES = ['Ralph', 'Amice', 'Hob', 'Isolde', 'Simkin', 'Mabel', 'Gil', 'Alys', 'Jankin', 'Edith', 'Hugh', 'Cecily', 'Roger', 'Emma', 'Dickon', 'Matilda', 'Perkin', 'Joanna', 'Wilkin', 'Avice', 'Geoffrey', 'Margery', 'Lambert', 'Sibyl', 'Nicholas', 'Beatrix', 'Tibbe', 'Rose', 'Adam', 'Elena', 'Ivo', 'Lettice', 'Baldwin'];
+const HAND_LINES: Record<CrewStat, string> = {
+  rowing: 'Give me an oar and a bench.',
+  sailing: 'I have hauled sheets on the big ships.',
+  lookout: 'Sharp eyes, me.',
+  helm: 'I can hold her steady.',
+  carpenter: 'Mallet, oakum, and I stop a leak.',
+  gunner: 'I know the bombard and its powder.',
+};
+const SHIRTS = ['#6a4a3a', '#3a5a6a', '#5a6a3a', '#6a3a4a', '#4a4a6a', '#7a6a4a'];
+const HAIRS = ['#2a1a10', '#5a3a22', '#8a5a33', '#c9c9c9', '#14141c', '#a0602a'];
+const SKINS = ['#f0c08a', '#e8cf8e', '#d8a878', '#c08a55', '#a8703f', '#e0b080'];
+
+let handNo = 0;
+/** Ids of the extra hands waiting in an island's tavern. */
+export const EXTRA_TAVERN: Record<number, string[]> = {};
+for (const [isle, stat, n, fee, wage] of EXTRA_HANDS) {
+  for (let k = 1; k <= n; k++) {
+    const i = handNo++;
+    const id = `i${isle}-${stat}-${k}`;
+    CREW.push({
+      id,
+      name: HAND_NAMES[i % HAND_NAMES.length],
+      stat,
+      fee: fee + 5 * (k - 1),
+      wage,
+      look: { shirt: SHIRTS[i % SHIRTS.length], hair: HAIRS[(i * 5) % HAIRS.length], skin: SKINS[(i * 7) % SKINS.length] },
+      line: HAND_LINES[stat],
+    });
+    (EXTRA_TAVERN[isle] ??= []).push(id);
+  }
+}
+
 export function crewById(id: string): CrewData | undefined {
   return CREW.find((c) => c.id === id);
 }

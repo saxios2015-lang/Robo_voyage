@@ -778,9 +778,9 @@ export class SeaLife {
   private tickPirates(dt: number, t: number, sea: SeaState, host: LifeHost, on: boolean): void {
     const bp = host.pos;
     this.pace += (host.vel.length() - this.pace) * (1 - Math.exp(-1.5 * dt));
-    const chaseSpeed = Math.max(CHASE_CREEP, this.pace * CHASE_SHARE);
     for (const s of this.sloops) {
       const h = s.h;
+      const chaseSpeed = Math.max(CHASE_CREEP, this.pace * (h.chaseShare ?? CHASE_SHARE));
       // Pass too close and she comes about and follows you for the rest of the crossing.
       const near = Math.hypot(s.x - bp.x, s.y - bp.y);
       if (on && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START) {
