@@ -523,6 +523,103 @@ export function islandHeight(isle: IslandData, wx: number, wz: number): number {
   return islandHeightInfo(isle, wx, wz).y;
 }
 
+/** Where the volcano stands on an island map: the middle of its 'V' tiles, in island-local metres. */
+export function volcanoAt(isle: IslandData): { x: number; z: number; r: number } | null {
+  let sx = 0;
+  let sz = 0;
+  let n = 0;
+  let c0 = Infinity;
+  let c1 = -Infinity;
+  isle.map.forEach((row, r) =>
+    [...row].forEach((ch, c) => {
+      if (ch !== 'V') return;
+      sx += c + 0.5;
+      sz += r + 0.5;
+      n++;
+      c0 = Math.min(c0, c);
+      c1 = Math.max(c1, c + 1);
+    }),
+  );
+  if (!n) return null;
+  return { x: (sx / n) * ISLE_TILE, z: (sz / n) * ISLE_TILE, r: ((c1 - c0) / 2) * ISLE_TILE * 1.05 };
+}
+
+/**
+ * A volcano: a ragged cone of dark basalt with cinder bands, a crater with a dull
+ * red glow, and a plume of smoke leaning off with the wind. `r` is the base radius.
+ */
+export function volcano(r: number): THREE.Group {
+  const g = new THREE.Group();
+  const height = r * 1.45;
+  const crater = r * 0.24;
+  const geo = new THREE.CylinderGeometry(crater, r, height, 72, 18, true);
+  const p = geo.attributes.position;
+  const cols: number[] = [];
+  const basalt = new THREE.Color(0x2a2624);
+  const ash = new THREE.Color(0x5a524c);
+  const rust = new THREE.Color(0x5a3a2a);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const a = Math.atan2(z, x);
+    const h = THREE.MathUtils.clamp((y + height / 2) / height, 0, 1);
+    // Gullies down the flanks and a lumpy skirt.
+    const gully = Math.sin(a * 11 + Math.sin(h * 6) * 0.6) * 0.05 + Math.sin(a * 23 + h * 9) * 0.025;
+    const k = 1 + gully * (0.4 + h) + Math.sin(a * 3 + 1.3) * 0.06 * (1 - h);
+    // Concave flanks: steeper up top, like a real stratovolcano.
+    const prof = Math.pow(1 - h, 1.6);
+    const rr = (crater + (r - crater) * prof) / (crater + (r - crater) * (1 - h));
+    p.setXYZ(i, x * k * rr, y + Math.sin(a * 5) * 0.4 * (1 - h), z * k * rr);
+    tmp.copy(basalt).lerp(ash, Math.max(0, Math.sin(h * 14 + a * 2) * 0.5) * 0.6).lerp(rust, Math.max(0, gully * 6) * 0.4);
+    cols.push(tmp.r, tmp.g, tmp.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  const relief = bumpNormals('ground', 1.0, 256, 4, 16).clone();
+  relief.wrapS = relief.wrapT = THREE.RepeatWrapping;
+  relief.repeat.set(10, 6);
+  relief.needsUpdate = true;
+  const cone = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, normalMap: relief, normalScale: new THREE.Vector2(0.45, 0.45) }));
+  cone.position.y = height / 2;
+  cone.castShadow = true;
+  cone.receiveShadow = true;
+  g.add(cone);
+  // The crater: a dark bowl with lava glowing in the bottom.
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(crater * 0.95, 32), new THREE.MeshBasicMaterial({ color: 0xff5a1a }));
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = height - 1.2;
+  g.add(glow);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(crater, crater * 0.18, 8, 36), new THREE.MeshStandardMaterial({ color: 0x1e1a19, roughness: 1 }));
+  lip.rotation.x = -Math.PI / 2;
+  lip.position.y = height - 0.3;
+  g.add(lip);
+  // Smoke: grey puffs rising and leaning away, lit orange from below at the vent.
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const grd = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.55, 'rgba(255,255,255,0.45)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  const plume = new THREE.Group();
+  plume.name = 'plume';
+  for (let i = 0; i < 26; i++) {
+    const k = i / 25;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(0x6a625c).lerp(new THREE.Color(0xc87a4a), Math.max(0, 0.25 - k)), transparent: true, opacity: 0.75 - k * 0.45, depthWrite: false, fog: true }));
+    s.position.set(k * k * r * 1.6 + Math.sin(i * 1.7) * r * 0.08, height + k * r * 2.2, Math.cos(i * 2.3) * r * 0.08 - k * r * 0.3);
+    s.scale.setScalar(crater * 1.6 + k * r * 1.1);
+    s.userData = { base: s.position.clone(), ph: i * 0.7 };
+    plume.add(s);
+  }
+  g.add(plume);
+  return g;
+}
+
 /**
  * Build an island from its walking map: a sandy mound with a grassy top, palms,
  * rocks, huts and a dock. The group's origin is the map's top-left corner.
@@ -539,9 +636,12 @@ export function island(isle: IslandData): THREE.Group {
   const colour: number[] = [];
   // A northern island has grey shingle, dark heath and frost on the high ground.
   const north = isle.climate === 'north';
-  const sand = new THREE.Color(north ? 0xa8a090 : COLOURS.sand);
-  const grass = new THREE.Color(north ? 0x4a5e3a : COLOURS.grass);
-  const wet = new THREE.Color(north ? 0x6a665c : 0x8f7b5c);
+  // A volcanic island: black sand, dark scrub, and cinder round the mountain.
+  const fire = isle.climate === 'volcanic';
+  const sand = new THREE.Color(north ? 0xa8a090 : fire ? 0x3a3532 : COLOURS.sand);
+  const grass = new THREE.Color(north ? 0x4a5e3a : fire ? 0x55602e : COLOURS.grass);
+  const wet = new THREE.Color(north ? 0x6a665c : fire ? 0x242120 : 0x8f7b5c);
+  const cinder = new THREE.Color(0x2e2826);
   const frost = new THREE.Color(0xe4ecee);
   const tmp = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
@@ -555,6 +655,14 @@ export function island(isle: IslandData): THREE.Group {
       // Old snow lies in a few patches on the heath, not on the shore.
       const patch = Math.sin(x * 0.21 + z * 0.13) * Math.cos(z * 0.27 - x * 0.09) + Math.sin(x * 0.7 + z * 0.5) * 0.15;
       tmp.lerp(frost, THREE.MathUtils.smoothstep(patch, 0.45, 0.7) * THREE.MathUtils.smoothstep(gm, 0.6, 0.95) * 0.75);
+    }
+    if (fire) {
+      // Bare cinder slopes near the mountain.
+      const vc = volcanoAt(isle);
+      if (vc) {
+        const d = Math.hypot(x - vc.x, z - vc.z) / vc.r;
+        tmp.lerp(cinder, 1 - THREE.MathUtils.smoothstep(d, 1.0, 1.9));
+      }
     }
     tmp.offsetHSL(0, 0, Math.sin(x * 0.37 + z * 0.21) * 0.03);
     colour.push(tmp.r, tmp.g, tmp.b);
@@ -573,6 +681,13 @@ export function island(isle: IslandData): THREE.Group {
   ground.receiveShadow = true;
   ground.name = 'ground';
   g.add(ground);
+
+  const vc = volcanoAt(isle);
+  if (vc) {
+    const v = volcano(vc.r);
+    v.position.set(vc.x, islandHeight(isle, vc.x, vc.z) - 1.5, vc.z);
+    g.add(v);
+  }
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -848,9 +963,11 @@ export function grassField(isle: IslandData, count: number): THREE.InstancedMesh
   const sc = new THREE.Vector3();
   const p = new THREE.Vector3();
   const c = new THREE.Color();
-  const lush = new THREE.Color(north ? 0x46522a : 0x4a6b1e);
-  const dry = new THREE.Color(north ? 0x7a6c44 : 0x8a8a34);
-  const deep = new THREE.Color(north ? 0x2c3a1e : 0x2f5218);
+  const fire = isle.climate === 'volcanic';
+  const vc = volcanoAt(isle);
+  const lush = new THREE.Color(north ? 0x46522a : fire ? 0x4e5a26 : 0x4a6b1e);
+  const dry = new THREE.Color(north ? 0x7a6c44 : fire ? 0x6a6034 : 0x8a8a34);
+  const deep = new THREE.Color(north ? 0x2c3a1e : fire ? 0x2c3218 : 0x2f5218);
   let seed = isle.id * 7919 + 17;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const rows = isle.map.length;
@@ -873,6 +990,8 @@ export function grassField(isle: IslandData, count: number): THREE.InstancedMesh
     // Clumpy: thin out in a slow noise so the lawn has bare and thick patches.
     const clump = Math.sin(x * 0.23 + z * 0.11) * Math.cos(z * 0.19 - x * 0.07) * 0.5 + 0.5;
     if (rnd() > 0.35 + clump * 0.75) continue;
+    // Nothing grows on the cinder round a volcano.
+    if (vc && Math.hypot(x - vc.x, z - vc.z) < vc.r * (1.55 + rnd() * 0.3)) continue;
     // No grass through the old snow patches on a northern heath (same pattern as the ground).
     if (north) {
       const patch = Math.sin(x * 0.21 + z * 0.13) * Math.cos(z * 0.27 - x * 0.09) + Math.sin(x * 0.7 + z * 0.5) * 0.15;

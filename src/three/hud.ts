@@ -114,6 +114,7 @@ export class Hud {
         ['Shift', '', 'Tap to burst (2x)'],
         ['J', '', 'Fish when stopped'],
         ['X', '', 'Throw cheapest catch back'],
+        ['F', '', 'Hold 10 s: patch hull (hammer)'],
         ['M', '', 'Sound on / off'],
       ])}
       <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div><div class="oar b">BURST</div>

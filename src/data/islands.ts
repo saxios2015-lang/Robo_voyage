@@ -19,7 +19,7 @@ export interface Npc {
   id: string;
   col: number;
   row: number;
-  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant';
+  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant' | 'tackle';
   lines: string[];
 }
 
@@ -40,7 +40,7 @@ export interface IslandData {
   /** Crew ids waiting in the tavern (see data/crew.ts). */
   tavern: string[];
   /** A cold northern island: pines instead of palms, turf, grey sand. */
-  climate?: 'north';
+  climate?: 'north' | 'volcanic';
   /** The leg that sets off from this island's boat. */
   nextLeg: number | null;
 }
@@ -241,6 +241,51 @@ export const ISLANDS: IslandData[] = [
     clamBeach: { c0: 9, c1: 20, r0: 13, r1: 14 },
     shipsForSale: [3, 4, 5],
     tavern: ['eirik', 'gudrun', 'brand', 'agnes', 'osric'],
+    nextLeg: 5,
+  },
+  {
+    id: 5,
+    name: 'Brimstone Isle',
+    climate: 'volcanic',
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~......~~~~~~~~~~~~',
+      '~~~~~~~~~..,,,,,,,,,..~~~~~~~~',
+      '~~~~~~~..,,,,VVVV,,,,,..~~~~~~',
+      '~~~~~~..,T,,VVVVVV,,R,,,..~~~~',
+      '~~~~~..,,,,,VVVVVV,,,,,T,..~~~',
+      '====..,,R,,,,VVVV,,,,,,,,,..~~',
+      '~~~..,,,,,HH,,,,,,,,R,,,,,,..~',
+      '~~..,,T,,,,,,,,,,,,,,,,,,T,..~',
+      '~~..,,,,,,,,,,,,R,,,,,,,,,..~~',
+      '~~~..,,,T,,,,,,,,,,,,T,,,,..~~',
+      '~~~~...,,,,,,,,,,,,,,,,,...~~~',
+      '~~~~~~...................~~~~~',
+      '~~~~~~~~~..............~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    spawn: { col: 15, row: 13 },
+    boat: { col: 15, row: 15 },
+    // Treasure on island 5 totals 450 coin (and 240 more with the bottle map).
+    digSpots: [
+      { id: 'i5-x', col: 7, row: 10, coin: 170, clue: 'x' },
+      { id: 'i5-crater', col: 19, row: 6, coin: 150, clue: 'glint' },
+      { id: 'i5-palms', col: 24, row: 10, coin: 130, clue: 'glint' },
+      // Marked on the torn map from the bottle in the ash.
+      { id: 'i5-bottle', col: 5, row: 11, coin: 240, clue: 'x', needsMap: 'map-5' },
+    ],
+    npcs: [
+      { id: 'fisher5', col: 9, row: 13, kind: 'fisher', lines: ['Fisher: Warm water, fat clams. Want a shift?'] },
+      { id: 'shipwright5', col: 1, row: 7, kind: 'shipwright', lines: ['Shipwright: Oak from the mainland, pitch from the mountain.'] },
+      { id: 'barkeep5', col: 10, row: 9, kind: 'barkeep', lines: ['Barkeep: Shake the ash off and come in.'] },
+      { id: 'merchant5', col: 20, row: 13, kind: 'merchant', lines: ['Fishmonger: Same price as everywhere, friend.'] },
+    ],
+    clamWage: 0.5,
+    clamBeach: { c0: 9, c1: 20, r0: 13, r1: 14 },
+    shipsForSale: [4, 5, 6],
+    tavern: ['rafael', 'beatriz', 'tomas', 'yusuf', 'leonor'],
     nextLeg: null,
   },
 ];

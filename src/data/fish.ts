@@ -63,13 +63,25 @@ export const SHALLOWS_ODDS: { catch: string | null; chance: number }[] = [
 
 export type Catch = FishData | 'shark' | null;
 
-export function rollCatch(where: 'island' | 'sea' = 'sea', rand: () => number = Math.random): Catch {
+export function rollCatch(where: 'island' | 'sea' = 'sea', rand: () => number = Math.random, gear: string[] = []): Catch {
   let r = rand();
+  let got: Catch = null;
   for (const o of where === 'island' ? SHALLOWS_ODDS : CATCH_ODDS) {
     r -= o.chance;
-    if (r < 0) return o.catch === 'shark' ? 'shark' : o.catch ? fishById(o.catch)! : null;
+    if (r < 0) {
+      got = o.catch === 'shark' ? 'shark' : o.catch ? fishById(o.catch)! : null;
+      break;
+    }
   }
-  return null;
+  // Iron hooks: a bite that would have slipped off sometimes holds (a second roll on 40% of empties).
+  if (got === null && gear.includes('hooks') && rand() < 0.4) return rollCatch(where, rand, gear.filter((g) => g !== 'hooks'));
+  // A feathered lure in open water: big fish come to it instead of small fry.
+  if (where === 'sea' && gear.includes('lure') && got !== null && got !== 'shark' && got.id === 'smallfish') {
+    const u = rand();
+    if (u < 0.3) return fishById('bass')!;
+    if (u < 0.36) return fishById('tuna')!;
+  }
+  return got;
 }
 
 /** Pick which fish bites (older weighted table, no longer used for casts). `rand` returns 0..1. */

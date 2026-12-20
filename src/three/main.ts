@@ -15,6 +15,7 @@ import { crewLook } from './people';
 import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
 import { NorthSea } from './northsea';
+import { FireSea } from './firesea';
 import { DayNight, daylight, setTimeOfDay } from './daynight';
 import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -33,9 +34,11 @@ type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
  * the boat (strokes, currents, whirlpools, waves) is scaled by it so the sea stays
  * as hard to row against as before, just slower.
  */
+const PACE = 0.2;
+/** Map px of calm water at the start of each crossing, and round an island you fish off (no random swells or roaming storms). */
+const CALM_WATER = 1000;
 /** Map px from the island's centre that count as its shallows for fishing. */
 const SHALLOWS_RANGE = 450;
-const PACE = 0.2;
 
 const TUNE = {
   strokeImpulse: 24 * PACE,
@@ -132,6 +135,7 @@ class Game {
   private lifeHost!: LifeHost;
   /** Ice, waterspouts and kelp on the cold northern crossing. */
   private north = new NorthSea();
+  private fire = new FireSea();
   private rain = rainDrops();
   private storm = false;
   private flash = 0;
@@ -152,6 +156,8 @@ class Game {
   private inCell = false;
   /** The ship going down at the start, and the wreckage bobbing round it. */
   private wreck: { g: THREE.Group; t: number } | null = null;
+  /** Set when you rowed out from an island to fish round it: where the boat starts (and washes back to). */
+  private homeWaters: { x: number; y: number } | null = null;
   private flotsam: { m: THREE.Mesh; x: number; z: number; spin: number; vx: number; vz: number }[] = [];
   private save: SaveData = loadSave() ?? freshSave();
 
@@ -173,6 +179,12 @@ class Game {
   private outfit = { key: '1|', speedMul: 1, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
   /** Planks the carpenters can still patch this crossing, and when the next patch is done. */
   private patches = 0;
+  /** F held with a hammer: seconds spent mending the hull (10 patches a plank). */
+  private hammering = false;
+  /** The hull count last written to the save. */
+  private savedHull = -1;
+  private hammerT = 0;
+  private hammerTick = 0;
   /** Names of hands too fed up to work this crossing. */
   private sulkers: string[] = [];
   private patchAt = Infinity;
@@ -235,7 +247,7 @@ class Game {
     this.scene.add(this.water.mesh, this.boat.root);
     this.boat.onDip = (p, k) => this.bladeSplash(p, k);
 
-    this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), title: () => this.toTitle() });
+    this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), fishOut: (id) => this.fishAround(id), title: () => this.toTitle() });
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
@@ -316,7 +328,7 @@ class Game {
         // On the later legs every crossing brings its storm somewhere else, bigger or smaller.
         if (leg.randomStorms) {
           const speed = (6 + Math.random() * 8) * (Math.random() < 0.5 ? -1 : 1);
-          h = { ...h, x: Math.random() * leg.width, y: leg.height * (0.12 + Math.random() * 0.76), radius: Math.round(h.radius * (0.55 + Math.random() * 0.9)), speed };
+          h = { ...h, x: Math.random() * leg.width, y: Math.min(leg.height * (0.12 + Math.random() * 0.76), leg.start.y - CALM_WATER - h.radius * 0.6), radius: Math.round(h.radius * (0.55 + Math.random() * 0.9)), speed };
         }
         const art = stormCellArt(h.radius * S);
         add(art.g);
@@ -368,6 +380,7 @@ class Game {
     }
     this.rockFoam.push(...this.life.load(leg, add));
     this.rockFoam.push(...this.north.load(leg, add));
+    this.fire.load(leg, add, this.scene);
     this.setWeather(leg.weather ?? 'clear', leg.cold ?? false);
     this.islandGroup = island(isle);
     this.islandGroup.position.set(leg.island.x * S, 0, leg.island.y * S);
@@ -383,6 +396,9 @@ class Game {
     window.addEventListener('keydown', (e) => {
       if (!e.repeat && this.mode === 'sea' && burstKeys.includes(e.code)) this.triggerBurst();
     });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyF') this.stopHammer(false);
+    });
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (this.mode !== 'sea') return;
@@ -390,6 +406,7 @@ class Game {
       else if (right.includes(e.code)) this.stroke('right');
       else if (e.code === 'KeyJ' && this.state === 'sailing' && !this.fishing) this.startFishing();
       else if (e.code === 'KeyX' && this.state === 'sailing' && !this.fishing) this.throwBack();
+      else if (e.code === 'KeyF' && this.state === 'sailing' && !this.fishing) this.startHammer();
       else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
         (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
       }
@@ -483,6 +500,10 @@ class Game {
     this.resetToStart(false);
     this.state = 'sailing';
     const ship = shipByGrade(this.save.shipGrade);
+    if (this.hull < this.maxHull) {
+      const fix = this.save.gear.includes('hammer') ? 'Hold F to hammer a patch on' : 'A hammer from the tackle shop would mend it';
+      window.setTimeout(() => this.state === 'sailing' && this.hud.showBanner(`Your hull is still damaged (${this.hull}/${this.maxHull}). ${fix}`, 3200), this.leg.wreck ? 4000 : 600);
+    }
     if (this.sulkers.length) {
       window.setTimeout(() => {
         if (this.state === 'sailing') this.hud.showBanner(`${this.sulkers.join(' and ')} ${this.sulkers.length > 1 ? 'are' : 'is'} sulking and won't work. Low morale.`, 3200);
@@ -496,15 +517,21 @@ class Game {
   }
 
   private resetToStart(washedBack: boolean): void {
-    this.pos.set(this.leg.start.x, this.leg.start.y);
+    const from = this.homeWaters ?? this.leg.start;
+    this.pos.set(from.x, from.y);
     this.vel.set(0, 0);
-    this.heading = 0;
+    // Rowing out from an island you face out to sea, the island at your back.
+    this.heading = this.homeWaters ? Math.PI : 0;
     this.spin = 0;
     this.stamina = 100;
     this.exhausted = false;
     this.bursting = false;
     this.tilt = 0;
-    this.hull = this.maxHull;
+    // Damage carries over from crossing to crossing (stefanos): mend it with a hammer.
+    // Washed back after sinking, the boat is bailed out and half-patched.
+    const kept = loadSave()?.hull;
+    this.hull = washedBack ? Math.max(1, Math.ceil(this.maxHull / 2)) : Math.max(1, Math.min(this.maxHull, kept ?? this.maxHull));
+    this.savedHull = -1;
     this.patches = this.outfit.carpenters * 2;
     this.patchAt = Infinity;
     this.warnedWhirls.clear();
@@ -512,6 +539,7 @@ class Game {
     this.deepAttackAt = Infinity;
     this.life.reset();
     this.north.reset();
+    this.fire.reset();
     this.rough = null;
     for (const q of this.squids) q.rest = 0;
     if (this.deep.active) {
@@ -522,12 +550,24 @@ class Game {
     this.waves = [];
     this.sea.swells = [];
     this.firedWaves.clear();
+    // Fishing off an island: the crossing's set-piece waves don't come for you.
+    if (this.homeWaters) for (const h of this.leg.hazards) if (h.kind === 'wave') this.firedWaves.add(h);
     this.capsizeT = 0;
     this.boat.body.rotation.set(0, 0, 0);
     this.scheduleRandomWave();
     this.snapCamera();
     if (washedBack) this.hud.showBanner('Washed back to where you set out', 2400);
+    else if (this.homeWaters) this.hud.showBanner(`Fishing off ${this.isle.name}. J to cast`, 3600);
     else if (this.leg.wreck) this.hud.showBanner('Your ship is going down. Row for home!', 3200);
+  }
+
+  /**
+   * Calm water (stefanos): the first stretch of every crossing, and the sea round an
+   * island you rowed out from to fish, get no random swells and no roaming storms.
+   */
+  private inCalm(x = this.pos.x, y = this.pos.y): boolean {
+    if (this.homeWaters && Math.hypot(x - this.homeWaters.x, y - this.homeWaters.y) < CALM_WATER) return true;
+    return this.leg.start.y - y < CALM_WATER && !this.homeWaters;
   }
 
   private scheduleRandomWave(): void {
@@ -537,8 +577,51 @@ class Game {
 
   // ------------------------------------------------------------- rowing
 
+  /** F with a hammer from the tackle shop: hold it 10 seconds to patch a plank yourself (stefanos). */
+  private startHammer(): void {
+    this.save = loadSave() ?? this.save;
+    if (!this.save.gear.includes('hammer')) {
+      this.hud.showBanner('You need a hammer and nails. The tackle shop sells them', 2200);
+      return;
+    }
+    if (this.hull >= this.maxHull) {
+      this.hud.showBanner('The hull is sound', 1400);
+      return;
+    }
+    this.hammering = true;
+    this.hammerT = 0;
+    this.hammerTick = 0;
+    this.hud.showBanner('Hammering... hold F for 10 seconds', 1600);
+  }
+
+  private stopHammer(done: boolean): void {
+    if (!this.hammering) return;
+    this.hammering = false;
+    if (!done && this.hammerT > 0.5) this.hud.showBanner('Patch not finished. Hold F for the full 10 seconds', 1800);
+    this.hammerT = 0;
+  }
+
+  private tickHammer(dt: number): void {
+    if (!this.hammering) return;
+    if (this.state !== 'sailing' || this.fishing) return this.stopHammer(false);
+    this.hammerT += dt;
+    this.hammerTick -= dt;
+    if (this.hammerTick <= 0) {
+      this.hammerTick = 0.7;
+      audio.sfx('rockHit');
+      const left = Math.ceil(10 - this.hammerT);
+      if (left > 0) this.hud.showBanner(`Hammering a patch... ${left}s`, 900);
+    }
+    if (this.hammerT >= 10) {
+      this.hull = Math.min(this.maxHull, this.hull + 1);
+      this.hud.showBanner(`Plank patched! Hull ${this.hull}/${this.maxHull}${this.hull < this.maxHull ? '. Keep holding F for another' : ''}`, 2200);
+      this.hammerT = 0;
+      if (this.hull >= this.maxHull) this.stopHammer(true);
+    }
+  }
+
   private stroke(side: Side): void {
-    if (this.state !== 'sailing' || this.fishing) return;
+    if (this.state !== 'sailing' || this.fishing || this.hammering) return;
     if (this.grab) {
       // Every stroke tugs against the tentacles; six good ones break free.
       this.grab.strokes += 1;
@@ -637,6 +720,7 @@ class Game {
           islandName: this.isle.name,
           life: this.life.marks(),
           north: this.north.marks(),
+          fire: this.fire.marks(),
         },
         this.elapsed,
       );
@@ -690,6 +774,15 @@ class Game {
       const push = 4.5 * this.outfit.sail * this.outfit.speedMul * dt;
       this.vel.x += fwdX * push;
       this.vel.y += fwdY * push;
+    }
+    this.tickHammer(dt);
+    if (this.hull !== this.savedHull && this.hull > 0) {
+      this.savedHull = this.hull;
+      const sv = loadSave() ?? this.save;
+      if (this.hull >= this.maxHull) delete sv.hull;
+      else sv.hull = this.hull;
+      writeSave(sv);
+      this.save = sv;
     }
     // The carpenter patches a sprung plank a few seconds after it goes.
     if (this.elapsed > this.patchAt) {
@@ -826,7 +919,7 @@ class Game {
 
     if (this.elapsed > this.nextRandomWave) {
       const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
-      if (!nearWhirl && this.waves.length === 0) {
+      if (!nearWhirl && this.waves.length === 0 && !this.inCalm()) {
         const from = (['east', 'west', 'north'] as const)[Math.floor(Math.random() * 3)];
         // On the harder crossings some random swells come as full-size waves.
         const big = Math.random() < (leg.waves?.bigShare ?? 0);
@@ -948,7 +1041,8 @@ class Game {
         const v = Math.abs(h.speed) * 1.6;
         c.x += Math.cos(c.heading) * v * dt;
         c.y += Math.sin(c.heading) * v * dt;
-        const y0 = leg.height * 0.1, y1 = leg.height * 0.9;
+        const y0 = this.homeWaters ? Math.max(leg.height * 0.1, this.homeWaters.y + CALM_WATER + h.radius * 0.6) : leg.height * 0.1;
+        const y1 = Math.min(leg.height * 0.9, leg.start.y - CALM_WATER - h.radius * 0.6);
         if (c.x < 0 || c.x > leg.width) { c.heading = Math.PI - c.heading; c.x = Math.max(0, Math.min(leg.width, c.x)); }
         if (c.y < y0 || c.y > y1) { c.heading = -c.heading; c.y = Math.max(y0, Math.min(y1, c.y)); }
       }
@@ -1239,10 +1333,44 @@ class Game {
   }
 
   private sailFromIsland(legId: number): void {
+    this.homeWaters = null;
     this.isleMode.leave();
     this.mode = 'sea';
     this.save = loadSave() ?? freshSave();
     this.loadLeg(legId);
+    this.startSailing();
+  }
+
+  /** Row out from an island you have reached to fish round it, without starting the next leg. */
+  private fishAround(islandId: number): void {
+    const leg = LEGS.find((l) => l.islandId === islandId);
+    if (!leg) return;
+    this.isleMode.leave();
+    this.mode = 'sea';
+    this.save = loadSave() ?? freshSave();
+    this.loadLeg(leg.id);
+    // Just off the beach where the boat was pulled up, nudged clear of any rock.
+    const isle = this.isle;
+    const tile = ISLE_TILE / S;
+    const bx = leg.island.x + (isle.boat.col + 0.5) * tile;
+    const by = leg.island.y + (isle.boat.row + 4) * tile;
+    const rocks = leg.hazards.flatMap((h) => (h.kind === 'rocks' ? h.rocks : []));
+    const clear = (x: number, y: number) => rocks.every((r) => Math.hypot(r.x - x, r.y - y) > r.r * 1.3 + 45);
+    let spot = { x: bx, y: by };
+    search: for (let ring = 0; ring < 8; ring++) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI;
+        const x = bx + Math.cos(a) * ring * 40;
+        const y = by + Math.sin(a) * ring * 40;
+        if (clear(x, y)) {
+          spot = { x, y };
+          break search;
+        }
+      }
+    }
+    this.homeWaters = spot;
+    // Calmer water off the island: storms keep well away from where you fish.
+    for (const c of this.cells) c.y = Math.max(c.y, spot.y + CALM_WATER + c.h.radius * 0.6);
     this.startSailing();
   }
 
@@ -1274,7 +1402,7 @@ class Game {
     }
     if (shallows) this.hud.showBanner('Shallow water: only crabs and small fish here', 1800);
     else if (baited) this.hud.showBanner(`Baited hook. ${this.save.bait} bait left`, 1600);
-    this.fishing = new Fishing(shallows ? 'island' : 'sea', baited, (r) => {
+    this.fishing = new Fishing(shallows ? 'island' : 'sea', { baited, gear: this.save.gear }, (r) => {
       this.fishing = null;
       this.boat.setFishing(false);
       if (r.shark && this.state === 'sailing') {
@@ -1505,19 +1633,21 @@ class Game {
     this.storm = w === 'storm';
     // Cold northern water: a paler, greyer sky, a weaker sun and a nearer haze.
     const chill = cold && !this.storm;
-    this.renderer.toneMappingExposure = this.storm ? 0.42 : chill ? 0.58 : 0.62;
+    // Volcanic ash: a brown haze, a coppery sun.
+    const ashy = !!this.leg?.ash && !this.storm && !chill;
+    this.renderer.toneMappingExposure = this.storm ? 0.42 : chill ? 0.58 : ashy ? 0.56 : 0.62;
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : HORIZON);
-    fog.near = this.storm ? 90 : chill ? 140 : 180;
-    fog.far = this.storm ? 520 : chill ? 720 : 900;
+    fog.color.set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : ashy ? 0x9a8068 : HORIZON);
+    fog.near = this.storm ? 90 : chill ? 140 : ashy ? 130 : 180;
+    fog.far = this.storm ? 520 : chill ? 720 : ashy ? 680 : 900;
     // Overcast: a flat grey sky, no sun path on the water, greyer reflections.
     this.skyDome.visible = !this.storm;
     this.scene.background = this.storm ? new THREE.Color(0x5d6b78) : null;
-    this.sun.intensity = this.storm ? 1.1 : chill ? 2.4 : 3.2;
+    this.sun.intensity = this.storm ? 1.1 : chill ? 2.4 : ashy ? 2.3 : 3.2;
     const wu = this.water.uniforms;
-    (wu.uSunColour.value as THREE.Color).setRGB(...((this.storm ? [0.08, 0.08, 0.09] : chill ? [0.85, 0.88, 0.9] : [1.0, 0.93, 0.8]) as [number, number, number]));
-    (wu.uZenith.value as THREE.Color).set(this.storm ? 0x4a5662 : chill ? 0x4d7896 : ZENITH);
-    (wu.uHorizon.value as THREE.Color).set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : HORIZON);
+    (wu.uSunColour.value as THREE.Color).setRGB(...((this.storm ? [0.08, 0.08, 0.09] : chill ? [0.85, 0.88, 0.9] : ashy ? [1.0, 0.72, 0.48] : [1.0, 0.93, 0.8]) as [number, number, number]));
+    (wu.uZenith.value as THREE.Color).set(this.storm ? 0x4a5662 : chill ? 0x4d7896 : ashy ? 0x6a6a72 : ZENITH);
+    (wu.uHorizon.value as THREE.Color).set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : ashy ? 0x9a8068 : HORIZON);
     wu.uFogNear.value = fog.near;
     wu.uFogFar.value = fog.far;
     this.fogBase = { near: fog.near, far: fog.far, colour: fog.color.clone() };
@@ -1594,6 +1724,7 @@ class Game {
     this.deep.update(dt, this.elapsed, this.sea, this.pos.x * S, this.pos.y * S);
     this.life.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.north.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
+    this.fire.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
@@ -1663,6 +1794,7 @@ class Game {
       this.updateWaves(1 / 30);
       this.life.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.north.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
+      this.fire.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.syncBoat(1 / 30);
       this.updateCamera(1 / 30);
     }

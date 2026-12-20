@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
+import { BAIT_POT, GEAR } from '../data/tackle';
 import { SHIPS, needsText, shipByGrade, tradeInValue } from '../data/ships';
 import { crewById, type CrewData } from '../data/crew';
 import { CHATTER, RUMOURS } from '../data/rumours';
@@ -34,9 +35,10 @@ const LOOKS: Record<Npc['kind'], Look> = {
   shipwright: { shirt: '#5a4a3a', hair: 0x2e1d12, hat: 'cap', hatColour: 0x3a3a3a, beard: true },
   barkeep: { shirt: '#7a3a2a', hair: 0x4a2a16, skin: 0xc08a64, body: 'female', hairStyle: 'long' },
   merchant: { shirt: '#c8b88a', hair: 0x1a1a1a, hat: 'straw', hatColour: 0x9a6a3a, skin: 0x8a5a3a },
+  tackle: { shirt: '#4a5a3a', hair: 0x6a4a2a, hat: 'cap', hatColour: 0x2e3a4a, skin: 0xe0b080, beard: true },
 };
 /** How each islander stands about. */
-const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle' };
+const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms' };
 
 interface Interactable {
   x: number;
@@ -58,6 +60,8 @@ interface Clam {
 export interface IslandHooks {
   /** Leave the island on the boat, rowing the given leg. */
   sail: (legId: number) => void;
+  /** Row out into the waters round this island to fish, then row back and land. */
+  fishOut: (islandId: number) => void;
   /** Back to the title screen. */
   title: () => void;
 }
@@ -307,7 +311,7 @@ export class IslandMode {
       }
     }
 
-    for (const npc of isle.npcs) {
+    for (const npc of [...isle.npcs, ...this.tackleShop(isle)]) {
       const p = new Person(LOOKS[npc.kind]);
       p.setRest(RESTS[npc.kind]);
       const { x, z } = this.tileCentre(npc.col, npc.row);
@@ -335,9 +339,37 @@ export class IslandMode {
     // A little market stall by the fishmonger.
     const m = isle.npcs.find((n) => n.kind === 'merchant');
     if (m) this.addProp(this.stall(m));
+    const t = this.npcs.find((n) => n.npc.kind === 'tackle');
+    if (t) this.addProp(this.stall(t.npc));
+  }
+
+  /**
+   * Every island has a tackle and bait shop (stefanos). Its keeper sets up on open
+   * ground a few steps from the fishmonger, clear of the other islanders and the boat.
+   */
+  private tackleShop(isle: IslandData): Npc[] {
+    if (isle.npcs.some((n) => n.kind === 'tackle')) return [];
+    const m = isle.npcs.find((n) => n.kind === 'merchant') ?? isle.npcs[0];
+    if (!m) return [];
+    const busy = (c: number, r: number) =>
+      isle.npcs.some((n) => Math.abs(n.col - c) < 3 && Math.abs(n.row - r) < 2) ||
+      isle.digSpots.some((d) => d.col === c && d.row === r) ||
+      (Math.abs(isle.boat.col - c) < 3 && Math.abs(isle.boat.row - r) < 3);
+    const ok = (c: number, r: number) => {
+      // The keeper and the stall beside it both stand on land.
+      for (const [dc, dr] of [[0, 0], [1, 0], [0, -1], [1, -1], [-1, 0]]) if (!isWalkable(isle.map[r + dr]?.[c + dc])) return false;
+      return !busy(c, r);
+    };
+    const spots: [number, number][] = [];
+    for (let dr = -3; dr <= 2; dr++) for (let dc = -8; dc <= 8; dc++) spots.push([m.col + dc, m.row + dr]);
+    spots.sort((a, b) => Math.hypot(a[0] - m.col, (a[1] - m.row) * 2) - Math.hypot(b[0] - m.col, (b[1] - m.row) * 2));
+    const at = spots.find(([c, r]) => ok(c, r));
+    if (!at) return [];
+    return [{ id: `tackle${isle.id}`, col: at[0], row: at[1], kind: 'tackle', lines: ['Tackle seller: Hooks, line and bait.'] }];
   }
 
   private stall(m: Npc): THREE.Group {
+    const tackle = m.kind === 'tackle';
     const g = new THREE.Group();
     const { x, z } = this.tileCentre(m.col, m.row);
     const wood = toon(0xffffff, { map: grainTexture('#7a5a3a', 30, 'stall'), roughness: 0.9 });
@@ -350,13 +382,33 @@ export class IslandMode {
         g.add(leg);
       }
     }
-    const awning = inked(new THREE.BoxGeometry(2.5, 0.05, 1.3), toon(0xffffff, { map: grainTexture('#b04a3a', 25, 'awning'), roughness: 0.95 }));
+    const awning = inked(new THREE.BoxGeometry(2.5, 0.05, 1.3), toon(0xffffff, { map: grainTexture(tackle ? '#3a6a7a' : '#b04a3a', 25, tackle ? 'awning-tackle' : 'awning'), roughness: 0.95 }));
     awning.position.set(0, 2.1, -0.15);
     awning.rotation.x = 0.2;
     for (const dx of [-1.15, 1.15]) {
       const pole = inked(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6), wood);
       pole.position.set(dx, 1.05, -0.6);
       g.add(pole);
+    }
+    if (tackle) {
+      // Pots of bait, coils of tarred line and a rack of hooks.
+      for (let i = 0; i < 3; i++) {
+        const pot = inked(new THREE.CylinderGeometry(0.13, 0.11, 0.22, 12), toon(0x8a5a3a, { roughness: 0.8 }));
+        pot.position.set(-0.8 + i * 0.3, 1.0, 0.15);
+        g.add(pot);
+      }
+      for (let i = 0; i < 2; i++) {
+        const coil = inked(new THREE.TorusGeometry(0.16, 0.05, 6, 16), toon(0x3a3026, { roughness: 1 }));
+        coil.rotation.x = Math.PI / 2;
+        coil.position.set(0.25 + i * 0.4, 0.92, -0.05);
+        g.add(coil);
+      }
+      const rack = inked(new THREE.BoxGeometry(0.6, 0.5, 0.04), wood);
+      rack.position.set(0.85, 1.15, -0.3);
+      g.add(rack);
+      g.add(table, awning);
+      g.position.set(x + 1.6, this.groundY(x + 1.6, z - 1), z - 1);
+      return g;
     }
     // A few fish on the table.
     for (let i = 0; i < 4; i++) {
@@ -507,7 +559,7 @@ export class IslandMode {
     if (this.shift) return list;
     for (const { npc } of this.npcs) {
       const { x, z } = this.tileCentre(npc.col, npc.row);
-      list.push({ x, z, key: 'E', label: `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
+      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
     }
     for (const f of this.folk) {
       list.push({ x: f.x, z: f.z, key: 'E', label: 'talk', act: () => {
@@ -612,6 +664,7 @@ export class IslandMode {
     if (npc.kind === 'merchant') return this.openMarket();
     if (npc.kind === 'shipwright') return this.openShipwright();
     if (npc.kind === 'barkeep') return this.openTavern();
+    if (npc.kind === 'tackle') return this.openTackle();
     this.say.say(npc.lines[0]);
   }
 
@@ -648,6 +701,44 @@ export class IslandMode {
       },
       { title: 'Leave', pick: () => 'close' },
     ]);
+  }
+
+  private openTackle(): void {
+    this.openMenu('Tackle & bait', '“Hooks, line, bait, and a hammer for your planks.”', () => {
+      const items: MenuItem[] = [];
+      const short = this.save.coin < BAIT_POT.price;
+      items.push({
+        title: `Pot of bait (${BAIT_POT.casts} casts)`,
+        detail: `Lugworm and squid. A baited cast that comes up empty gets a second try. You have ${this.save.bait}.${short ? ` You need ${BAIT_POT.price - this.save.coin} more coin.` : ''}`,
+        price: `${BAIT_POT.price} coin`,
+        disabled: short,
+        pick: () => {
+          this.save.coin -= BAIT_POT.price;
+          this.save.bait += BAIT_POT.casts;
+          writeSave(this.save);
+          audio.sfx('coin');
+          return `${this.save.bait} baited casts ready.`;
+        },
+      });
+      for (const g of GEAR) {
+        const owned = this.save.gear.includes(g.id);
+        const lack = this.save.coin < g.price;
+        items.push({
+          title: g.name,
+          detail: owned ? `${g.blurb} Yours already.` : `${g.blurb}${lack ? ` You need ${g.price - this.save.coin} more coin.` : ''}`,
+          price: owned ? 'owned' : `${g.price} coin`,
+          disabled: owned || lack,
+          pick: () => {
+            this.save.coin -= g.price;
+            this.save.gear = [...this.save.gear, g.id];
+            writeSave(this.save);
+            audio.sfx('coin');
+            return `${g.name} bought. It's in your kit for good.`;
+          },
+        });
+      }
+      return items;
+    });
   }
 
   private openMarket(): void {
@@ -723,6 +814,8 @@ export class IslandMode {
             this.save.coin -= cost;
             audio.sfx('coin');
             this.save.shipGrade = ship.grade;
+            // A new boat comes with a sound hull.
+            delete this.save.hull;
             this.save.shipPaid = ship.price;
             writeSave(this.save);
             this.placeBoat();
@@ -861,6 +954,14 @@ export class IslandMode {
       }
       if (last) {
         list.push({
+          title: 'Row out and fish',
+          detail: 'Fish the waters round the island: crabs and small fish in the shallows, bigger ones further out. Row back to the beach to land.',
+          pick: () => {
+            window.setTimeout(() => this.hooks.fishOut(this.isle.id), 50);
+            return 'close';
+          },
+        });
+        list.push({
           title: 'Row the last leg again',
           detail: 'Practice the crossing. Your coin and finds are kept.',
           pick: () => {
@@ -957,7 +1058,7 @@ export class IslandMode {
       writeSave(this.save);
       this.say.say(`Baited hook. ${this.save.bait} bait left.`, 1600);
     }
-    this.fishing = new Fishing('island', baited, (r) => {
+    this.fishing = new Fishing('island', { baited, gear: this.save.gear }, (r) => {
       this.fishing = null;
       this.hero.fish(false);
       if (r.shark) {
