@@ -1230,12 +1230,25 @@ class Game {
     setTimeout(() => this.hud.showBanner(`A set of ${more + 1} waves! Keep your bow to them!`, 2600), 1400);
   }
 
-  private spawnWave(from: 'east' | 'west' | 'north', speed: number, strength: number, rating?: number): void {
+  /** In the Devil's Crevice, between its cliff walls? */
+  private inGorge(): boolean {
+    return this.leg.hazards.some((h) => {
+      if (h.kind !== 'gorge' || this.pos.y < h.y0 - 200 || this.pos.y > h.y1 + 60) return false;
+      const yy = Math.min(Math.max(this.pos.y, h.y0), h.y1);
+      return Math.abs(this.pos.x - gorgeCentre(h, yy)) < gorgeHalf(h, yy) + GORGE_WALL + 120;
+    });
+  }
+
+  private spawnWave(from: 'east' | 'west' | 'north' | 'south', speed: number, strength: number, rating?: number): void {
     // Waves start just inside the fog so the player sees them coming.
     const start = 420;
     const half = 900;
+    // The cliffs of the crevice shelter you from the side: a sea can only run up the
+    // channel behind you (stefanos).
+    if (this.inGorge()) from = -Math.cos(this.heading) > 0 ? 'north' : 'south';
     let w: Omit<Wave, 'swell'>;
     if (from === 'north') w = { dx: 0, dy: 1, pos: this.pos.y - start, across: this.pos.x, half, speed, strength, hit: false, age: 0 };
+    else if (from === 'south') w = { dx: 0, dy: -1, pos: this.pos.y + start, across: this.pos.x, half, speed, strength, hit: false, age: 0 };
     else {
       const dx = from === 'east' ? -1 : 1;
       w = { dx, dy: 0, pos: this.pos.x - dx * start, across: this.pos.y, half, speed, strength, hit: false, age: 0 };

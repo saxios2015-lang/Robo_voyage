@@ -34,7 +34,7 @@ const SK_HP = 4;
 const SK_WAKE = 11;
 const SK_REACH = 1.9;
 const SK_DAMAGE = 14;
-export const HOARD = 1000;
+export const HOARD = 3000;
 
 /** Tunnel half-width and length, chamber centre and radius (metres). */
 const TUN_HALF = 2.6;
