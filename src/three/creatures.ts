@@ -26,7 +26,8 @@ export interface LifeHost {
   hold(): number;
   lookout(): boolean;
   /** Knock a plank off (if not just hit), rock the boat, and say why. */
-  hit(banner: string, tilt: number): void;
+  /** `heavy`: a pirate's shot or ram, which scales with the ship's size so big ships still feel it. */
+  hit(banner: string, tilt: number, heavy?: boolean): void;
   banner(text: string, ms: number): void;
   splash(at: THREE.Vector3, k: number): void;
   shake(k: number): void;
@@ -438,7 +439,11 @@ const CHASE_SHARE = 0.7;
 /** Pirate sighting and gun range, 10% under the leg figures (stefanos). */
 const RANGE_SCALE = 0.9;
 /** Slowest a chaser creeps (px/s), so a boat lying still is still caught. */
-const CHASE_CREEP = 10;
+const CHASE_CREEP = 40;
+/** Further off than this many cannon ranges, a chaser crowds on sail to catch up. */
+const CHASE_FAR = 1.6;
+/** Her speed then, as a share of yours: she still gains nothing on a boat rowing flat out, but never drops out of sight. */
+const CHASE_CATCHUP = 0.97;
 /** Seconds a cannonball is in the air. */
 const FLIGHT = 1.5;
 /** Seconds the sharks chase a fish thrown back instead of the boat. */
@@ -540,6 +545,8 @@ export class SeaLife {
   reset(): void {
     this.clearTransient();
     this.distracted = 0;
+    this.pace = 0;
+    this.topPace = 0;
     for (const p of this.pods) {
       p.breach = null;
       p.whale.visible = false;
@@ -774,13 +781,20 @@ export class SeaLife {
 
   /** Your speed over the last second or two (px/s), which chasing pirates key off. */
   private pace = 0;
+  /** Your best recent speed: it fades only slowly, so slowing down or stopping lets a chaser close in. */
+  private topPace = 0;
 
   private tickPirates(dt: number, t: number, sea: SeaState, host: LifeHost, on: boolean): void {
     const bp = host.pos;
     this.pace += (host.vel.length() - this.pace) * (1 - Math.exp(-1.5 * dt));
+    this.topPace = Math.max(this.pace, this.topPace - dt * 0.6);
     for (const s of this.sloops) {
       const h = s.h;
-      const chaseSpeed = Math.max(CHASE_CREEP, this.pace * (h.chaseShare ?? CHASE_SHARE));
+      // She keys off your best speed, not how fast you are going right now, so lying to,
+      // fishing or fighting a whirlpool lets her close. Left far astern she crowds on sail
+      // and keeps you in sight (stefanos: pirates must keep coming).
+      const far = Math.hypot(s.x - bp.x, s.y - bp.y) > h.range * RANGE_SCALE * CHASE_FAR;
+      const chaseSpeed = Math.max(CHASE_CREEP, this.topPace * (far ? CHASE_CATCHUP : h.chaseShare ?? CHASE_SHARE));
       // Pass too close and she comes about and follows you for the rest of the crossing.
       const near = Math.hypot(s.x - bp.x, s.y - bp.y);
       if (on && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START * (h.sight ?? 1)) {
@@ -856,7 +870,7 @@ export class SeaLife {
       if (Math.hypot(s.x - bp.x, (s.y - bp.y) * 2.2) < (h.big ? 70 : 30)) {
         const away = Math.sign(bp.y - s.y) || 1;
         host.vel.y += away * (h.big ? 60 : 30);
-        host.hit(h.big ? 'Run down by the pirate ship!' : 'Run down by the pirate sloop!', 30);
+        host.hit(h.big ? 'Run down by the pirate ship!' : 'Run down by the pirate sloop!', 30, true);
       }
       s.reload -= dt;
       if (d < h.range * RANGE_SCALE && s.reload <= 0) {
@@ -898,7 +912,7 @@ export class SeaLife {
         this.scene.remove(b.m);
         const sy = waveHeight(tx, tz, t, sea);
         this.plume(tx, sy, tz, 2.2, 1.1);
-        if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT) host.hit('A cannonball smashed into the boat!', 20);
+        if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT) host.hit('A cannonball smashed into the boat!', 20, true);
         else if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT * 3) {
           host.shake(0.35);
           audio.sfx('waveHit', { strength: 0.35 });
