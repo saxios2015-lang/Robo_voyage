@@ -71,6 +71,7 @@ html.touch .tbtn { display: flex; }
 #hud .tbtn.fishb { left: calc(27px + env(safe-area-inset-left)); bottom: calc(114px + env(safe-area-inset-bottom)); width: 64px; height: 64px; }
 #hud .tbtn.throwb { left: calc(33px + env(safe-area-inset-left)); bottom: calc(190px + env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 9px; }
 #hud .tbtn.logb, .isle-hud .tbtn.logb { right: calc(14px + env(safe-area-inset-right)); top: calc(250px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 10px; }
+#hud .tbtn.crewb, .isle-hud .tbtn.crewb { right: calc(14px + env(safe-area-inset-right)); top: calc(300px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 10px; }
 #hud .tbtn.harpb { right: calc(24px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 66px; height: 66px; font-size: 10px; background: rgba(40,90,60,0.85); }
 #hud .tbtn.haulb { left: calc(100px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: rgba(170,40,25,0.85); }
 .isle-hud .tbtn.throwb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
@@ -87,10 +88,12 @@ html.touch .fish .title { padding: 0 36px; }
   html.compact #hud .hint { top: calc(50px + env(safe-area-inset-top)); }
   /* Log under the stats, haul above FISH, harpoon above BURST: clear of the oars and the chart. */
   html.compact #hud:not(.cave-hud) .tbtn.logb { left: calc(10px + env(safe-area-inset-left)); right: auto; top: calc(178px + env(safe-area-inset-top)); width: 42px; height: 42px; }
+  html.compact #hud:not(.cave-hud) .tbtn.crewb { left: calc(10px + env(safe-area-inset-left)); right: auto; top: calc(226px + env(safe-area-inset-top)); width: 42px; height: 42px; }
   html.compact #hud .tbtn.haulb { left: calc(124px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; font-size: 11px; }
   html.compact #hud .tbtn.harpb { right: calc(118px + env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
   /* On the island: LOG sits above MENU in the bottom-right corner. */
   html.compact .isle-hud .tbtn.logb { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
+  html.compact .isle-hud .tbtn.crewb { top: auto; bottom: calc(134px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
   html.compact #hud .warn { bottom: calc(110px + env(safe-area-inset-bottom)); }
   html.compact #chart { width: 100px; height: 116px; }
   html.compact #chart canvas { width: 100px; height: 100px; }

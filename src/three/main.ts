@@ -13,6 +13,7 @@ import { SULK, adjustAll, moraleOf } from '../systems/crewlife';
 import { crewById } from '../data/crew';
 import { Person, crewLook } from './people';
 import { journalOpen, openJournal } from './journal';
+import { openRoster, rosterOpen } from './roster';
 import { noteCatch, noteCloseCall } from '../systems/journal';
 import { contestCatch } from '../data/pastimes';
 import { MAX_REQUESTS, newRequest, requestText } from '../data/requests';
@@ -471,8 +472,13 @@ class Game {
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       // L opens the captain's log, at sea or ashore.
-      if (e.code === 'KeyL' && this.state !== 'title' && !journalOpen()) {
+      if (e.code === 'KeyL' && this.state !== 'title' && !journalOpen() && !rosterOpen()) {
         openJournal(loadSave() ?? this.save);
+        return;
+      }
+      // C opens the crew roster, at sea or ashore.
+      if (e.code === 'KeyC' && this.state !== 'title' && !journalOpen() && !rosterOpen()) {
+        openRoster(loadSave() ?? this.save, this.overboard?.id);
         return;
       }
       if (this.mode !== 'sea') return;
@@ -906,7 +912,7 @@ class Game {
   private frame(): void {
     this.clock.update();
     // The world holds still while the captain's log is open.
-    const dt = journalOpen() ? 0 : Math.min(this.clock.getDelta(), 0.05);
+    const dt = journalOpen() || rosterOpen() ? 0 : Math.min(this.clock.getDelta(), 0.05);
     this.updateAudio();
     if (this.mode === 'island') {
       this.isleMode.update(dt);

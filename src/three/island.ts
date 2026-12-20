@@ -221,12 +221,13 @@ export class IslandMode {
         ['J', '', 'Fish at the water'],
         ['X', '', 'Throw back cheapest catch, or stop fishing'],
         ['L', '', "Captain's log"],
+        ['C', '', 'Crew roster'],
         ['B', '', 'Your boats: choose which to sail'],
         ['M', '', 'Sound on / off'],
         ['Esc', '', 'Menu'],
       ])}
       <div class="arrive"></div>`;
-    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'), keyButton('KeyL', 'LOG', 'logb'));
+    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'));
     document.body.append(this.hud);
 
     this.bindInput(renderer.domElement);
