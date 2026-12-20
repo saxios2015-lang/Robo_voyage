@@ -19,8 +19,10 @@ export interface Npc {
   id: string;
   col: number;
   row: number;
-  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant' | 'tackle' | 'beggar';
+  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant' | 'tackle' | 'beggar' | 'hermit' | 'wench';
   lines: string[];
+  /** A personal name, for people the game places itself (the tavern's serving women). */
+  name?: string;
 }
 
 export interface IslandData {
@@ -407,6 +409,8 @@ export const ISLANDS: IslandData[] = [
       { id: 'i8-ring', col: 15, row: 3, coin: 210, clue: 'glint' },
       { id: 'i8-point', col: 22, row: 9, coin: 180, clue: 'glint' },
       { id: 'i8-bottle', col: 5, row: 11, coin: 340, clue: 'x', needsMap: 'map-8' },
+      // Ricky's secret, once you pay his tavern tab: a pirate's purse by the lone tree south of the ruin.
+      { id: 'i8-ricky', col: 13, row: 12, coin: 300, clue: 'x', needsMap: 'ricky-secret' },
     ],
     npcs: [
       { id: 'fisher8', col: 9, row: 13, kind: 'fisher', lines: ['Fisher: The clams here are as big as your fist. Dig a few?'] },

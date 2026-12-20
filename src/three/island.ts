@@ -19,7 +19,14 @@ import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { openJournal } from './journal';
 import { RICKY_GRUMBLES, RICKY_RICH_THANKS, RICKY_THANKS, rickyBusiness } from '../data/ricky';
 import { FORECAST_PRICE, WEATHER_WISE, forecast, rollOmens } from '../data/forecast';
-import { noteCatch } from '../systems/journal';
+import { noteCatch, noteCloseCall } from '../systems/journal';
+import {
+  CHARMS, COMPLIMENTS, CONTEST_FEE, CONTEST_PRIZE, CONTEST_RIVALS, CRABS, CRAB_BET, DINNER_PRICE, HAZARD_BETS, HERMIT_LINES,
+  RICKY_SECRET, RICKY_SECRET_TEXT, RICKY_TAB, WENCH_GOSSIP, WENCH_NAMES, WRESTLERS, WRESTLE_MORALE, WRESTLE_STAKE,
+  contestCatch, contestLive, contestWon, crabWinner, diceText, playHazard, secondsToDusk,
+} from '../data/pastimes';
+import { armWrestle, crabRace } from './pastimes';
+import { DAY_SECONDS, timeOfDay } from './daynight';
 import { HORIZON, SeaState, Water } from './water';
 import { ISLE_TILE, cloudLayer, clouds, grassField, grassWind, island, islandHeight, sky } from './world';
 import { DayNight, daylight } from './daynight';
@@ -42,9 +49,13 @@ const LOOKS: Record<Npc['kind'], Look> = {
   tackle: { shirt: '#4a5a3a', hair: 0x6a4a2a, hat: 'cap', hatColour: 0x2e3a4a, skin: 0xe0b080, beard: true },
   // Ricky: patched and grubby, bare feet, a grey beard he hasn't combed in years.
   beggar: { shirt: '#6e6248', hair: 0x8a8478, beard: true, hairStyle: 'long', skin: 0xd8a878, barefoot: true },
+  // The hermit: sackcloth, a white beard to the belt, forty years on his rock.
+  hermit: { shirt: '#5a5040', trousers: '#3e3628', hair: 0xe8e4da, beard: true, hairStyle: 'long', skin: 0xc89870, barefoot: true },
+  // The serving women at the tavern, in bright kirtles (looks vary per woman, see wenchLook()).
+  wench: { shirt: '#e09a6a', hair: 0x5a3a22, body: 'female', hairStyle: 'long', skin: 0xe8b890 },
 };
 /** How each islander stands about. */
-const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk' };
+const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk', hermit: 'idle', wench: 'talk' };
 
 interface Interactable {
   x: number;
@@ -101,6 +112,12 @@ export class IslandMode {
   private say = new SpeechBox();
   /** This visit: the crew's round is bought, and which rumour to tell next. */
   private roundBought = false;
+  /** A mini-game (arm wrestling, crab race) has the screen. */
+  private playing = false;
+  private lighthouseTile: [number, number] | null = null;
+  private beacon: { fire: THREE.Mesh; light: THREE.PointLight } | null = null;
+  private wrestledToday = false;
+  private compliment = -1;
   private rumour = 0;
   private prompt = new Prompt();
   private menu: Menu | null = null;
@@ -324,14 +341,19 @@ export class IslandMode {
       }
     }
 
-    for (const npc of [...isle.npcs, ...this.tackleShop(isle), ...this.ricky(isle)]) {
-      const p = new Person(LOOKS[npc.kind]);
+    this.placeLighthouse(isle);
+    const extras = [...this.tackleShop(isle), ...this.ricky(isle)];
+    extras.push(...this.hermit(isle, [...isle.npcs, ...extras]));
+    extras.push(...this.wenches(isle, [...isle.npcs, ...extras]));
+    for (const npc of [...isle.npcs, ...extras]) {
+      const p = new Person(npc.kind === 'wench' ? this.wenchLook(npc) : LOOKS[npc.kind]);
       p.setRest(RESTS[npc.kind]);
       const { x, z } = this.tileCentre(npc.col, npc.row);
       p.root.position.set(x, this.groundY(x, z), z);
       p.root.traverse((o) => (o.castShadow = true));
       this.npcs.push({ npc, person: p });
       this.addProp(p.root);
+      if (npc.kind === 'hermit') this.addProp(this.hut(npc));
     }
     // Townsfolk who wander the paths and pass the time of day.
     this.folk = [];
@@ -399,6 +421,138 @@ export class IslandMode {
     return [{ id: `ricky${isle.id}`, col: at[0], row: at[1], kind: 'beggar', lines: ['Ricky: Spare a coin?'] }];
   }
 
+  /** Free land for an extra islander: walkable, clear of people, dig spots and the boat. */
+  private freeTile(isle: IslandData, taken: Npc[], c: number, r: number, gap = 2): boolean {
+    return (
+      isWalkable(isle.map[r]?.[c]) &&
+      !taken.some((n) => Math.abs(n.col - c) < gap && Math.abs(n.row - r) < gap) &&
+      !isle.digSpots.some((d) => Math.abs(d.col - c) < 2 && Math.abs(d.row - r) < 2) &&
+      !(Math.abs(isle.boat.col - c) < 3 && Math.abs(isle.boat.row - r) < 3)
+    );
+  }
+
+  /** The hermit lives out at the far end of every island, as far from the tavern as he can get (stefanos). */
+  private hermit(isle: IslandData, taken: Npc[]): Npc[] {
+    const b = isle.npcs.find((n) => n.kind === 'barkeep') ?? isle.npcs[0];
+    if (!b) return [];
+    let best: [number, number] | null = null;
+    let bestD = -1;
+    for (let r = 1; r < isle.map.length - 1; r++) {
+      for (let c = 1; c < isle.map[r].length - 1; c++) {
+        if (!this.freeTile(isle, taken, c, r, 4)) continue;
+        // Room for his hut beside him.
+        if (![[1, 0], [0, -1], [1, -1], [-1, 0], [0, 1]].every(([dc, dr]) => isWalkable(isle.map[r + dr]?.[c + dc]))) continue;
+        if (this.lighthouseTile && Math.abs(this.lighthouseTile[0] - c) < 4 && Math.abs(this.lighthouseTile[1] - r) < 4) continue;
+        const d = Math.hypot(c - b.col, r - b.row);
+        if (d > bestD) {
+          bestD = d;
+          best = [c, r];
+        }
+      }
+    }
+    if (!best) return [];
+    return [{ id: `hermit${isle.id}`, col: best[0], row: best[1], kind: 'hermit', lines: ['Hermit: Hm?'] }];
+  }
+
+  /** Two serving women work the tavern on every island (stefanos). */
+  private wenches(isle: IslandData, taken: Npc[]): Npc[] {
+    const b = isle.npcs.find((n) => n.kind === 'barkeep') ?? isle.npcs[0];
+    if (!b) return [];
+    const spots: [number, number][] = [];
+    for (let dr = -4; dr <= 4; dr++) for (let dc = -6; dc <= 6; dc++) spots.push([b.col + dc, b.row + dr]);
+    spots.sort((a, c) => Math.hypot(a[0] - b.col, a[1] - b.row) - Math.hypot(c[0] - b.col, c[1] - b.row));
+    const out: Npc[] = [];
+    for (let i = 0; i < 2; i++) {
+      const at = spots.find(([c, r]) => this.freeTile(isle, [...taken, ...out], c, r));
+      if (!at) break;
+      const name = WENCH_NAMES[(isle.id * 2 + i) % WENCH_NAMES.length];
+      out.push({ id: `wench${isle.id}-${i}`, col: at[0], row: at[1], kind: 'wench', lines: [`${name}: What'll it be?`], name });
+    }
+    return out;
+  }
+
+  private wenchLook(npc: Npc): Look {
+    const i = WENCH_NAMES.indexOf(npc.name ?? '');
+    const shirts = ['#e09a6a', '#9ac0e0', '#e8d0a0', '#e09090', '#b8d090'];
+    const hairs = [0x5a3a22, 0xc06a2a, 0x2a1a12, 0xd8b870, 0x7a4a2a];
+    const skins = [0xe8b890, 0xd09a70, 0xf0c8a0, 0xa8703f];
+    return { ...LOOKS.wench, shirt: shirts[i % shirts.length], hair: hairs[(i * 3) % hairs.length], skin: skins[(i * 7) % skins.length] };
+  }
+
+  /**
+   * Every island with a crossing ahead has a stone light-tower on the shore. Climb it and
+   * you see much farther out on the chart for the next leg (stefanos).
+   */
+  private placeLighthouse(isle: IslandData): void {
+    this.lighthouseTile = null;
+    if (isle.nextLeg === null) return;
+    const taken = [...isle.npcs];
+    let best: [number, number] | null = null;
+    let bestD = -1;
+    for (let r = 1; r < isle.map.length - 1; r++) {
+      for (let c = 1; c < isle.map[r].length - 1; c++) {
+        const ch = isle.map[r][c];
+        if (ch !== '.' && ch !== ',') continue;
+        if (!this.freeTile(isle, taken, c, r, 4)) continue;
+        // On the shore: sea within two tiles, and land enough around it to stand.
+        let sea = false;
+        for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) if (isle.map[r + dr]?.[c + dc] === '~') sea = true;
+        if (!sea) continue;
+        if (![[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dc, dr]) => isWalkable(isle.map[r + dr]?.[c + dc])).length) continue;
+        // Away from the boat, so the tower stands out on its own headland.
+        const d = Math.hypot(c - isle.boat.col, r - isle.boat.row);
+        if (d > bestD) {
+          bestD = d;
+          best = [c, r];
+        }
+      }
+    }
+    if (!best) return;
+    this.lighthouseTile = best;
+    const { x, z } = this.tileCentre(best[0], best[1]);
+    const g = new THREE.Group();
+    const stone = toon(0xffffff, { map: grainTexture('#9a9488', 18, 'tower-stone'), roughness: 0.95 });
+    const band = toon(0xb8b0a0, { roughness: 0.9 });
+    // A tapering round tower, banded, with a fire cage on top.
+    const h = 9;
+    const body = inked(new THREE.CylinderGeometry(0.85, 1.35, h, 14), stone);
+    body.position.y = h / 2;
+    g.add(body);
+    for (const y of [2.5, 5.5]) {
+      const ring = inked(new THREE.CylinderGeometry(1.35 - (y / h) * 0.5 + 0.06, 1.35 - (y / h) * 0.5 + 0.06, 0.25, 14), band);
+      ring.position.y = y;
+      g.add(ring);
+    }
+    const deck = inked(new THREE.CylinderGeometry(1.15, 1.0, 0.3, 14), band);
+    deck.position.y = h + 0.15;
+    g.add(deck);
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.3), toon(0x2a1c12, { roughness: 1 }));
+    door.position.set(0, 0.65, 1.33);
+    door.rotation.x = -0.07;
+    g.add(door);
+    const iron = toon(0x2a2a2a, { roughness: 0.6, metalness: 0.6 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 5), iron);
+      bar.position.set(Math.cos(a) * 0.7, h + 0.85, Math.sin(a) * 0.7);
+      g.add(bar);
+    }
+    const cap = inked(new THREE.ConeGeometry(0.95, 0.7, 12), iron);
+    cap.position.y = h + 1.75;
+    g.add(cap);
+    const fire = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffb050 }));
+    fire.position.y = h + 0.75;
+    fire.name = 'beacon-fire';
+    g.add(fire);
+    const light = new THREE.PointLight(0xffa040, 14, 30, 1.6);
+    light.position.y = h + 0.9;
+    g.add(light);
+    this.beacon = { fire, light };
+    g.traverse((o) => (o.castShadow = true));
+    g.position.set(x, this.groundY(x, z), z);
+    this.addProp(g);
+  }
+
   private openRicky(): void {
     let grumble = Math.floor(Math.random() * RICKY_GRUMBLES.length);
     this.openMenu('Ricky the beggar', `“${RICKY_GRUMBLES[grumble]}”`, () => [
@@ -431,6 +585,7 @@ export class IslandMode {
         },
       },
       { title: 'Ask how business is', pick: () => `Ricky: “${rickyBusiness()}”` },
+      ...(this.rickyTabItem() ? [this.rickyTabItem()!] : []),
       {
         title: 'Let him complain',
         pick: () => {
@@ -440,6 +595,31 @@ export class IslandMode {
       },
       { title: 'Walk away', pick: () => 'close' },
     ]);
+  }
+
+  /** The hermit's hut: a low drystone round with a turf cone roof, his door at his back. */
+  private hut(n: Npc): THREE.Group {
+    const g = new THREE.Group();
+    const { x, z } = this.tileCentre(n.col + 1, n.row - 1);
+    const stone = toon(0xffffff, { map: grainTexture('#7e786a', 22, 'hut-stone'), roughness: 1 });
+    const wall = inked(new THREE.CylinderGeometry(1.5, 1.6, 1.6, 12), stone);
+    wall.position.y = 0.8;
+    g.add(wall);
+    const roof = inked(new THREE.ConeGeometry(1.9, 1.5, 12), toon(0x6a6a3a, { roughness: 1 }));
+    roof.position.y = 2.3;
+    g.add(roof);
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.1), toon(0x1e140c, { roughness: 1 }));
+    door.position.set(0, 0.55, 1.58);
+    g.add(door);
+    // Charms on strings by the door.
+    for (let i = 0; i < 3; i++) {
+      const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), toon([0xd8c89a, 0x9ab0c8, 0xc87a5a][i], { roughness: 0.5 }));
+      c.position.set(-0.7 + i * 0.18, 1.2 - i * 0.08, 1.62);
+      g.add(c);
+    }
+    g.traverse((o) => (o.castShadow = true));
+    g.position.set(x, this.groundY(x, z), z);
+    return g;
   }
 
   private stall(m: Npc): THREE.Group {
@@ -581,7 +761,7 @@ export class IslandMode {
 
   private bindInput(canvas: HTMLCanvasElement): void {
     window.addEventListener('keydown', (e) => {
-      if (!this.active || this.menu || this.fishing) return;
+      if (!this.active || this.menu || this.fishing || this.playing) return;
       this.keys.add(e.code);
       if (e.repeat) return;
       if (e.code === 'KeyE') {
@@ -600,7 +780,7 @@ export class IslandMode {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.active || this.menu || this.fishing) return;
+      if (!this.active || this.menu || this.fishing || this.playing) return;
       const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       this.raycaster.setFromCamera(ndc, this.camera);
       // Tapping a clam grabs it if you're close enough to reach it.
@@ -633,7 +813,7 @@ export class IslandMode {
     if (this.shift) return list;
     for (const { npc } of this.npcs) {
       const { x, z } = this.tileCentre(npc.col, npc.row);
-      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : npc.kind === 'beggar' ? 'talk to Ricky' : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
+      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : npc.kind === 'beggar' ? 'talk to Ricky' : npc.kind === 'hermit' ? 'visit the hermit' : npc.kind === 'wench' ? `talk to ${npc.name}` : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
     }
     for (const f of this.folk) {
       list.push({ x: f.x, z: f.z, key: 'E', label: 'talk', act: () => {
@@ -641,6 +821,10 @@ export class IslandMode {
         f.wait = 4;
         this.say.say(`“${f.line}”`, 3000);
       } });
+    }
+    if (this.lighthouseTile) {
+      const { x, z } = this.tileCentre(this.lighthouseTile[0], this.lighthouseTile[1]);
+      list.push({ x, z, key: 'E', label: 'climb the lighthouse', act: () => this.climbLighthouse() });
     }
     const b = this.isle.boat;
     list.push({ x: (b.col + 0.5) * T, z: (b.row - 0.5) * T, key: 'E', label: 'your boat', act: () => this.openBoat() });
@@ -740,7 +924,234 @@ export class IslandMode {
     if (npc.kind === 'barkeep') return this.openTavern();
     if (npc.kind === 'tackle') return this.openTackle();
     if (npc.kind === 'beggar') return this.openRicky();
+    if (npc.kind === 'hermit') return this.openHermit();
+    if (npc.kind === 'wench') return this.openWench(npc);
     this.say.say(npc.lines[0]);
+  }
+
+  // ---------------------------------------------------------------- pastimes (stefanos)
+
+  /** Run a full-screen mini-game with the island paused underneath. */
+  private play<T>(game: () => Promise<T>, then: (r: T) => void): void {
+    this.playing = true;
+    this.prompt.hide();
+    this.keys.clear();
+    window.setTimeout(() => {
+      game().then((r) => {
+        this.playing = false;
+        then(r);
+        writeSave(this.save);
+        this.refreshHud();
+      });
+    }, 60);
+  }
+
+  private openHazard(): void {
+    this.openMenu('Hazard', '“Main is seven. Seven or eleven wins on the first throw; two, three or twelve loses. Anything else is your chance: throw it again before a seven.”', () => [
+      ...HAZARD_BETS.map((bet): MenuItem => ({
+        title: `Throw for ${bet} coin`,
+        detail: 'Even money.',
+        price: `${bet} coin`,
+        disabled: this.save.coin < bet,
+        pick: () => {
+          const r = playHazard();
+          audio.sfx(r.win ? 'coin' : 'talk');
+          if (r.win) earn(this.save, bet);
+          else this.save.coin -= bet;
+          writeSave(this.save);
+          this.refreshHud();
+          return `${diceText(r.throws)}. ${r.win ? `<b>You win ${bet} coin.</b>` : `You lose ${bet} coin.`}`;
+        },
+      })),
+      { title: 'Back to the bar', pick: () => { window.setTimeout(() => this.openTavern(), 30); return 'close'; } },
+    ]);
+  }
+
+  private startWrestle(): void {
+    const who = WRESTLERS[(this.isle.id * 2 + Math.floor(Math.random() * 3)) % WRESTLERS.length];
+    this.save.coin -= WRESTLE_STAKE;
+    writeSave(this.save);
+    this.play(() => armWrestle(who), (win) => {
+      if (!win) {
+        this.say.say(`${who} slams your hand to the table. The stake is gone.`, 3000);
+        return;
+      }
+      earn(this.save, WRESTLE_STAKE * 2);
+      audio.sfx('coin');
+      let msg = `You beat ${who}! <b>+${WRESTLE_STAKE * 2} coin</b>.`;
+      if (this.save.crew.length && !this.wrestledToday) {
+        for (const id of this.save.crew) adjustMorale(this.save, id, WRESTLE_MORALE);
+        msg += ' Your crew roar. Their spirits lift.';
+      }
+      this.wrestledToday = true;
+      this.say.say(msg, 3200);
+    });
+  }
+
+  /** Pay Ricky's tavern tab and he tells you where a purse is buried (stefanos). */
+  private rickyTabItem(): MenuItem | null {
+    if (this.save.rickyTab) return null;
+    return {
+      title: 'Pay off Ricky\'s tab',
+      detail: 'He owes the house a small fortune. He might be grateful. Once.',
+      price: `${RICKY_TAB} coin`,
+      disabled: this.save.coin < RICKY_TAB,
+      pick: () => {
+        this.save.coin -= RICKY_TAB;
+        this.save.rickyTab = true;
+        if (!this.save.maps.includes(RICKY_SECRET)) this.save.maps = [...this.save.maps, RICKY_SECRET];
+        noteCloseCall(this.save.journal, 'Paid Ricky\'s tab. He told of a purse buried on Hy-Brasil, by the lone tree south of the ruin.', this.isle.name);
+        audio.sfx('treasure');
+        writeSave(this.save);
+        this.refreshHud();
+        return RICKY_SECRET_TEXT;
+      },
+    };
+  }
+
+  private openWench(npc: Npc): void {
+    const name = npc.name ?? 'The serving woman';
+    let gossip = Math.floor(Math.random() * WENCH_GOSSIP.length);
+    this.openMenu(name, `“Sit yourself down, love. What'll it be?”`, () => [
+      {
+        title: `Pay for ${name}'s dinner`,
+        detail: 'Pottage, bread and a cup of wine. She has been on her feet since dawn.',
+        price: `${DINNER_PRICE} coin`,
+        disabled: this.save.coin < DINNER_PRICE,
+        pick: () => {
+          this.save.coin -= DINNER_PRICE;
+          this.compliment = (this.compliment + 1 + Math.floor(Math.random() * (COMPLIMENTS.length - 1))) % COMPLIMENTS.length;
+          audio.sfx('coin');
+          writeSave(this.save);
+          this.refreshHud();
+          return `${name} sits a moment and eats. “${COMPLIMENTS[this.compliment]}”`;
+        },
+      },
+      {
+        title: 'Ask what she\'s heard',
+        pick: () => {
+          gossip = (gossip + 1) % WENCH_GOSSIP.length;
+          return `${name}: “${WENCH_GOSSIP[gossip]}”`;
+        },
+      },
+      { title: 'Leave', pick: () => 'close' },
+    ]);
+  }
+
+  private openHermit(): void {
+    const line = HERMIT_LINES[Math.floor(Math.random() * HERMIT_LINES.length)];
+    this.openMenu('The hermit', `“${line}”`, () => {
+      const items: MenuItem[] = CHARMS.map((c) => {
+        const have = this.save.charms?.[c.id] ?? 0;
+        const lack = this.save.coin < c.price;
+        return {
+          title: c.name,
+          detail: `${c.blurb} Works once.${have ? ` You carry ${have}.` : ''}${lack ? ` You need ${c.price - this.save.coin} more coin.` : ''}`,
+          price: `${c.price} coin`,
+          disabled: lack,
+          pick: () => {
+            this.save.coin -= c.price;
+            this.save.charms = { ...(this.save.charms ?? {}), [c.id]: have + 1 };
+            audio.sfx('coin');
+            writeSave(this.save);
+            this.refreshHud();
+            return `The hermit hangs the ${c.name.toLowerCase()} round your neck. “Don't lose it. It only works the once.”`;
+          },
+        };
+      });
+      items.push({ title: 'Ask about the sea', pick: () => `“${HERMIT_LINES[Math.floor(Math.random() * HERMIT_LINES.length)]}”` });
+      items.push({ title: 'Leave', pick: () => 'close' });
+      return items;
+    });
+  }
+
+  private climbLighthouse(): void {
+    const next = this.isle.nextLeg;
+    if (next === null) return;
+    audio.sfx('talk');
+    if (this.save.lighthouse === next) {
+      this.say.say('You have climbed it already. The far sea is fixed in your mind.', 2600);
+      return;
+    }
+    this.save.lighthouse = next;
+    writeSave(this.save);
+    this.say.say('You climb the tower stair to the beacon. From the top you see far out over the next crossing: <b>your chart will show twice as far</b>.', 4200);
+  }
+
+  private contestItems(): MenuItem[] {
+    const c = this.save.contest;
+    const rival = CONTEST_RIVALS[(this.isle.id - 1) % CONTEST_RIVALS.length];
+    const rivalFish = fishById(rival.fish);
+    if (c && c.island === this.isle.id && contestLive(c)) {
+      const mins = Math.max(1, Math.round((c.endsAt - Date.now()) / 60000));
+      const best = c.best ? fishById(c.best)?.name.toLowerCase() : null;
+      return [{
+        title: 'Fishing contest under way',
+        detail: `${rival.name} landed a ${rivalFish?.name.toLowerCase()}. Your best: ${best ?? 'nothing yet'}. Judged at dusk, about ${mins} min. Fish from the dock, the beach or row out.`,
+        disabled: true,
+        pick: () => undefined,
+      }];
+    }
+    if (c && c.island === this.isle.id) return [{ title: 'Hear the contest result', pick: () => this.judgeContest() ?? 'close' }];
+    return [{
+      title: 'Enter the fishing contest',
+      detail: `Biggest catch by dusk wins ${CONTEST_PRIZE} coin. ${rival.name} has landed a ${rivalFish?.name.toLowerCase()}: beat it.`,
+      price: `${CONTEST_FEE} coin`,
+      disabled: this.save.coin < CONTEST_FEE,
+      pick: () => {
+        this.save.coin -= CONTEST_FEE;
+        this.save.contest = { island: this.isle.id, endsAt: Date.now() + secondsToDusk(timeOfDay(), DAY_SECONDS) * 1000, best: null };
+        audio.sfx('coin');
+        writeSave(this.save);
+        this.refreshHud();
+        return `You're in. Catch something bigger than ${rival.name}'s ${rivalFish?.name.toLowerCase()} before dusk.`;
+      },
+    }];
+  }
+
+  /** Dusk has come: the fisher weighs the catches. Returns what was said. */
+  private judgeContest(): string | null {
+    const c = this.save.contest;
+    if (!c || contestLive(c)) return null;
+    this.save.contest = null;
+    const rival = CONTEST_RIVALS[(c.island - 1) % CONTEST_RIVALS.length];
+    let msg: string;
+    if (contestWon(c)) {
+      earn(this.save, CONTEST_PRIZE);
+      audio.sfx('treasure');
+      noteCloseCall(this.save.journal, `Won the fishing contest with a ${fishById(c.best!)?.name.toLowerCase()}.`, this.isle.name);
+      msg = `Dusk. The fisher holds up your ${fishById(c.best!)?.name.toLowerCase()}: <b>you win the contest! +${CONTEST_PRIZE} coin</b>.`;
+    } else {
+      msg = `Dusk. ${rival.name}'s ${fishById(rival.fish)?.name.toLowerCase()} wins the contest${c.best ? `; your ${fishById(c.best)?.name.toLowerCase()} wasn't enough` : ''}.`;
+    }
+    writeSave(this.save);
+    this.refreshHud();
+    return msg;
+  }
+
+  private openCrabs(): void {
+    this.openMenu('Crab races', `“Four crabs, one plank. ${CRAB_BET} coin a bet. Pick your crab.”`, () => [
+      ...CRABS.map((c, i): MenuItem => ({
+        title: `Bet on ${c.name}`,
+        detail: `Pays ${c.odds} to 1.`,
+        price: `${CRAB_BET} coin`,
+        disabled: this.save.coin < CRAB_BET,
+        pick: () => {
+          this.save.coin -= CRAB_BET;
+          writeSave(this.save);
+          const w = crabWinner();
+          this.play(() => crabRace(i, w), () => {
+            if (w === i) {
+              earn(this.save, CRAB_BET * c.odds);
+              audio.sfx('coin');
+              this.say.say(`${c.name} wins! <b>+${CRAB_BET * c.odds} coin</b>.`, 3000);
+            } else this.say.say(`${CRABS[w].name} wins. ${c.name} wandered off sideways.`, 3000);
+          });
+          return 'close';
+        },
+      })),
+      { title: 'Leave', pick: () => 'close' },
+    ]);
   }
 
   private openMenu(title: string, sub: string, items: () => MenuItem[]): void {
@@ -774,6 +1185,8 @@ export class IslandMode {
         detail: 'Where are the fish?',
         pick: () => 'Stand on the dock or at the water’s edge and press J. At sea, stop rowing and press J. Rarer fish live out in open water.',
       },
+      ...this.contestItems(),
+      { title: 'Bet on the crab races', detail: 'Four crabs race down a plank.', pick: () => { window.setTimeout(() => this.openCrabs(), 30); return 'close'; } },
       { title: 'Leave', pick: () => 'close' },
     ]);
   }
@@ -1004,6 +1417,20 @@ export class IslandMode {
         });
       }
       items.push({
+        title: 'Play hazard',
+        detail: 'Dice with the sailors at the back table.',
+        pick: () => { window.setTimeout(() => this.openHazard(), 30); return 'close'; },
+      });
+      items.push({
+        title: 'Arm-wrestle a local',
+        detail: `Stake ${WRESTLE_STAKE} coin, win double. Your crew love a winner.`,
+        price: `${WRESTLE_STAKE} coin`,
+        disabled: this.save.coin < WRESTLE_STAKE,
+        pick: () => { window.setTimeout(() => this.startWrestle(), 30); return 'close'; },
+      });
+      const tab = this.rickyTabItem();
+      if (tab) items.push(tab);
+      items.push({
         title: 'Ask what folk are saying',
         detail: 'Sailors\' talk about the sea ahead.',
         pick: () => {
@@ -1224,8 +1651,10 @@ export class IslandMode {
       this.save.hold.push(r.fish.id);
       this.save.stats.fish += 1;
       noteCatch(this.save.journal, r.fish.id);
+      const best = contestCatch(this.save.contest, r.fish.id);
       writeSave(this.save);
       this.refreshHud();
+      if (best) return this.say.say(`${r.fish.name}: your best in the contest so far! <b>${this.save.hold.length}/${this.holdCap()}</b>`, 2600);
       this.say.say(`${r.fish.name} in the hold. <b>${this.save.hold.length}/${this.holdCap()}</b>`, 2200);
     });
   }
@@ -1389,12 +1818,29 @@ export class IslandMode {
 
   // ---------------------------------------------------------------- update
 
+  private tickPastimes(t: number): void {
+    if (this.beacon) {
+      const flick = 0.85 + Math.sin(t * 11) * 0.08 + Math.sin(t * 23.7) * 0.06;
+      this.beacon.light.intensity = 14 * flick;
+      this.beacon.fire.scale.setScalar(flick);
+    }
+    // The contest is judged at dusk, wherever you are on the island.
+    const c = this.save.contest;
+    if (c && !contestLive(c) && !this.menu && !this.fishing && !this.playing) {
+      if (c.island === this.isle.id) {
+        const said = this.judgeContest();
+        if (said) this.say.say(said, 4200);
+      } else this.save.contest = null;
+    }
+  }
+
   update(dt: number): void {
     this.elapsed += dt;
     const t = this.elapsed;
     this.fishing?.update(dt);
     if (this.shift && !this.menu) this.updateShift(dt);
-    const busy = !!this.menu || !!this.fishing;
+    const busy = !!this.menu || !!this.fishing || this.playing;
+    this.tickPastimes(t);
 
     // Digging: hold E (or hold the prompt) on sand or grass.
     const near = busy ? null : this.nearest('E') ?? this.nearest('J');
