@@ -63,7 +63,14 @@ export interface SaveData {
   rickyGiven?: number;
   /** Set once the hands lost to the old morale walk-offs have been given back (see restoreLostCrew). */
   crewRestored?: boolean;
+  /** One-time coin gifts already paid into this save (see COIN_GRANTS). */
+  grants?: string[];
 }
+
+/** One-time coin gifts stefanos asked for, paid once into an existing save on load. */
+const COIN_GRANTS: { id: string; coin: number }[] = [
+  { id: 'gift-500-dec20', coin: 500 },
+];
 
 export function freshSave(): SaveData {
   return {
@@ -84,6 +91,7 @@ export function freshSave(): SaveData {
     crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
     crewRestored: true,
+    grants: [...COIN_GRANTS.map((g) => g.id), ROWER_GRANT],
     journal: freshJournal(),
     requests: [],
   };
@@ -101,10 +109,35 @@ export function loadSave(): SaveData | null {
       restoreLostCrew(save);
       writeSave(save);
     }
+    const given = data.grants ?? [];
+    const due = COIN_GRANTS.filter((g) => !given.includes(g.id));
+    if (due.length) {
+      for (const g of due) save.coin += g.coin;
+      save.grants = [...given, ...due.map((g) => g.id)];
+      writeSave(save);
+    }
+    // stefanos asked for his rower back (Dec 20). Stays pending until a seat is free.
+    if (!save.grants?.includes(ROWER_GRANT) && giveRower(save)) {
+      save.grants = [...(save.grants ?? []), ROWER_GRANT];
+      writeSave(save);
+    }
     return save;
   } catch {
     return null;
   }
+}
+
+const ROWER_GRANT = 'rower-dec20';
+
+/** Seat the best rower from the taverns already reached, free. False if no seat or no rower. */
+function giveRower(save: SaveData): boolean {
+  const seats = Math.max(0, (shipByGrade(save.shipGrade)?.seats ?? 1) - 1);
+  if (save.crew.length >= seats) return false;
+  const reached = ISLANDS.filter((i) => i.id <= save.islandReached).flatMap((i) => i.tavern);
+  const pick = CREW.filter((c) => c.stat === 'rowing' && reached.includes(c.id) && !save.crew.includes(c.id)).sort((a, b) => b.fee - a.fee)[0];
+  if (!pick) return false;
+  save.crew.push(pick.id);
+  return true;
 }
 
 /**
