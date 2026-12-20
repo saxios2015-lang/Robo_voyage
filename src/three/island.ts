@@ -206,7 +206,11 @@ export class IslandMode {
 
   // ---------------------------------------------------------------- enter / leave
 
-  enter(islandId: number, arrived: boolean, spawn?: 'boat'): void {
+  /**
+   * `arrived`: you rowed in from sea. `outing`: only back from fishing off this island,
+   * not a crossing, so no wages fall due and the crew's mood isn't settled up.
+   */
+  enter(islandId: number, arrived: boolean, spawn?: 'boat', outing = false): void {
     const isle = ISLANDS.find((i) => i.id === islandId);
     if (!isle) throw new Error(`No island ${islandId}`);
     this.isle = isle;
@@ -222,7 +226,7 @@ export class IslandMode {
     this.hud.style.display = 'block';
     this.q('.name').textContent = isle.name;
     this.refreshHud();
-    if (arrived) {
+    if (arrived && !outing) {
       const wages = this.payWages();
       if (wages) {
         this.placeBoat();
@@ -704,7 +708,7 @@ export class IslandMode {
   }
 
   private openTackle(): void {
-    this.openMenu('Tackle & bait', '“Hooks, line, bait, and a hammer for your planks.”', () => {
+    this.openMenu('Tackle & bait', '“Hooks, line, bait, a box for your catch, and a hammer for your planks.”', () => {
       const items: MenuItem[] = [];
       const short = this.save.coin < BAIT_POT.price;
       items.push({

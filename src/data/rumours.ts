@@ -44,10 +44,19 @@ export const RUMOURS: Record<number, string[]> = {
     'The monks say the mountain is the mouth of hell. The fishermen say it keeps the water warm.',
   ],
   6: [
-    'Beyond Gale Head the charts are only rumour. Some say the mainland is a month west.',
+    'North of here is Saint Brendan\'s Isle. The monks went there in skin boats. It is the longest crossing anyone makes.',
+    'Rogue waves out there, twice the height of a mast. Meet them bow on or not at all.',
+    'There is a great black pirate ship on the way north. Two masts, guns on both sides. She fires three at a time.',
+    'Whole glaciers come down from the north and drift across the sea. Do not get caught between two of them.',
     'The wind here never stops. You learn to lean into it when you walk.',
     'The Teeth have wrecked more boats than every pirate in these waters.',
     'My father saw three sloops take a cog off the point and burn her to the waterline.',
+  ],
+  7: [
+    'The monks say the Promised Land lies west of here. The fishermen say it is just more sea.',
+    'You came the whole way in that? Then you can go anywhere.',
+    'The ice sings at night when it splits. You get used to it.',
+    'A fish box saved my catch more times than I can count. Get one at the tackle shop.',
   ],
 };
 

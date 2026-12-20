@@ -29,7 +29,7 @@ export interface ChartState {
   /** Loot still to be taken. */
   loot: { x: number; y: number }[];
   /** Wreckage adrift, to row over and grab. */
-  adrift?: { x: number; y: number }[];
+  adrift?: { x: number; y: number; kind: 'crate' | 'barrel' | 'bottle' }[];
   islandName: string;
   /** Sharks and pirate ships where they are right now. */
   life?: LifeMarks;
@@ -284,17 +284,39 @@ export class Chart {
         ctx.stroke();
       }
     }
-    // Gulls over a big fish: a few little 'v' birds.
+    // Gulls over a big fish: a pale ring of churned water, a fish, and gulls wheeling over it.
     for (const g of s.gulls ?? []) {
-      ctx.strokeStyle = 'rgba(40,40,40,0.9)';
-      ctx.lineWidth = 2.5 / k;
-      for (const [ox, oy] of [[-16, -6], [6, -14], [14, 6], [-4, 10]]) {
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.scale(1.8, 1.8);
+      ctx.translate(-g.x, -g.y);
+      ctx.fillStyle = 'rgba(235,245,250,0.7)';
+      ctx.strokeStyle = 'rgba(40,60,80,0.8)';
+      ctx.lineWidth = 3 / k;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // The fish.
+      ctx.fillStyle = '#2f5a7a';
+      ctx.beginPath();
+      ctx.ellipse(g.x - 4, g.y + 14, 17, 8, 0, 0, Math.PI * 2);
+      ctx.moveTo(g.x + 11, g.y + 14);
+      ctx.lineTo(g.x + 24, g.y + 5);
+      ctx.lineTo(g.x + 24, g.y + 23);
+      ctx.closePath();
+      ctx.fill();
+      // Three gulls above it.
+      ctx.strokeStyle = 'rgba(30,30,30,0.95)';
+      ctx.lineWidth = 3.5 / k;
+      for (const [ox, oy] of [[-18, -14], [6, -24], [20, -8]]) {
         ctx.beginPath();
-        ctx.moveTo(g.x + ox - 9, g.y + oy - 4);
-        ctx.quadraticCurveTo(g.x + ox - 4, g.y + oy - 7, g.x + ox, g.y + oy);
-        ctx.quadraticCurveTo(g.x + ox + 4, g.y + oy - 7, g.x + ox + 9, g.y + oy - 4);
+        ctx.moveTo(g.x + ox - 11, g.y + oy - 3);
+        ctx.quadraticCurveTo(g.x + ox - 5, g.y + oy - 9, g.x + ox, g.y + oy);
+        ctx.quadraticCurveTo(g.x + ox + 5, g.y + oy - 9, g.x + ox + 11, g.y + oy - 3);
         ctx.stroke();
       }
+      ctx.restore();
     }
     // A gust on its way: a dark smudge of ruffled water and an arrow where it blows.
     const gu = s.wind?.gust;
@@ -423,13 +445,56 @@ export class Chart {
       ctx.arc(l.x, l.y, 46, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Wreckage adrift: small brown squares.
+    // Things adrift, each with its own mark: a braced crate, a hooped barrel, a green bottle.
     for (const a of s.adrift ?? []) {
-      ctx.fillStyle = '#7a4a22';
+      // Drawn half as big again so they read on the small chart.
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.scale(1.6, 1.6);
+      ctx.translate(-a.x, -a.y);
       ctx.strokeStyle = '#3a2210';
       ctx.lineWidth = 4 / k;
-      ctx.fillRect(a.x - 16, a.y - 16, 32, 32);
-      ctx.strokeRect(a.x - 16, a.y - 16, 32, 32);
+      if (a.kind === 'crate') {
+        ctx.fillStyle = '#9a6a32';
+        ctx.fillRect(a.x - 18, a.y - 18, 36, 36);
+        ctx.strokeRect(a.x - 18, a.y - 18, 36, 36);
+        ctx.beginPath();
+        ctx.moveTo(a.x - 18, a.y - 18);
+        ctx.lineTo(a.x + 18, a.y + 18);
+        ctx.moveTo(a.x + 18, a.y - 18);
+        ctx.lineTo(a.x - 18, a.y + 18);
+        ctx.stroke();
+      } else if (a.kind === 'barrel') {
+        ctx.fillStyle = '#7a4a22';
+        ctx.beginPath();
+        ctx.ellipse(a.x, a.y, 16, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(a.x - 15, a.y - 9);
+        ctx.lineTo(a.x + 15, a.y - 9);
+        ctx.moveTo(a.x - 15, a.y + 9);
+        ctx.lineTo(a.x + 15, a.y + 9);
+        ctx.stroke();
+      } else {
+        // A bottle with a rolled map inside.
+        ctx.fillStyle = '#3f8a52';
+        ctx.beginPath();
+        ctx.moveTo(a.x - 6, a.y - 26);
+        ctx.lineTo(a.x + 6, a.y - 26);
+        ctx.lineTo(a.x + 6, a.y - 14);
+        ctx.quadraticCurveTo(a.x + 15, a.y - 10, a.x + 15, a.y);
+        ctx.lineTo(a.x + 15, a.y + 22);
+        ctx.lineTo(a.x - 15, a.y + 22);
+        ctx.lineTo(a.x - 15, a.y);
+        ctx.quadraticCurveTo(a.x - 15, a.y - 10, a.x - 6, a.y - 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#efe2b8';
+        ctx.fillRect(a.x - 7, a.y - 2, 14, 18);
+      }
+      ctx.restore();
     }
     ctx.restore();
 

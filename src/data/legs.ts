@@ -51,6 +51,8 @@ export interface WaveTrigger {
   /** Direction the wave travels: 'west' means it rolls in from the east. */
   from: 'east' | 'west' | 'north';
   speed: number;
+  /** Size of the wave (default 1). A rogue wave is 1.5: half as big again as any before it. */
+  strength?: number;
 }
 
 export interface RockField {
@@ -130,6 +132,8 @@ export interface Pirate {
   range: number;
   /** Sloops hunting together on this beat (default 1), spread a little north and south. */
   count?: number;
+  /** A much bigger pirate ship: two masts, a broadside of three shots, and a wide ram. */
+  big?: boolean;
 }
 
 /**
@@ -173,6 +177,8 @@ export interface IceField {
   drift: number;
   /** Fixed seed so the ice lies the same way every crossing. */
   seed: number;
+  /** Great slabs of glacier ice instead of bergs and growlers: every piece is huge. */
+  glacier?: boolean;
 }
 
 /**
@@ -279,7 +285,14 @@ export interface LegData {
   /** Cold northern water: a grey-blue sea, a paler sky, and breath you can see. */
   cold?: boolean;
   /** Waves on this leg: crest height and planks lost per hit, as multiples of the usual. */
-  waves?: { height: number; damage: number; /** Share of random swells that come as full-size waves. */ bigShare?: number };
+  waves?: {
+    height: number;
+    damage: number;
+    /** Share of random swells that come as full-size waves. */
+    bigShare?: number;
+    /** Share of those full-size swells that come as rogue waves, 1.5x the size. */
+    rogueShare?: number;
+  };
   /** Storm cells land somewhere new, at a new size and drift, on every crossing. */
   randomStorms?: boolean;
   /** Volcanic ash: a brown haze and ash falling out of the sky. */
@@ -342,6 +355,16 @@ const PICKUPS_6: Pickup[] = [
   { id: 'l6-crate-c', kind: 'crate', x: 700, y: 2700 },
   // Blown out to sea from Gale Head: a torn map of the headland.
   { id: 'l6-bottle', kind: 'bottle', x: 1550, y: 5900, map: 'map-6' },
+];
+
+const PICKUPS_7: Pickup[] = [
+  { id: 'l7-crate-a', kind: 'crate', x: 1300, y: 13200 },
+  { id: 'l7-barrel-a', kind: 'barrel', x: 400, y: 10000 },
+  { id: 'l7-crate-b', kind: 'crate', x: 1450, y: 7400 },
+  { id: 'l7-barrel-b', kind: 'barrel', x: 700, y: 5200 },
+  { id: 'l7-crate-c', kind: 'crate', x: 1100, y: 2400 },
+  // Frozen into a floe: a map of Saint Brendan's Isle.
+  { id: 'l7-bottle', kind: 'bottle', x: 250, y: 6100, map: 'map-7' },
 ];
 
 export const LEGS: LegData[] = [
@@ -659,5 +682,67 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 30, x0: 300, x1: 1700, bend: { amp: 140, len: 1500, phase: 1.3 } },
     ],
     randomWaveEvery: [6.5, 10],
+  },
+  {
+    id: 7,
+    width: 1800,
+    height: 15360,
+    start: { x: 900, y: 15160 },
+    islandId: 7,
+    island: { x: 540, y: 160 },
+    from: 'Gale Head',
+    brief: 'The long haul north to Saint Brendan\'s Isle: rogue waves, moving glaciers, faster pirates and a great pirate ship.',
+    cold: true,
+    // At the end of the journey a giant squid rises and attacks the boat (stefanos).
+    squidPass: { y: 1500, attack: true },
+    // The biggest waves yet: rogue waves half as big again as anything before (stefanos).
+    waves: { height: 3.1, damage: 2, bigShare: 0.74, rogueShare: 0.2 },
+    randomStorms: true,
+    fog: { y0: 5800, y1: 6600 },
+    pickups: PICKUPS_7,
+    hazards: [
+      // Rocks round Saint Brendan's Isle; the way in is from the south.
+      { kind: 'rocks', rocks: [{ x: 1451, y: 417, r: 12 }, { x: 1409, y: 538, r: 16 }, { x: 1335, y: 645, r: 11 }, { x: 1232, y: 733, r: 18 }, { x: 1108, y: 794, r: 17 }, { x: 692, y: 794, r: 18 }, { x: 568, y: 733, r: 18 }, { x: 465, y: 645, r: 17 }, { x: 391, y: 538, r: 18 }, { x: 349, y: 417, r: 14 }] },
+      // Rocks all down the crossing (stefanos wanted more).
+      { kind: 'rocks', rocks: [{ x: 109, y: 13533, r: 16 }, { x: 924, y: 13433, r: 21 }, { x: 83, y: 13785, r: 19 }, { x: 1499, y: 13498, r: 15 }, { x: 1156, y: 13344, r: 19 }, { x: 1667, y: 13269, r: 15 }, { x: 891, y: 13000, r: 20 }, { x: 1438, y: 12982, r: 18 }, { x: 374, y: 13354, r: 21 }, { x: 631, y: 13501, r: 11 }, { x: 650, y: 9971, r: 17 }, { x: 176, y: 9975, r: 13 }, { x: 959, y: 9950, r: 19 }, { x: 1180, y: 10106, r: 22 }, { x: 461, y: 10078, r: 16 }, { x: 1691, y: 10006, r: 14 }, { x: 1148, y: 7490, r: 19 }, { x: 965, y: 7296, r: 20 }, { x: 674, y: 7553, r: 20 }, { x: 241, y: 7583, r: 19 }, { x: 1585, y: 7341, r: 12 }, { x: 1434, y: 7524, r: 17 }, { x: 121, y: 7331, r: 20 }, { x: 1309, y: 7267, r: 20 }, { x: 1398, y: 5810, r: 18 }, { x: 165, y: 6409, r: 16 }, { x: 931, y: 6386, r: 16 }, { x: 1624, y: 6211, r: 14 }, { x: 1314, y: 6138, r: 20 }, { x: 791, y: 5803, r: 18 }, { x: 922, y: 6138, r: 13 }, { x: 905, y: 6664, r: 12 }, { x: 493, y: 6445, r: 17 }, { x: 1704, y: 6486, r: 18 }, { x: 1069, y: 3379, r: 22 }, { x: 1059, y: 3076, r: 19 }, { x: 1621, y: 2896, r: 16 }, { x: 215, y: 2856, r: 21 }, { x: 1323, y: 4322, r: 18 }, { x: 1699, y: 4372, r: 15 }, { x: 777, y: 3472, r: 21 }, { x: 809, y: 2313, r: 18 }, { x: 637, y: 2536, r: 18 }, { x: 372, y: 2524, r: 19 }, { x: 428, y: 2251, r: 12 }, { x: 1344, y: 2402, r: 21 }, { x: 537, y: 3222, r: 12 }, { x: 1064, y: 4163, r: 19 }] },
+      // 1. Out of the calm water, a current setting east.
+      { kind: 'current', y: 13700, height: 260, dx: 1, dy: 0.1, strength: 40, bend: { amp: 190, len: 1700, phase: 0.2 } },
+      { kind: 'wave', triggerY: 13400, from: 'west', speed: 74 },
+      // 2. The first pack: faster sloops than any before.
+      { kind: 'pirate', y: 12600, x0: 150, x1: 1650, speed: 62, range: 480, count: 3 },
+      // 3. Moving glaciers: whole slabs of ice drifting across the way, then a field of bergs.
+      { kind: 'ice', y0: 10800, y1: 11900, count: 9, drift: 9, seed: 71, glacier: true },
+      { kind: 'wave', triggerY: 11200, from: 'east', speed: 80, strength: 1.5 },
+      { kind: 'ice', y0: 10200, y1: 10700, count: 18, drift: -7, seed: 72 },
+      { kind: 'spout', x: 1200, y: 9900, radius: 230, speed: 36, x0: 300, x1: 1600 },
+      // 4. Squalls among rocks.
+      { kind: 'gust', y0: 9000, y1: 9700, every: [4, 6.5], strength: 80 },
+      { kind: 'rocks', rocks: [{ x: 462, y: 9114, r: 15 }, { x: 944, y: 9295, r: 20 }, { x: 627, y: 9470, r: 14 }, { x: 1013, y: 9457, r: 21 }, { x: 1575, y: 9046, r: 15 }, { x: 428, y: 9581, r: 21 }, { x: 208, y: 9324, r: 17 }, { x: 1712, y: 9348, r: 18 }, { x: 1165, y: 9170, r: 12 }, { x: 371, y: 9226, r: 21 }, { x: 698, y: 9122, r: 22 }, { x: 1370, y: 9427, r: 16 }, { x: 1146, y: 9647, r: 18 }, { x: 105, y: 9505, r: 16 }, { x: 619, y: 9293, r: 17 }, { x: 1091, y: 9298, r: 12 }, { x: 789, y: 9310, r: 21 }, { x: 1336, y: 9299, r: 21 }, { x: 1654, y: 9497, r: 15 }, { x: 1696, y: 9691, r: 15 }, { x: 1253, y: 9004, r: 14 }, { x: 1289, y: 9673, r: 19 }] },
+      // 5. Two sloops and a great pirate ship: two masts, three guns a broadside.
+      { kind: 'pirate', y: 8300, x0: 200, x1: 1600, speed: 64, range: 500, count: 2 },
+      { kind: 'pirate', y: 8550, x0: 300, x1: 1500, speed: 50, range: 580, big: true },
+      // Heavy seas: only a hulk or bigger rides them.
+      { kind: 'roughsea', y0: 7700, y1: 8100, every: [3, 4.5], rating: 7 },
+      { kind: 'wave', triggerY: 7600, from: 'north', speed: 82, strength: 1.5 },
+      { kind: 'whirlpool', x: 450, y: 7050, radius: 210, core: 16, pull: 86 },
+      { kind: 'whirlpool', x: 1350, y: 6900, radius: 200, core: 16, pull: 84 },
+      // 6. In the fog: sharks and a siren.
+      { kind: 'sharks', x: 1300, y: 6250, radius: 340, count: 5 },
+      { kind: 'siren', x: 500, y: 6200, radius: 320 },
+      // 7. A second glacier field, drifting the other way.
+      { kind: 'ice', y0: 4800, y1: 5600, count: 8, drift: -11, seed: 73, glacier: true },
+      { kind: 'whale', x: 900, y: 4500, radius: 420, every: [5, 8] },
+      { kind: 'wave', triggerY: 4200, from: 'west', speed: 82, strength: 1.5 },
+      // 8. The last pack.
+      { kind: 'pirate', y: 3600, x0: 150, x1: 1650, speed: 66, range: 500, count: 3 },
+      // Storm cells somewhere on the way (they move and resize every crossing).
+      { kind: 'stormcell', x: 400, y: 9000, radius: 900, speed: 10 },
+      { kind: 'stormcell', x: 1400, y: 4000, radius: 850, speed: -9 },
+      { kind: 'spout', x: 700, y: 2700, radius: 240, speed: 40, x0: 200, x1: 1600 },
+      { kind: 'wave', triggerY: 1800, from: 'east', speed: 84, strength: 1.5 },
+      // 9. A head current off the isle.
+      { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 32, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 2.4 } },
+    ],
+    randomWaveEvery: [6, 9.5],
   },
 ];
