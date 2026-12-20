@@ -1,3 +1,4 @@
+import { EXTRA_TAVERN } from './crew';
 // Island maps are 30 x 17 tiles of 16 px (one screen at 480 x 270).
 // Legend:  ~ water   . sand   , grass   T palm   R rock   = dock   H hut (tavern wall, not walkable)
 // Later these will come from Tiled JSON; a string grid keeps the slice self-contained.
@@ -468,6 +469,9 @@ export const ISLANDS: IslandData[] = [
     nextLeg: null,
   },
 ];
+
+// Extra hands so every shipwright's island can crew the ships it sells (data/crew.ts).
+for (const isle of ISLANDS) isle.tavern.push(...(EXTRA_TAVERN[isle.id] ?? []));
 
 export function isWalkable(ch: string | undefined): boolean {
   return ch === '.' || ch === ',' || ch === '=';

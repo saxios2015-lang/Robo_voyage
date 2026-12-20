@@ -559,14 +559,15 @@ class Game {
     this.sulkers = sulkers.map((c) => c.name);
     this.outfit = {
       key,
-      speedMul: (1 + (ship.speed - 1) * 0.5) * Math.pow(0.8, missing),
+      // 10% slower for each missing hand (stefanos).
+      speedMul: (1 + (ship.speed - 1) * 0.5) * Math.pow(0.9, missing),
       rowers,
       lookout: stats.includes('lookout'),
       // The square sail needs a sailor to set it; a second trims it better.
       sail: ship.sail && sailors > 0 ? 1 + 0.4 * (Math.min(3, sailors) - 1) : 0,
       helm: stats.includes('helm'),
       carpenters: count('carpenter'),
-      turnMul: Math.max(0.55, 1 - 0.15 * missing),
+      turnMul: Math.max(0.6, 1 - 0.08 * missing),
       short: shortHanded(ship, stats),
     };
     this.maxHull = ship.hull;
@@ -1161,7 +1162,7 @@ class Game {
 
     // Row up to wreckage or a bottle to haul it aboard.
     for (const a of this.adrift) {
-      if (Math.hypot(a.p.x - this.pos.x, a.p.y - this.pos.y) < 24) {
+      if (Math.hypot(a.p.x - this.pos.x, a.p.y - this.pos.y) < (a.p.kind === 'wreck' ? 70 : 24)) {
         this.takePickup(a);
         break;
       }
@@ -1324,9 +1325,9 @@ class Game {
           this.save = loadSave() ?? this.save;
           this.save.journal.rogues += 1;
           writeSave(this.save);
-          // It takes two rogue hits in a crossing to wash someone over (stefanos).
+          // It takes three rogue hits in a crossing to wash someone over (stefanos).
           this.rogueHits += 1;
-          if (this.rogueHits >= 2 && this.save.crew.length && !this.overboard) {
+          if (this.rogueHits >= 3 && this.save.crew.length && !this.overboard) {
             this.rogueHits = 0;
             this.throwOverboard(w.dx, w.dy);
           }
@@ -1450,7 +1451,25 @@ class Game {
     this.adrift = this.adrift.filter((x) => x !== a);
     a.g.visible = false;
     this.save = loadSave() ?? this.save;
+    if (a.p.kind === 'keg') {
+      // A powder keg among the barrels: it goes up as you grab it. It's back next crossing.
+      audio.sfx('waveHit', { strength: 1 });
+      this.shake = 1.2;
+      this.splash(6);
+      this.lifeHost.hit('A powder keg! It blew up against the hull.', 20);
+      return;
+    }
     if (!a.p.letter) this.save.loot.push(a.p.id);
+    if (a.p.kind === 'wreck') {
+      const coin = 180 + Math.floor(Math.random() * 141);
+      this.save.coin += coin;
+      this.save.stats.coinEarned += coin;
+      if (this.hull < this.maxHull) this.hull += 1;
+      writeSave(this.save);
+      audio.sfx('treasure');
+      this.hud.showBanner(`You strip the drifting wreck before the pirates can: +${coin} coin and good timber for the hull.`, 4200);
+      return;
+    }
     if (a.p.letter) {
       writeSave(this.save);
       audio.sfx('treasure');
@@ -2055,8 +2074,10 @@ class Game {
     this.deepLift += ((this.deep.active ? 1 : 0) - this.deepLift) * (1 - Math.exp(-0.8 * dt));
     // Longer boats (and ones with a mast) pull the camera back and up to keep them in frame.
     const big = Math.max(0, this.boat.length - 4.2);
-    const back = 9 + big * 0.6 + this.deepLift * 2;
-    const up = 4.2 + big * 0.35 + this.deepLift * 7;
+    // Sailing ships (castles at the stern) need the camera well up to see over them.
+    const ship = this.save.shipGrade >= 6 ? 1 : 0;
+    const back = 9 + big * (0.6 + 0.25 * ship) + this.deepLift * 2;
+    const up = 4.2 + big * (0.35 + 0.4 * ship) + this.deepLift * 7;
     const desired = new THREE.Vector3(b.x - fx * back, Math.max(b.y, 0) + up, b.z - fz * back);
     if (title) {
       // Slow orbit around the boat on the title screen.
@@ -2174,6 +2195,12 @@ class Game {
     this.updateFog(dt);
     for (const a of this.adrift) {
       const p = a.g.position;
+      if (a.p.kind === 'wreck') {
+        // The wreck drifts slowly back and forth across the way.
+        const base = (a.g.userData.baseX ??= a.p.x) as number;
+        a.p.x = base + Math.sin(this.elapsed * 0.05) * 160;
+        p.x = a.p.x * S;
+      }
       p.y = waveHeight(p.x, p.z, this.elapsed, this.sea) - 0.15;
       a.g.rotation.y += dt * 0.15;
       const glint = a.g.getObjectByName('glint') as THREE.Sprite | undefined;

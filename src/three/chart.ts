@@ -31,7 +31,7 @@ export interface ChartState {
   /** Loot still to be taken. */
   loot: { x: number; y: number }[];
   /** Wreckage adrift, to row over and grab. */
-  adrift?: { x: number; y: number; kind: 'crate' | 'barrel' | 'bottle' }[];
+  adrift?: { x: number; y: number; kind: 'crate' | 'barrel' | 'bottle' | 'keg' | 'wreck' }[];
   islandName: string;
   /** You climbed the lighthouse before this crossing: the chart shows twice as far. */
   far?: boolean;
@@ -564,7 +564,7 @@ export class Chart {
       ctx.translate(-a.x, -a.y);
       ctx.strokeStyle = '#3a2210';
       ctx.lineWidth = 4 / k;
-      if (a.kind === 'crate') {
+      if (a.kind === 'crate' || a.kind === 'wreck') {
         ctx.fillStyle = '#9a6a32';
         ctx.fillRect(a.x - 18, a.y - 18, 36, 36);
         ctx.strokeRect(a.x - 18, a.y - 18, 36, 36);
@@ -574,7 +574,7 @@ export class Chart {
         ctx.moveTo(a.x + 18, a.y - 18);
         ctx.lineTo(a.x - 18, a.y + 18);
         ctx.stroke();
-      } else if (a.kind === 'barrel') {
+      } else if (a.kind === 'barrel' || a.kind === 'keg') {
         ctx.fillStyle = '#7a4a22';
         ctx.beginPath();
         ctx.ellipse(a.x, a.y, 16, 22, 0, 0, Math.PI * 2);

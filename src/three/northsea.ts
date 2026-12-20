@@ -308,6 +308,8 @@ const SPOUT_CORE = 0.2;
 /** A fling carries the boat about FLING_SPEED * FLING_T / 2 px clear of the spout. */
 const FLING_SPEED = 220;
 const FLING_T = 1.4;
+/** A hunting spout's throw toward a whirlpool carries about 260 px. */
+const TOSS_SPEED = 370;
 
 export class NorthSea {
   private floes: Floe[] = [];
@@ -475,10 +477,35 @@ export class NorthSea {
     // ----- waterspouts wander, twist, and fling the boat.
     for (const s of this.spouts) {
       const h = s.h;
-      s.x += s.dir * Math.abs(h.speed) * dt;
-      if (s.x > h.x1) s.dir = -1;
-      else if (s.x < h.x0) s.dir = 1;
-      s.y = h.y + Math.sin(t * 0.13 + h.x) * 60;
+      const huntD = Math.hypot(s.x - bp.x, s.y - bp.y);
+      if (h.chase && on && !s.fling && huntD < h.radius + 800) {
+        // A hunting spout wanders after the boat, a little slower than she goes.
+        const sp = Math.max(14, host.vel.length() * h.chase);
+        s.x += ((bp.x - s.x) / (huntD || 1)) * sp * dt;
+        s.y += ((bp.y - s.y) / (huntD || 1)) * sp * dt;
+      } else if (h.chase) {
+        // Drift back toward its post.
+        s.x += (h.x - s.x) * Math.min(1, 0.05 * dt);
+        s.y += (h.y - s.y) * Math.min(1, 0.05 * dt);
+      } else {
+        s.x += s.dir * Math.abs(h.speed) * dt;
+        if (s.x > h.x1) s.dir = -1;
+        else if (s.x < h.x0) s.dir = 1;
+        s.y = h.y + Math.sin(t * 0.13 + h.x) * 60;
+      }
+      if (h.chase) {
+        s.x = Math.max(h.x0, Math.min(h.x1, s.x));
+        // It skirts the whirlpool rather than vanishing into it.
+        if (h.tossAt && h.keepOff) {
+          const ox = s.x - h.tossAt.x;
+          const oy = s.y - h.tossAt.y;
+          const od = Math.hypot(ox, oy) || 1;
+          if (od < h.keepOff) {
+            s.x = h.tossAt.x + (ox / od) * h.keepOff;
+            s.y = h.tossAt.y + (oy / od) * h.keepOff;
+          }
+        }
+      }
       s.g.position.set(s.x * S, 0, s.y * S);
       s.columns.forEach((c, i) => {
         const m = c.material as THREE.MeshStandardMaterial;
@@ -533,14 +560,23 @@ export class NorthSea {
         host.shake(0.15 + 0.3 * k);
         if (d < h.radius * SPOUT_CORE && s.rest <= 0) {
           s.rest = 5;
-          // Lifted and spat out the far side, spinning.
-          const ax = -dx / d;
-          const ay = -dy / d;
+          // Lifted and spat out the far side, spinning; a hunting spout throws you at the whirlpool.
+          let ax = -dx / d;
+          let ay = -dy / d;
+          let speed = FLING_SPEED;
+          if (h.tossAt) {
+            const tx = h.tossAt.x - bp.x;
+            const ty = h.tossAt.y - bp.y;
+            const td = Math.hypot(tx, ty) || 1;
+            ax = tx / td;
+            ay = ty / td;
+            speed = TOSS_SPEED;
+          }
           host.vel.x = ax * 20;
           host.vel.y = ay * 20;
-          s.fling = { vx: ax * FLING_SPEED, vy: ay * FLING_SPEED, t: FLING_T };
+          s.fling = { vx: ax * speed, vy: ay * speed, t: FLING_T };
           host.turn((Math.random() < 0.5 ? -1 : 1) * (1.4 + Math.random()));
-          host.hit('The waterspout picked you up and threw you out!', 45);
+          host.hit(h.tossAt ? 'The waterspout flung you toward the Maelstrom! Row for your life!' : 'The waterspout picked you up and threw you out!', 45);
           host.shake(1);
           audio.sfx('waveHit', { strength: 1 });
           host.splash(new THREE.Vector3(bp.x * S, 0.4, bp.y * S), 3);

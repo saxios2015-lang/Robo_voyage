@@ -794,7 +794,22 @@ export function island(isle: IslandData): THREE.Group {
 // ------------------------------------------------------------------ adrift
 
 /** A crate, barrel or corked bottle adrift, with a soft glint so it catches the eye. */
-export function adrift(kind: 'crate' | 'barrel' | 'bottle'): THREE.Group {
+export function adrift(kind: 'crate' | 'barrel' | 'bottle' | 'keg' | 'wreck'): THREE.Group {
+  if (kind === 'wreck') {
+    // A drifting hulk, lower and smaller than the opening wreck, with a glint over her hold.
+    const g = new THREE.Group();
+    const hulk = shipwreck();
+    hulk.scale.setScalar(0.55);
+    hulk.position.y = -0.6;
+    g.add(hulk);
+    const glint = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glint.name = 'glint';
+    glint.position.y = 2.2;
+    g.add(glint);
+    return g;
+  }
+  // A powder keg is a barrel to look at.
+  if (kind === 'keg') kind = 'barrel';
   const g = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ color: 0x7a5432, roughness: 0.85, map: woodTexture('#7a5432', 6, 'adrift') });
   const iron = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.5, metalness: 0.7 });
