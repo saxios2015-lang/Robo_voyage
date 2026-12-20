@@ -51,6 +51,11 @@ export const CREW: CrewData[] = [
   { id: 'tomas', name: 'Tomas', stat: 'rowing', fee: 95, wage: 9, look: { shirt: '#6a6a3a', hair: '#3a2a1a', skin: '#c8905a' }, line: 'Arms like an anchor cable. Try me.' },
   { id: 'yusuf', name: 'Yusuf', stat: 'gunner', fee: 160, wage: 14, look: { shirt: '#4a3a5a', hair: '#141414', skin: '#8a5a33' }, line: 'Give me a bombard and those pirates will think twice.' },
   { id: 'leonor', name: 'Leonor', stat: 'carpenter', fee: 110, wage: 10, look: { shirt: '#7a5a3a', hair: '#5a3a22', skin: '#e0b080' }, line: 'Steam splits planks. I can mend them faster than it splits them.' },
+  { id: 'godfrey', name: 'Godfrey', stat: 'gunner', fee: 180, wage: 15, look: { shirt: '#5a2a2a', hair: '#6a6a6a', skin: '#d8a878' }, line: 'Three sloops? Then I want three bombards.' },
+  { id: 'maud', name: 'Maud', stat: 'lookout', fee: 120, wage: 10, look: { shirt: '#4a6a4a', hair: '#8a4a22', skin: '#f0c8a0' }, line: 'I see a squall on the water long before it hits you.' },
+  { id: 'piers', name: 'Piers', stat: 'sailing', fee: 140, wage: 12, look: { shirt: '#2a4a6a', hair: '#c8a060', skin: '#e8b890' }, line: 'Reef the sail before the gust, not after. That is all sailing is.' },
+  { id: 'joan', name: 'Joan', stat: 'helm', fee: 150, wage: 13, look: { shirt: '#6a4a2a', hair: '#2a1a10', skin: '#d0a070' }, line: 'I held a cog off the rocks in a gale. I can hold yours.' },
+  { id: 'wat', name: 'Wat', stat: 'rowing', fee: 105, wage: 9, look: { shirt: '#5a5a4a', hair: '#4a3a2a', skin: '#c89868' }, line: 'Row into the wind all day. Pay me in ale.' },
 ];
 
 export function crewById(id: string): CrewData | undefined {

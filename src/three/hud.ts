@@ -113,7 +113,7 @@ export class Hud {
         ['D', '&rarr;', 'Right oar'],
         ['Shift', '', 'Tap to burst (2x)'],
         ['J', '', 'Fish when stopped'],
-        ['X', '', 'Throw cheapest catch back'],
+        ['X', '', 'Throw back cheapest catch, or stop fishing'],
         ['F', '', 'Hold 10 s: patch hull (hammer)'],
         ['M', '', 'Sound on / off'],
       ])}

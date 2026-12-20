@@ -128,6 +128,8 @@ export interface Pirate {
   speed: number;
   /** Cannon range in px. */
   range: number;
+  /** Sloops hunting together on this beat (default 1), spread a little north and south. */
+  count?: number;
 }
 
 /**
@@ -223,7 +225,22 @@ export interface VolcanoBombs {
   every: [number, number];
 }
 
-export type Hazard = VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+/**
+ * A squally stretch of sea: every so often a gust comes down out of nowhere and
+ * shoves the boat sideways for a few seconds. You see it coming as a dark patch of
+ * ruffled water racing across the sea toward you, and hear it whistle.
+ */
+export interface GustZone {
+  kind: 'gust';
+  y0: number;
+  y1: number;
+  /** Seconds between gusts. */
+  every: [number, number];
+  /** How hard a gust shoves the boat at its peak, px/s. */
+  strength: number;
+}
+
+export type Hazard = GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -315,6 +332,16 @@ const PICKUPS_5: Pickup[] = [
   { id: 'l5-crate-c', kind: 'crate', x: 1200, y: 2500 },
   // A torn map in the ash-grey water: it marks a hoard on Brimstone Isle.
   { id: 'l5-bottle', kind: 'bottle', x: 260, y: 5300, map: 'map-5' },
+];
+
+const PICKUPS_6: Pickup[] = [
+  { id: 'l6-crate-a', kind: 'crate', x: 500, y: 9800 },
+  { id: 'l6-barrel-a', kind: 'barrel', x: 1350, y: 8600 },
+  { id: 'l6-crate-b', kind: 'crate', x: 300, y: 6500 },
+  { id: 'l6-barrel-b', kind: 'barrel', x: 1250, y: 4700 },
+  { id: 'l6-crate-c', kind: 'crate', x: 700, y: 2700 },
+  // Blown out to sea from Gale Head: a torn map of the headland.
+  { id: 'l6-bottle', kind: 'bottle', x: 1550, y: 5900, map: 'map-6' },
 ];
 
 export const LEGS: LegData[] = [
@@ -575,5 +602,62 @@ export const LEGS: LegData[] = [
       { kind: 'vent', radius: 80, every: [5, 8.5], vents: [{ x: 420, y: 1900 }, { x: 1150, y: 2100 }, { x: 800, y: 1450 }, { x: 1350, y: 1200 }] },
     ],
     randomWaveEvery: [7, 10.5],
+  },
+  {
+    id: 6,
+    width: 1800,
+    height: 11400,
+    start: { x: 900, y: 11200 },
+    islandId: 6,
+    island: { x: 540, y: 160 },
+    from: 'Brimstone Isle',
+    brief: 'North to Gale Head: squalls that throw you onto the rocks, waterspouts, and pirates hunting in packs.',
+    // Another modest step up from leg 5 in swell size and frequency.
+    waves: { height: 3.1, damage: 2, bigShare: 0.72 },
+    randomStorms: true,
+    fog: { y0: 4300, y1: 5000 },
+    pickups: PICKUPS_6,
+    hazards: [
+      // Rocks round Gale Head; the way in is from the south.
+      { kind: 'rocks', rocks: [{ x: 1451, y: 417, r: 17 }, { x: 1409, y: 538, r: 11 }, { x: 1335, y: 645, r: 13 }, { x: 1232, y: 733, r: 12 }, { x: 1108, y: 794, r: 14 }, { x: 692, y: 794, r: 18 }, { x: 568, y: 733, r: 18 }, { x: 465, y: 645, r: 12 }, { x: 391, y: 538, r: 15 }, { x: 349, y: 417, r: 11 }] },
+      // Rocks scattered all down the crossing (stefanos wanted more).
+      { kind: 'rocks', rocks: [{ x: 1109, y: 9249, r: 11 }, { x: 380, y: 9574, r: 19 }, { x: 745, y: 8863, r: 22 }, { x: 895, y: 9475, r: 14 }, { x: 520, y: 8688, r: 17 }, { x: 101, y: 8789, r: 19 }, { x: 1013, y: 8571, r: 13 }, { x: 1429, y: 9160, r: 16 }, { x: 399, y: 5095, r: 13 }, { x: 699, y: 5304, r: 21 }, { x: 110, y: 5974, r: 18 }, { x: 1498, y: 5825, r: 18 }, { x: 559, y: 5815, r: 15 }, { x: 1139, y: 5686, r: 14 }, { x: 1191, y: 5252, r: 21 }, { x: 155, y: 5245, r: 21 }, { x: 145, y: 2413, r: 18 }, { x: 1647, y: 1386, r: 12 }, { x: 552, y: 2081, r: 16 }, { x: 1104, y: 1534, r: 18 }, { x: 706, y: 2479, r: 16 }, { x: 698, y: 1617, r: 15 }, { x: 1546, y: 1964, r: 11 }, { x: 478, y: 1329, r: 18 }, { x: 965, y: 1779, r: 21 }, { x: 1682, y: 2552, r: 21 }] },
+      // 1. Out of the calm water, a current curling west.
+      { kind: 'current', y: 9950, height: 250, dx: -1, dy: 0.1, strength: 38, bend: { amp: 180, len: 1600, phase: 0.4 } },
+      { kind: 'wave', triggerY: 9650, from: 'east', speed: 72 },
+      // 2. The first pirate pack: three sloops on one beat, and they hunt together.
+      { kind: 'pirate', y: 9000, x0: 150, x1: 1650, speed: 42, range: 440, count: 3 },
+      // 3. Two waterspouts wander across the way.
+      { kind: 'spout', x: 500, y: 8250, radius: 230, speed: 36, x0: 150, x1: 1000 },
+      { kind: 'spout', x: 1300, y: 7950, radius: 210, speed: 30, x0: 850, x1: 1650 },
+      // 4. The first squalls: gusts shove you sideways among the rocks.
+      { kind: 'gust', y0: 6900, y1: 7700, every: [4, 7], strength: 72 },
+      { kind: 'rocks', rocks: [{ x: 1286, y: 6945, r: 21 }, { x: 792, y: 7180, r: 18 }, { x: 858, y: 7031, r: 13 }, { x: 1154, y: 6915, r: 16 }, { x: 229, y: 7331, r: 12 }, { x: 892, y: 7304, r: 11 }, { x: 1001, y: 7015, r: 17 }, { x: 779, y: 7412, r: 22 }, { x: 209, y: 7187, r: 12 }, { x: 1371, y: 7160, r: 15 }, { x: 1612, y: 7160, r: 14 }, { x: 816, y: 6919, r: 11 }, { x: 1486, y: 7264, r: 22 }, { x: 82, y: 6946, r: 15 }, { x: 631, y: 6955, r: 17 }, { x: 1533, y: 7513, r: 11 }, { x: 308, y: 7513, r: 14 }, { x: 87, y: 7698, r: 22 }, { x: 604, y: 7213, r: 18 }, { x: 944, y: 7466, r: 16 }, { x: 1165, y: 7431, r: 22 }, { x: 185, y: 7058, r: 18 }] },
+      { kind: 'wave', triggerY: 7450, from: 'west', speed: 76 },
+      // Heavy seas: only a cog or bigger rides them.
+      { kind: 'roughsea', y0: 6300, y1: 6750, every: [3, 5], rating: 6 },
+      // 5. The second pack.
+      { kind: 'pirate', y: 5650, x0: 200, x1: 1600, speed: 44, range: 460, count: 3 },
+      { kind: 'sharks', x: 420, y: 5250, radius: 340, count: 5 },
+      // Two whirlpools either side of the way, between the pack and the fog.
+      { kind: 'whirlpool', x: 1350, y: 5150, radius: 200, core: 16, pull: 84 },
+      { kind: 'whirlpool', x: 650, y: 4800, radius: 190, core: 15, pull: 80 },
+      // 6. In the fog a siren sings, and you hear the gulls of Gale Head far off.
+      { kind: 'siren', x: 1320, y: 4650, radius: 320 },
+      { kind: 'wave', triggerY: 4900, from: 'north', speed: 72 },
+      // 7. The Teeth: harder squalls through a thick field of rocks.
+      { kind: 'gust', y0: 3300, y1: 4250, every: [3.5, 6], strength: 88 },
+      { kind: 'rocks', rocks: [{ x: 1704, y: 3716, r: 14 }, { x: 930, y: 3398, r: 20 }, { x: 905, y: 3690, r: 12 }, { x: 1270, y: 3871, r: 11 }, { x: 1392, y: 3559, r: 22 }, { x: 1299, y: 3999, r: 17 }, { x: 1136, y: 3809, r: 17 }, { x: 1473, y: 3968, r: 21 }, { x: 571, y: 3342, r: 17 }, { x: 526, y: 3822, r: 11 }, { x: 1345, y: 4145, r: 20 }, { x: 1209, y: 3561, r: 18 }, { x: 544, y: 3660, r: 14 }, { x: 1113, y: 3949, r: 21 }, { x: 1695, y: 3918, r: 11 }, { x: 1587, y: 3418, r: 11 }, { x: 406, y: 3950, r: 18 }, { x: 1710, y: 4112, r: 14 }, { x: 597, y: 3484, r: 15 }, { x: 234, y: 4063, r: 18 }, { x: 742, y: 3508, r: 12 }, { x: 944, y: 4187, r: 16 }, { x: 1394, y: 3725, r: 22 }, { x: 853, y: 3587, r: 18 }, { x: 773, y: 4125, r: 20 }, { x: 992, y: 4026, r: 19 }] },
+      { kind: 'spout', x: 900, y: 2950, radius: 240, speed: 40, x0: 200, x1: 1600 },
+      // A storm cell somewhere on the way (it moves and resizes every crossing).
+      { kind: 'stormcell', x: 500, y: 6000, radius: 900, speed: 10 },
+      // 8. The last pack guards the way in.
+      { kind: 'pirate', y: 2300, x0: 200, x1: 1600, speed: 46, range: 460, count: 3 },
+      { kind: 'wave', triggerY: 2600, from: 'east', speed: 78 },
+      { kind: 'whirlpool', x: 1300, y: 1800, radius: 210, core: 16, pull: 86 },
+      // 9. A head current off the point.
+      { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 30, x0: 300, x1: 1700, bend: { amp: 140, len: 1500, phase: 1.3 } },
+    ],
+    randomWaveEvery: [6.5, 10],
   },
 ];

@@ -16,6 +16,8 @@ import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
 import { NorthSea } from './northsea';
 import { FireSea } from './firesea';
+import { WindSea } from './windsea';
+import { Gulls } from './gulls';
 import { DayNight, daylight, setTimeOfDay } from './daynight';
 import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -136,6 +138,10 @@ class Game {
   /** Ice, waterspouts and kelp on the cold northern crossing. */
   private north = new NorthSea();
   private fire = new FireSea();
+  /** Gusts of wind that shove the boat about. */
+  private wind = new WindSea();
+  /** Pods of gulls over a big fish feeding at the surface. */
+  private gulls = new Gulls();
   private rain = rainDrops();
   private storm = false;
   private flash = 0;
@@ -381,6 +387,8 @@ class Game {
     this.rockFoam.push(...this.life.load(leg, add));
     this.rockFoam.push(...this.north.load(leg, add));
     this.fire.load(leg, add, this.scene);
+    this.wind.load(leg, add);
+    this.gulls.load(leg.width, add);
     this.setWeather(leg.weather ?? 'clear', leg.cold ?? false);
     this.islandGroup = island(isle);
     this.islandGroup.position.set(leg.island.x * S, 0, leg.island.y * S);
@@ -540,6 +548,8 @@ class Game {
     this.life.reset();
     this.north.reset();
     this.fire.reset();
+    this.wind.reset();
+    this.gulls.reset();
     this.rough = null;
     for (const q of this.squids) q.rest = 0;
     if (this.deep.active) {
@@ -721,6 +731,8 @@ class Game {
           life: this.life.marks(),
           north: this.north.marks(),
           fire: this.fire.marks(),
+          wind: this.wind.marks(),
+          gulls: this.gulls.marks(),
         },
         this.elapsed,
       );
@@ -1393,16 +1405,19 @@ class Game {
       return;
     }
     this.boat.setFishing(true);
-    // Island shallows only hold crabs and small fish; the big ones are out in the ocean.
-    const shallows = Math.hypot(this.pos.x - (this.leg.island.x + 120), this.pos.y - (this.leg.island.y + 68)) < SHALLOWS_RANGE;
+    // Island shallows hold crabs, small fish and the odd bass; tuna and sharks are out in the ocean.
+    const shallows = this.inShallows();
+    // Under a pod of gulls the big fish they're following takes the hook.
+    const forced = shallows ? null : this.gulls.take(this.pos.x, this.pos.y);
     const baited = this.save.bait > 0;
     if (baited) {
       this.save.bait--;
       writeSave(this.save);
     }
-    if (shallows) this.hud.showBanner('Shallow water: only crabs and small fish here', 1800);
+    if (forced) this.hud.showBanner('Cast under the gulls. Something big is down there!', 1800);
+    else if (shallows) this.hud.showBanner('Shallow water: crabs, small fish, the odd bass', 1800);
     else if (baited) this.hud.showBanner(`Baited hook. ${this.save.bait} bait left`, 1600);
-    this.fishing = new Fishing(shallows ? 'island' : 'sea', { baited, gear: this.save.gear }, (r) => {
+    this.fishing = new Fishing(shallows ? 'island' : 'sea', { baited, gear: this.save.gear, forced: forced ?? undefined }, (r) => {
       this.fishing = null;
       this.boat.setFishing(false);
       if (r.shark && this.state === 'sailing') {
@@ -1416,6 +1431,11 @@ class Game {
       this.save.stats.fish += 1;
       writeSave(this.save);
     });
+  }
+
+  /** Island shallows: no tuna or sharks there, and no gulls over big fish. */
+  private inShallows(): boolean {
+    return Math.hypot(this.pos.x - (this.leg.island.x + 120), this.pos.y - (this.leg.island.y + 68)) < SHALLOWS_RANGE;
   }
 
   /** X: toss the cheapest catch overboard to make room. */
@@ -1725,6 +1745,8 @@ class Game {
     this.life.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.north.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.fire.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
+    this.wind.tick(dt, this.elapsed, this.sea, this.lifeHost);
+    this.gulls.tick(dt, this.elapsed, this.sea, this.lifeHost, !this.inShallows());
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
@@ -1795,6 +1817,8 @@ class Game {
       this.life.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.north.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.fire.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
+      this.wind.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
+      this.gulls.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, !this.inShallows());
       this.syncBoat(1 / 30);
       this.updateCamera(1 / 30);
     }
