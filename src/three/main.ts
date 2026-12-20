@@ -25,13 +25,15 @@ import { SeaLife, type LifeHost } from './creatures';
 import { NorthSea } from './northsea';
 import { FireSea } from './firesea';
 import { WindSea } from './windsea';
+import { HailSea } from './hail';
+import { excursionById, type Excursion } from '../data/excursions';
 import { WarmSea } from './warmsea';
 import { Gulls } from './gulls';
 import { DayNight, daylight, setTimeOfDay } from './daynight';
 import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
-import { ISLE_TILE, S, adrift, cliffWall, gorgeWalls, cloudLayer, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
+import { ISLE_TILE, S, adrift, cliffWall, gorgeWalls, cloudLayer, clouds, flotsam, giantClam, island, islet, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
 // Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
@@ -91,6 +93,8 @@ interface Wave {
   swell: Swell;
   /** Heavy-sea swell: boats below this grade ship water even head-on. */
   rating?: number;
+  /** Planks it stoves in side-on (leg 10's three monster rogues), instead of the usual. */
+  planks?: number;
 }
 
 // Shared soft round sprite for wake foam and spray.
@@ -154,6 +158,7 @@ class Game {
   private fire = new FireSea();
   /** Gusts of wind that shove the boat about. */
   private wind = new WindSea();
+  private hail = new HailSea();
   /** Swordfish that charge the boat (leg 9). */
   private warm = new WarmSea();
   private enc!: Encounters;
@@ -243,6 +248,10 @@ class Game {
   private mode: 'sea' | 'island' | 'cave' = 'sea';
   /** The treasure quest from Hy-Brasil: rowing out to the crevice's cave, or home again after. */
   private quest: { stage: 'out' | 'home'; h: Gorge } | null = null;
+  /** An excursion from the island (data/excursions.ts): rowing out to its islet, or home with the prize. */
+  private trip: { ex: Excursion; stage: 'out' | 'home' } | null = null;
+  /** The prize waiting on the islet, until you row up and take it. */
+  private tripPrize: THREE.Object3D | null = null;
   private caveMode!: CaveMode;
   private isleMode: IslandMode;
   private fishing: Fishing | null = null;
@@ -285,7 +294,13 @@ class Game {
     this.scene.add(this.water.mesh, this.boat.root);
     this.boat.onDip = (p, k) => this.bladeSplash(p, k);
 
-    this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), fishOut: (id) => this.fishAround(id), title: () => this.toTitle(), quest: () => this.startQuest() });
+    this.isleMode = new IslandMode(this.renderer, {
+      sail: (id) => this.sailFromIsland(id),
+      fishOut: (id) => this.fishAround(id),
+      title: () => this.toTitle(),
+      quest: () => this.startQuest(),
+      trip: (id) => this.startTrip(id),
+    });
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
@@ -349,7 +364,7 @@ class Game {
 
   // ------------------------------------------------------------- setup
 
-  private loadLeg(id: number): void {
+  private loadLeg(id: number, ex?: Excursion): void {
     for (const o of this.legObjects) this.scene.remove(o);
     this.legObjects = [];
     this.squids = [];
@@ -364,9 +379,15 @@ class Game {
     this.flotsam = [];
     this.rockFoam = [];
     this.sea = new SeaState();
-    const leg = LEGS.find((l) => l.id === id);
-    if (!leg) throw new Error(`No leg ${id}`);
+    const base = LEGS.find((l) => l.id === id);
+    if (!base) throw new Error(`No leg ${id}`);
+    // An excursion lays its own hazards (and its islet) over the waters round the island.
+    // Rocks that would sit on the islet's beach are cleared away.
+    const clearOf = (hs: LegData['hazards']) =>
+      hs.map((h) => (ex && h.kind === 'rocks' ? { ...h, rocks: h.rocks.filter((r) => Math.hypot(r.x - ex.target.x, r.y - ex.target.y) > r.r + ex.target.r + 60) } : h));
+    const leg: LegData = ex ? { ...base, hazards: [...clearOf(base.hazards), { kind: 'islet', ...ex.target }, ...clearOf(ex.hazards)] } : base;
     this.leg = leg;
+    this.tripPrize = null;
     const isle = ISLANDS.find((i) => i.id === leg.islandId);
     if (!isle) throw new Error(`No island ${leg.islandId}`);
     this.isle = isle;
@@ -388,6 +409,20 @@ class Game {
         }
       } else if (h.kind === 'gorge') {
         add(gorgeWalls(h));
+      } else if (h.kind === 'islet') {
+        const g = islet(h.r * S, h.look, seed++);
+        g.position.set(h.x * S, 0, h.y * S);
+        add(g);
+        const foam = g.getObjectByName('foam');
+        if (foam) this.rockFoam.push(foam);
+        // The prize, on the shore facing the way you come in.
+        if (ex && this.save.trips?.[ex.id] === undefined) {
+          const prize = ex.giver === 'fisher' ? giantClam() : wedgedChest();
+          prize.position.set(h.x * S, 0.4, (h.y - h.r * 0.7) * S);
+          prize.scale.setScalar(ex.giver === 'fisher' ? 1 : 1.3);
+          add(prize);
+          this.tripPrize = prize;
+        }
       } else if (h.kind === 'whirlpool') {
         this.sea.whirls.push({ x: h.x * S, z: h.y * S, radius: h.radius * S * 0.95, depth: 3.2 });
       } else if (h.kind === 'current') {
@@ -450,6 +485,7 @@ class Game {
     this.rockFoam.push(...this.north.load(leg, add));
     this.fire.load(leg, add, this.scene);
     this.wind.load(leg, add);
+    this.hail.load(leg, add, this.scene);
     this.warm.load(leg, add);
     this.gulls.load(leg.width, add);
     this.setWeather(leg.weather ?? 'clear', leg.cold ?? false);
@@ -629,6 +665,10 @@ class Game {
 
   /** The crossing's chance encounters: as the forecaster foretold them, or rolled now. */
   private rollEncounters(): void {
+    if (this.trip?.ex.serpent && this.trip.stage === 'out') {
+      const t = this.trip.ex.target;
+      return this.enc.plan(this.leg, null, { x: t.x, y: t.y, r: this.trip.ex.serpent });
+    }
     if (this.homeWaters) return this.enc.plan(this.leg, null);
     this.save = loadSave() ?? this.save;
     const omens = this.save.omens?.leg === this.leg.id ? this.save.omens : rollOmens(this.leg);
@@ -668,6 +708,7 @@ class Game {
     this.north.reset();
     this.fire.reset();
     this.wind.reset();
+    this.hail.reset();
     this.warm.reset();
     this.gulls.reset();
     this.rough = null;
@@ -964,10 +1005,10 @@ class Game {
           heading: this.heading,
           home: bearing,
           leg: this.leg,
-          cells: this.cells.map((c) => ({ x: c.x, y: c.y, radius: c.h.radius })),
-          loot: this.cliffLoot.map((c) => c.h.loot),
+          cells: [...this.cells.map((c) => ({ x: c.x, y: c.y, radius: c.h.radius })), ...this.hail.marks().storms],
+          loot: [...this.cliffLoot.map((c) => c.h.loot), ...(this.trip?.stage === 'out' ? [this.trip.ex.target] : [])],
           adrift: this.adrift.map((a) => a.p),
-          islandName: this.quest?.stage === 'out' ? "the Devil's Crevice" : this.isle.name,
+          islandName: this.quest?.stage === 'out' ? "the Devil's Crevice" : this.trip?.stage === 'out' ? this.trip.ex.place : this.isle.name,
           far: this.save.lighthouse === this.leg.id,
           life: this.life.marks(),
           north: this.north.marks(),
@@ -985,7 +1026,7 @@ class Game {
     // Night falls over whatever the weather is doing; a lantern hangs over the boat.
     const lamp = this.boat.root.position.clone().add(new THREE.Vector3(0, 2.2, 0));
     this.dayNight.apply(this.camera, this.state === 'title' ? null : lamp, this.storm);
-    post(this.renderer).setMood(this.storm ? 1 : 0, 1 - daylight().day);
+    post(this.renderer).setMood(Math.max(this.storm ? 1 : 0, this.hail.depth() * 0.8), 1 - daylight().day);
     post(this.renderer).render(this.scene, this.camera);
     this.dayNight.restore();
   }
@@ -1120,6 +1161,9 @@ class Game {
         }
       } else if (h.kind === 'rocks') {
         for (const r of h.rocks) this.bumpRock(r);
+      } else if (h.kind === 'islet') {
+        // Run up on the sand: it stops you, it doesn't hole you.
+        this.bumpRock(h, false);
       } else if (h.kind === 'squid') {
         const sq = this.squids.find((q) => q.h === h);
         if (!sq) continue;
@@ -1141,7 +1185,7 @@ class Game {
       } else if (h.kind === 'wave') {
         if (!this.firedWaves.has(h) && this.pos.y < h.triggerY + (this.outfit.lookout ? 260 : 0)) {
           this.firedWaves.add(h);
-          this.spawnWave(h.from, h.speed, h.strength ?? 1);
+          this.spawnWave(h.from, h.speed, h.strength ?? 1, undefined, h.far, h.planks);
           this.queueSet(h.from, h.speed, h.strength ?? 1, (h.count ?? 1) - 1, h.gap ?? 3.5);
         }
       }
@@ -1221,7 +1265,7 @@ class Game {
   }
 
   /** Bounce off a rock, and lose a plank unless just hit. */
-  private bumpRock(r: { x: number; y: number; r: number }): void {
+  private bumpRock(r: { x: number; y: number; r: number }, hurts = true): void {
     const dx = this.pos.x - r.x;
     const dy = this.pos.y - r.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -1235,7 +1279,7 @@ class Game {
       this.vel.x -= 1.6 * vn * nx;
       this.vel.y -= 1.6 * vn * ny;
     }
-    if (this.invulnerable <= 0) this.damage(1);
+    if (hurts && this.invulnerable <= 0) this.damage(1);
   }
 
   /** Queue `more` waves after the one just spawned, `gap` seconds apart, and say a set is coming. */
@@ -1254,9 +1298,9 @@ class Game {
     });
   }
 
-  private spawnWave(from: 'east' | 'west' | 'north' | 'south', speed: number, strength: number, rating?: number): void {
-    // Waves start just inside the fog so the player sees them coming.
-    const start = 420;
+  private spawnWave(from: 'east' | 'west' | 'north' | 'south', speed: number, strength: number, rating?: number, far?: number, planks?: number): void {
+    // Waves start just inside the fog so the player sees them coming (a monster forms far off).
+    const start = far ?? 420;
     const half = 900;
     // The cliffs of the crevice shelter you from the side: a sea can only run up the
     // channel behind you (stefanos).
@@ -1271,12 +1315,12 @@ class Game {
     // The wave is a ridge in the sea surface itself (see water.ts).
     const swell: Swell = { dx: w.dx, dz: w.dy, pos: 0, amp: 0 };
     this.sea.swells.push(swell);
-    this.waves.push({ ...w, swell, rating });
+    this.waves.push({ ...w, swell, rating, planks });
     // Say where it comes from, relative to the bow, so the player can turn into it.
     const bearing = Math.atan2(-w.dx, w.dy) - this.heading;
     const rel = Math.atan2(Math.sin(bearing), Math.cos(bearing));
     const where = Math.abs(rel) < Math.PI / 4 ? 'ahead' : Math.abs(rel) > (3 * Math.PI) / 4 ? 'behind' : rel > 0 ? 'on your right' : 'on your left';
-    this.hud.showBanner(strength > 1.2 ? `Rogue wave ${where}! Bow into it!` : strength >= 1 ? `Big wave ${where}! Turn into it!` : `Swell ${where}`, 2400);
+    this.hud.showBanner(far ? `A monstrous rogue wave is building far off ${where}! Get your bow into it!` : strength > 1.2 ? `Rogue wave ${where}! Bow into it!` : strength >= 1 ? `Big wave ${where}! Turn into it!` : `Swell ${where}`, 2400);
     audio.sfx('waveWarn', { strength: strength >= 1 ? 1 : 0.6, pan: Math.sin(rel) * 0.7 });
   }
 
@@ -1311,10 +1355,11 @@ class Game {
           this.damage(big.damage);
           if (this.hull > 0) this.hud.showBanner('Swamped! She is too small for these seas.', 2200);
         }
-        this.vel.x += w.dx * 40 * PACE * w.strength * big.damage;
-        this.vel.y += w.dy * 40 * PACE * w.strength * big.damage;
-        this.roll += (w.dx || w.dy) * 0.6 * sideOn * w.strength;
-        this.shake = 0.5 + sideOn * w.strength;
+        const ws = Math.min(2.4, w.strength);
+        this.vel.x += w.dx * 40 * PACE * ws * big.damage;
+        this.vel.y += w.dy * 40 * PACE * ws * big.damage;
+        this.roll += (w.dx || w.dy) * 0.6 * sideOn * ws;
+        this.shake = 0.5 + sideOn * ws;
         this.splash(14);
         audio.sfx('waveHit', { strength: 0.5 + 0.5 * sideOn * w.strength });
         // Taking a wave side-on (more than about 30 degrees off the bow or stern) cracks a plank.
@@ -1322,7 +1367,7 @@ class Game {
         // several planks, and even bow-on they break over a little boat.
         const rogue = w.strength > 1.2;
         if (sideOn > 0.5 && this.invulnerable <= 0) {
-          this.damage(rogue ? Math.ceil(big.damage * w.strength) + (grade <= 3 ? 1 : 0) : big.damage);
+          this.damage(w.planks ?? (rogue ? Math.ceil(big.damage * w.strength) + (grade <= 3 ? 1 : 0) : big.damage));
           if (this.hull > 0) this.hud.showBanner(rogue ? 'The rogue wave caught you side-on! Planks stove in.' : 'Hit side-on! The hull took damage. Face the waves.', 2200);
         } else if (rogue && grade <= 4 && this.invulnerable <= 0) {
           this.damage(big.damage);
@@ -1342,7 +1387,7 @@ class Game {
         }
       }
     }
-    this.waves = this.waves.filter((w) => w.age < 20);
+    this.waves = this.waves.filter((w) => w.age < (w.planks ? 34 : 20));
     this.sea.swells = this.waves.map((w) => w.swell);
   }
 
@@ -1778,13 +1823,55 @@ class Game {
   }
 
   private endQuest(): void {
+    this.trip = null;
     if (!this.quest) return;
     this.quest = null;
     this.hud.setRoute(this.leg.from, this.isle.name);
   }
 
+  /**
+   * An excursion (stefanos): row out from the island to the islet named by the
+   * governor (or Antillia's clam fisher), take what's there, and row it home.
+   */
+  private startTrip(id: string): void {
+    const ex = excursionById(id);
+    if (!ex) return;
+    this.trip = { ex, stage: 'out' };
+    this.fishAround(ex.island, ex);
+    this.hud.setRoute(this.isle.name, ex.place[0].toUpperCase() + ex.place.slice(1));
+    window.setTimeout(() => this.trip && this.state === 'sailing' && this.hud.showBanner(`To ${ex.place}! Follow the compass.`, 4200), 3800);
+  }
+
+  /** Reached the islet: take the prize aboard, then the compass points home. */
+  private tickTrip(): void {
+    const tr = this.trip;
+    if (!tr || tr.stage !== 'out' || this.state !== 'sailing') return;
+    const t = tr.ex.target;
+    if (Math.hypot(this.pos.x - t.x, this.pos.y - t.y) > t.r + 45) return;
+    tr.stage = 'home';
+    this.save = loadSave() ?? this.save;
+    this.save.trips = { ...(this.save.trips ?? {}), [tr.ex.id]: this.save.trips?.[tr.ex.id] ?? 'got' };
+    writeSave(this.save);
+    if (this.tripPrize) {
+      this.scene.remove(this.tripPrize);
+      this.tripPrize = null;
+    }
+    audio.sfx('treasure');
+    this.hud.setRoute(tr.ex.place[0].toUpperCase() + tr.ex.place.slice(1), this.isle.name);
+    const who = tr.ex.giver === 'governor' ? 'the governor' : 'the fisher';
+    this.hud.showBanner(`You have ${tr.ex.prize}! Row it home to ${this.isle.name} and take it to ${who}.`, 4600);
+    noteCloseCall(this.save.journal, `Took ${tr.ex.prize} from ${tr.ex.place}`, tr.ex.place);
+    writeSave(this.save);
+  }
+
   /** Where the compass points on the quest: the crevice's mouth, then down it to the cave. */
   private questTarget(): { x: number; y: number; left: number; total: number } | null {
+    const tr = this.trip;
+    if (tr?.stage === 'out') {
+      const t = tr.ex.target;
+      const from = this.homeWaters ?? this.leg.start;
+      return { x: t.x, y: t.y, left: Math.hypot(t.x - this.pos.x, t.y - this.pos.y), total: Math.hypot(t.x - from.x, t.y - from.y) };
+    }
     const q = this.quest;
     if (!q || q.stage !== 'out') return null;
     const h = q.h;
@@ -1832,13 +1919,14 @@ class Game {
   }
 
   /** Row out from an island you have reached to fish round it, without starting the next leg. */
-  private fishAround(islandId: number): void {
+  private fishAround(islandId: number, ex?: Excursion): void {
     const leg = LEGS.find((l) => l.islandId === islandId);
     if (!leg) return;
+    if (!ex) this.trip = null;
     this.isleMode.leave();
     this.mode = 'sea';
     this.save = loadSave() ?? freshSave();
-    this.loadLeg(leg.id);
+    this.loadLeg(leg.id, ex);
     // Just off the beach where the boat was pulled up, nudged clear of any rock.
     const isle = this.isle;
     const tile = ISLE_TILE / S;
@@ -1928,6 +2016,7 @@ class Game {
   }
 
   private tickEncounters(dt: number): void {
+    this.tickTrip();
     this.enc.tick(dt, this.elapsed, this.sea, this.encHost, 1 - daylight().day, this.fogAmt);
     // A HARPOON button on touch screens while a serpent is up.
     const want = isTouch && this.enc.serpentUp() && this.state === 'sailing';
@@ -2275,6 +2364,7 @@ class Game {
     this.north.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.fire.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.wind.tick(dt, this.elapsed, this.sea, this.lifeHost);
+    this.hail.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.warm.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.gulls.tick(dt, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
     this.tickEncounters(dt);
@@ -2349,6 +2439,7 @@ class Game {
       this.north.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.fire.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.wind.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
+      this.hail.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.warm.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.gulls.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
       this.tickEncounters(1 / 30);

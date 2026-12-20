@@ -48,6 +48,8 @@ export interface BandSpec {
 }
 
 const SWELL_WIDTH = 7;
+/** Swells taller than this (m) get proportionally broader. */
+const SWELL_BROAD = 22;
 
 export class SeaState {
   swells: Swell[] = [];
@@ -67,7 +69,7 @@ export function waveHeight(x: number, z: number, t: number, sea?: SeaState): num
   if (sea) {
     for (const s of sea.swells) {
       const d = x * s.dx + z * s.dz - s.pos;
-      h += swellProfile(d) * s.amp;
+      h += swellProfile(d, s.amp) * s.amp;
     }
     for (const w of sea.whirls) {
       const r = Math.hypot(x - w.x, z - w.z);
@@ -78,8 +80,9 @@ export function waveHeight(x: number, z: number, t: number, sea?: SeaState): num
 }
 
 /** Steep front (positive d is ahead of the crest), long gentle back. */
-function swellProfile(d: number): number {
-  const w = d > 0 ? SWELL_WIDTH * 0.55 : SWELL_WIDTH * 1.6;
+function swellProfile(d: number, amp = 0): number {
+  // A monster wave is broader too, so it rises as a hill of water, not a wall.
+  const w = (d > 0 ? SWELL_WIDTH * 0.55 : SWELL_WIDTH * 1.6) * Math.max(1, amp / SWELL_BROAD);
   return Math.exp(-(d * d) / (w * w));
 }
 
@@ -147,7 +150,7 @@ export class Water {
           if (i >= uSwellCount) break;
           vec4 s = uSwells[i];
           float d = dot(p, s.xy) - s.z;
-          float w = d > 0.0 ? ${(SWELL_WIDTH * 0.55).toFixed(3)} : ${(SWELL_WIDTH * 1.6).toFixed(3)};
+          float w = (d > 0.0 ? ${(SWELL_WIDTH * 0.55).toFixed(3)} : ${(SWELL_WIDTH * 1.6).toFixed(3)}) * max(1.0, s.w / ${SWELL_BROAD.toFixed(1)});
           float e = exp(-(d * d) / (w * w));
           h += e * s.w;
           g += s.xy * (-2.0 * d / (w * w)) * e * s.w;

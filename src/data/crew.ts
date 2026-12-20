@@ -71,6 +71,12 @@ export const CREW: CrewData[] = [
   { id: 'duarte', name: 'Duarte', stat: 'rowing', fee: 140, wage: 12, look: { shirt: '#6a5a2a', hair: '#3a2a1a', skin: '#a87040' }, line: 'Weed grips the oars. My arms grip harder.' },
   { id: 'filipa', name: 'Filipa', stat: 'carpenter', fee: 150, wage: 13, look: { shirt: '#5a3a6a', hair: '#4a2a1a', skin: '#d8a070' }, line: 'A bill through the planks? I have plugged worse.' },
   { id: 'bartolomeu', name: 'Bartolomeu', stat: 'sailing', fee: 185, wage: 15, look: { shirt: '#2a3a6a', hair: '#8a8a8a', skin: '#c08a55' }, line: 'I will round any cape you like. Even the one at the end of the world.' },
+  // Frisland tavern: northmen who fish the ice edge.
+  { id: 'snorri', name: 'Snorri', stat: 'helm', fee: 200, wage: 17, look: { shirt: '#4a5a6a', hair: '#c8a060', skin: '#f0d0b0' }, line: 'I have steered between glaciers. Your little whirlpools do not scare me.' },
+  { id: 'hallveig', name: 'Hallveig', stat: 'lookout', fee: 170, wage: 14, look: { shirt: '#6a4a3a', hair: '#e0c890', skin: '#f4d8c0' }, line: 'A rogue wave shows itself a league off, if you know how to look.' },
+  { id: 'torvald', name: 'Torvald', stat: 'rowing', fee: 150, wage: 13, look: { shirt: '#3a4a3a', hair: '#8a5a2a', skin: '#e8c0a0' }, line: 'Hail on my back, oar in my hands. I have rowed through worse.' },
+  { id: 'gisla', name: 'Gisla', stat: 'carpenter', fee: 160, wage: 14, look: { shirt: '#5a3a4a', hair: '#d0b070', skin: '#f0d0b8' }, line: 'Ice cracks planks. I mend them faster.' },
+  { id: 'ketil', name: 'Ketil', stat: 'gunner', fee: 220, wage: 18, look: { shirt: '#2a2a3a', hair: '#5a5a5a', skin: '#e0b898' }, line: 'The great pirate ships come north for the whale oil. I send them home.' },
   { id: 'fergal', name: 'Fergal', stat: 'gunner', fee: 210, wage: 17, look: { shirt: '#3a2a2a', hair: '#4a4a4a', skin: '#d8a880' }, line: 'Pirates out here are fast. My shot is faster.' },
 ];
 

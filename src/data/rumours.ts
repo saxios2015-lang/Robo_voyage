@@ -73,6 +73,14 @@ export const RUMOURS: Record<number, string[]> = {
     'You came through the weed sea? Most boats are still in it.',
     'Seven bishops founded seven cities here. Six of them are ruins now. This is the seventh.',
     'Home is not far now. East with the trade wind, they say.',
+    'North-east is Frisland. Cold sea, little whirlpools everywhere, and the wind blows you into them.',
+    'The great pirate ships hunt the road to Frisland. Not a sloop among them.',
+    'There is a hailstorm that sits over the sea out there, among the glaciers. Row round it if you can.',
+  ],
+  10: [
+    'You came through the hail? Then the sea has nothing left to show you.',
+    'The Venetian brothers drew this island on their chart. We drew them a better one.',
+    'Home is close now. Closer than it has ever been.',
   ],
 };
 

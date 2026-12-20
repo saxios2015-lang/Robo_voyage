@@ -17,6 +17,7 @@ import { controlsPanel } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { openJournal } from './journal';
+import { bounty, excursionFor, type Excursion } from '../data/excursions';
 import { RICKY_GRUMBLES, RICKY_RICH_THANKS, RICKY_THANKS, rickyBusiness } from '../data/ricky';
 import { FORECAST_PRICE, WEATHER_WISE, forecast, rollOmens } from '../data/forecast';
 import { noteCatch, noteCloseCall } from '../systems/journal';
@@ -53,9 +54,11 @@ const LOOKS: Record<Npc['kind'], Look> = {
   hermit: { shirt: '#5a5040', trousers: '#3e3628', hair: 0xe8e4da, beard: true, hairStyle: 'long', skin: 0xc89870, barefoot: true },
   // The serving women at the tavern, in bright kirtles (looks vary per woman, see wenchLook()).
   wench: { shirt: '#e09a6a', hair: 0x5a3a22, body: 'female', hairStyle: 'long', skin: 0xe8b890 },
+  // The governor: a velvet doublet, a chain of office and a grand hat.
+  governor: { shirt: '#5a1e3a', trousers: '#2a2230', hair: 0x8a8a8a, beard: true, hat: 'cap', hatColour: 0x1a1420, skin: 0xe8c0a0 },
 };
 /** How each islander stands about. */
-const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk', hermit: 'idle', wench: 'talk' };
+const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk', hermit: 'idle', wench: 'talk', governor: 'arms' };
 
 interface Interactable {
   x: number;
@@ -83,6 +86,8 @@ export interface IslandHooks {
   title: () => void;
   /** The treasure quest to the Devil's Crevice (from Hy-Brasil). */
   quest: () => void;
+  /** Row out on an excursion (data/excursions.ts) by its id. */
+  trip: (id: string) => void;
 }
 
 export class IslandMode {
@@ -348,6 +353,7 @@ export class IslandMode {
     const extras = [...this.tackleShop(isle), ...this.ricky(isle)];
     extras.push(...this.hermit(isle, [...isle.npcs, ...extras]));
     extras.push(...this.wenches(isle, [...isle.npcs, ...extras]));
+    extras.push(...this.governor(isle, [...isle.npcs, ...extras]));
     for (const npc of [...isle.npcs, ...extras]) {
       const p = new Person(npc.kind === 'wench' ? this.wenchLook(npc) : LOOKS[npc.kind]);
       p.setRest(RESTS[npc.kind]);
@@ -357,6 +363,7 @@ export class IslandMode {
       this.npcs.push({ npc, person: p });
       this.addProp(p.root);
       if (npc.kind === 'hermit') this.addProp(this.hut(npc));
+      if (npc.kind === 'governor') this.addProp(this.mansion(npc));
     }
     // Townsfolk who wander the paths and pass the time of day.
     this.folk = [];
@@ -600,7 +607,123 @@ export class IslandMode {
     ]);
   }
 
-  /** The hermit's hut: a low drystone round with a turf cone roof, his door at his back. */
+  /**
+   * The governor (stefanos): every island has one, standing at the door of his mansion
+   * near the middle of the island. He has one mission for you (data/excursions.ts).
+   */
+  private governor(isle: IslandData, taken: Npc[]): Npc[] {
+    if (!excursionFor(isle.id, 'governor')) return [];
+    const cc = 15;
+    const cr = 7;
+    let best: [number, number] | null = null;
+    let bestD = Infinity;
+    for (let r = 2; r < isle.map.length - 2; r++) {
+      for (let c = 2; c < isle.map[r].length - 2; c++) {
+        if (!this.freeTile(isle, taken, c, r, 3)) continue;
+        // Room for the mansion behind him (north), clear of the tavern walls.
+        if (![[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]].every(([dc, dr]) => isWalkable(isle.map[r + dr]?.[c + dc]) && isle.map[r + dr]?.[c + dc] !== '=')) continue;
+        if (this.lighthouseTile && Math.abs(this.lighthouseTile[0] - c) < 4 && Math.abs(this.lighthouseTile[1] - r) < 4) continue;
+        const d = Math.hypot(c - cc, (r - cr) * 1.5);
+        if (d < bestD) {
+          bestD = d;
+          best = [c, r];
+        }
+      }
+    }
+    if (!best) return [];
+    return [{ id: `governor${isle.id}`, col: best[0], row: best[1], kind: 'governor', lines: ['Governor: Hm?'] }];
+  }
+
+  /** The governor's mansion: whitewashed stone, two storeys, a red-tiled roof and a banner. */
+  private mansion(n: Npc): THREE.Group {
+    const g = new THREE.Group();
+    const { x, z } = this.tileCentre(n.col, n.row - 1);
+    const north = this.isle.climate === 'north';
+    const stone = toon(0xffffff, { map: grainTexture(north ? '#9a958a' : '#e4ddcc', 20, north ? 'mansion-grey' : 'mansion-white'), roughness: 0.95 });
+    const wood = toon(0x4a2e1a, { roughness: 0.8 });
+    const body = inked(new THREE.BoxGeometry(8, 5.2, 4.6), stone);
+    body.position.y = 2.6;
+    g.add(body);
+    // A hipped roof (a squashed four-sided pyramid), red tile or dark slate.
+    const roof = inked(new THREE.ConeGeometry(5.6, 2.4, 4), toon(north ? 0x3a3e46 : 0xa8482c, { roughness: 0.85 }));
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.05, 1, 0.62);
+    roof.position.y = 5.2 + 1.2;
+    g.add(roof);
+    // Door, steps and windows on the front (south, toward the governor).
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.1), wood);
+    door.position.set(0, 1.05, 2.31);
+    g.add(door);
+    const step = inked(new THREE.BoxGeometry(2.2, 0.3, 0.8), stone);
+    step.position.set(0, 0.15, 2.6);
+    g.add(step);
+    const glass = new THREE.MeshBasicMaterial({ color: 0x2a3440 });
+    for (const [wx, wy] of [[-2.6, 1.6], [2.6, 1.6], [-2.6, 3.8], [0, 3.8], [2.6, 3.8]]) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), glass);
+      w.position.set(wx, wy, 2.31);
+      g.add(w);
+      const sill = inked(new THREE.BoxGeometry(1.1, 0.12, 0.2), wood);
+      sill.position.set(wx, wy - 0.62, 2.36);
+      g.add(sill);
+    }
+    // A flagpole on the roof with the island's banner.
+    const pole = inked(new THREE.CylinderGeometry(0.06, 0.06, 3, 6), wood);
+    pole.position.set(0, 7.4 + 1.5, 0);
+    g.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), toon([0xb02a2a, 0x2a4ab0, 0xd8b030, 0x2a8a4a][this.isle.id % 4], { roughness: 0.9, side: THREE.DoubleSide }));
+    flag.position.set(0.8, 7.4 + 2.5, 0);
+    g.add(flag);
+    g.traverse((o) => (o.castShadow = true));
+    g.position.set(x, this.groundY(x, z), z - 1);
+    return g;
+  }
+
+  /** The governor's mission: go, then hand over what you brought back for a bounty of twice your purse. */
+  private openGovernor(): void {
+    const ex = excursionFor(this.isle.id, 'governor');
+    if (!ex) return;
+    this.openTripMenu(ex, 'The governor', `“${ex.ask}”`);
+  }
+
+  /** A menu for an excursion: set off, hand over the prize, or hear it's done. */
+  private openTripMenu(ex: Excursion, title: string, sub: string, more: MenuItem[] = []): void {
+    this.openMenu(title, sub, () => {
+      const st = this.save.trips?.[ex.id];
+      const items: MenuItem[] = [];
+      const pay = () => (ex.reward === 'double' ? `a bounty of twice the coin you hold (${bounty(ex, this.save.coin)} coin now)` : `${ex.reward} coin`);
+      if (st === 'got') {
+        items.push({
+          title: `Hand over ${ex.prize}`,
+          detail: `Paid ${pay()}.`,
+          pick: () => {
+            const coin = bounty(ex, this.save.coin);
+            earn(this.save, coin);
+            this.save.trips = { ...(this.save.trips ?? {}), [ex.id]: 'done' };
+            noteCloseCall(this.save.journal, `Handed ${ex.prize} to ${ex.giver === 'governor' ? `the governor of ${this.isle.name}` : 'the fisher'}: ${coin} coin`, this.isle.name);
+            writeSave(this.save);
+            this.refreshHud();
+            audio.sfx('treasure');
+            return ex.giver === 'governor' ? `“Splendid. As promised.” He counts out ${coin} coin.` : `“That's her! Look at the size of that pearl.” He pays you ${coin} coin.`;
+          },
+        });
+      } else if (st === 'done') {
+        items.push({ title: 'Mission done', detail: `You brought back ${ex.prize}.`, disabled: true, pick: () => undefined });
+      } else {
+        items.push({
+          title: `Row out to ${ex.place}`,
+          detail: `Bring back ${ex.prize}. Treacherous water on the way. Reward: ${pay()}. Follow the compass; row back to the beach to land.`,
+          pick: () => {
+            window.setTimeout(() => this.hooks.trip(ex.id), 50);
+            return 'close';
+          },
+        });
+      }
+      items.push(...more);
+      items.push({ title: 'Leave', pick: () => 'close' });
+      return items;
+    });
+  }
+
   private hut(n: Npc): THREE.Group {
     const g = new THREE.Group();
     const { x, z } = this.tileCentre(n.col + 1, n.row - 1);
@@ -943,6 +1066,7 @@ export class IslandMode {
     if (npc.kind === 'beggar') return this.openRicky();
     if (npc.kind === 'hermit') return this.openHermit();
     if (npc.kind === 'wench') return this.openWench(npc);
+    if (npc.kind === 'governor') return this.openGovernor();
     this.say.say(npc.lines[0]);
   }
 
@@ -1202,10 +1326,28 @@ export class IslandMode {
         detail: 'Where are the fish?',
         pick: () => 'Stand on the dock or at the water’s edge and press J. At sea, stop rowing and press J. Rarer fish live out in open water.',
       },
+      ...this.clamQuest(),
       ...this.contestItems(),
       { title: 'Bet on the crab races', detail: 'Four crabs race down a plank.', pick: () => { window.setTimeout(() => this.openCrabs(), 30); return 'close'; } },
       { title: 'Leave', pick: () => 'close' },
     ]);
+  }
+
+  /** Antillia's fisher wants the giant clam from Pearl Key (stefanos). */
+  private clamQuest(): MenuItem[] {
+    const ex = excursionFor(this.isle.id, 'fisher');
+    if (!ex) return [];
+    const st = this.save.trips?.[ex.id];
+    return [
+      {
+        title: st === 'got' ? 'Hand over the giant clam' : st === 'done' ? 'The giant clam' : 'Hunt the giant clam',
+        detail: st === 'done' ? 'Done: the pearl sits on his mantel.' : st === 'got' ? `He'll pay ${ex.reward} coin.` : `A treacherous row to ${ex.place}. He pays ${ex.reward} coin.`,
+        pick: () => {
+          window.setTimeout(() => this.openTripMenu(ex, 'The fisher', `“${ex.ask}”`), 30);
+          return 'close';
+        },
+      },
+    ];
   }
 
   private openTackle(): void {

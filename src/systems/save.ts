@@ -53,6 +53,8 @@ export interface SaveData {
   omens?: Omens;
   /** The hermit's charms, by id: how many of each you carry. */
   charms?: Record<string, number>;
+  /** Excursions (data/excursions.ts): 'got' = the prize is in the boat, 'done' = handed over and paid. */
+  trips?: Record<string, 'got' | 'done'>;
   /** A fishing contest under way. */
   contest?: Contest | null;
   /** Climbed the lighthouse here: the chart shows more of this leg's crossing. */

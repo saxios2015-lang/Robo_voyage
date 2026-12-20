@@ -166,13 +166,17 @@ export class Encounters {
   constructor(private scene: THREE.Scene) {}
 
   /** Set this crossing's encounters. null = none (fishing off an island). */
-  plan(leg: LegData, omens: Omens | null): void {
+  plan(leg: LegData, omens: Omens | null, lair?: { x: number; y: number; r: number }): void {
     this.leg = leg;
-    this.omens = omens;
+    this.omens = lair ? { leg: leg.id, serpent: true, ghost: false } : omens;
+    this.lair = lair ?? null;
     const span = leg.start.y - leg.island.y;
     this.serpentAt = leg.start.y - span * (0.35 + Math.random() * 0.4);
     this.reset();
   }
+
+  /** On an excursion: the serpent lives here, and rises when you row within r of it. */
+  private lair: { x: number; y: number; r: number } | null = null;
 
   /** Clear what's out there (a new attempt at the crossing keeps the same omens). */
   reset(): void {
@@ -208,7 +212,7 @@ export class Encounters {
     const life = host.life;
     const leg = this.leg;
     if (!leg || !this.omens) return;
-    const calm = life.pos.y > leg.start.y - 1000;
+    const calm = !this.lair && life.pos.y > leg.start.y - 1000;
     // --- ghost ship
     if (this.omens.ghost && !this.ghostDone && !this.ghost && life.sailing() && !calm && (night > 0.6 || fog > 0.5) && life.pos.y > leg.island.y + 1800) {
       this.spawnGhost(life);
@@ -228,7 +232,8 @@ export class Encounters {
       }
     }
     // --- sea serpent
-    if (this.omens.serpent && !this.serpentDone && !this.serpent && life.sailing() && life.pos.y < this.serpentAt) this.spawnSerpent(life, host);
+    const due = this.lair ? Math.hypot(life.pos.x - this.lair.x, life.pos.y - this.lair.y) < this.lair.r : life.pos.y < this.serpentAt;
+    if (this.omens.serpent && !this.serpentDone && !this.serpent && life.sailing() && due) this.spawnSerpent(life, host);
     if (this.serpent) this.tickSerpent(dt, t, sea, host);
     this.harpoonCool = Math.max(0, this.harpoonCool - dt);
     if (this.bolt) this.tickBolt(dt);

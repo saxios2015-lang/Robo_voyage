@@ -59,6 +59,10 @@ export interface WaveTrigger {
   count?: number;
   /** Seconds between the waves of a set (default 3.5). */
   gap?: number;
+  /** Forms this far off (px) instead of just out of sight, so you watch it build on the horizon. */
+  far?: number;
+  /** Planks it stoves in if it catches you side-on (bow-on it still costs one). */
+  planks?: number;
 }
 
 export interface RockField {
@@ -191,6 +195,9 @@ export interface IceField {
   glacier?: boolean;
   /** Glacier size as a multiple of the usual (default 1). */
   size?: number;
+  /** Keep the ice between these x (it drifts back and forth inside them) instead of across the whole sea. */
+  x0?: number;
+  x1?: number;
 }
 
 /**
@@ -254,6 +261,8 @@ export interface VentField {
   /** Seconds of quiet between blows. */
   every: [number, number];
   vents: { x: number; y: number; r?: number }[];
+  /** Geysers (leg 10): the same blow from the sea bed, in cold water. */
+  geyser?: boolean;
 }
 
 /**
@@ -317,7 +326,34 @@ export function gorgeCave(h: Gorge): { x: number; y: number } {
   return { x: gorgeCentre(h, h.y1), y: h.y1 };
 }
 
-export type Hazard = Swordfish | Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+/**
+ * A small island out at sea (an excursion's goal, see data/excursions.ts): sand, rock
+ * and a tree or two. Solid like rock, but it doesn't hurt to bump.
+ */
+export interface Islet {
+  kind: 'islet';
+  x: number;
+  y: number;
+  r: number;
+  look: 'palm' | 'pine' | 'bare';
+}
+
+/**
+ * A hailstorm (leg 10): a black cloud over a patch of sea. Inside it, ice balls the
+ * size of a fist come down round the boat; each shows as a dark ring on the water a
+ * moment before it lands. Three hits crack a plank. Big enough to hurt, small enough
+ * to row round.
+ */
+export interface HailStorm {
+  kind: 'hail';
+  x: number;
+  y: number;
+  radius: number;
+  /** Seconds between hailstones aimed at the boat while inside. */
+  every: [number, number];
+}
+
+export type Hazard = Islet | HailStorm | Swordfish | Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -501,6 +537,15 @@ const PICKUPS_9: Pickup[] = [
   { id: 'l9-barrel-c', kind: 'barrel', x: 600, y: 2600 },
   // Tangled in the weed: a map of Antillia, the island of the seven cities.
   { id: 'l9-bottle', kind: 'bottle', x: 900, y: 19400, map: 'map-9' },
+];
+
+const PICKUPS_10: Pickup[] = [
+  { id: 'l10-crate-a', kind: 'crate', x: 1300, y: 22800 },
+  { id: 'l10-barrel-a', kind: 'barrel', x: 400, y: 18800 },
+  { id: 'l10-crate-b', kind: 'crate', x: 1450, y: 15800 },
+  { id: 'l10-barrel-b', kind: 'barrel', x: 250, y: 12200 },
+  { id: 'l10-crate-c', kind: 'crate', x: 900, y: 7900 },
+  { id: 'l10-barrel-c', kind: 'barrel', x: 1200, y: 3000 },
 ];
 
 export const LEGS: LegData[] = [
@@ -1045,6 +1090,83 @@ export const LEGS: LegData[] = [
       { kind: 'stormcell', x: 1400, y: 6000, radius: 850, speed: -9 },
       // 14. A head current off Antillia.
       { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 34, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 0.6 } },
+    ],
+    randomWaveEvery: [5.5, 8.5],
+  },
+  {
+    id: 10,
+    width: 1800,
+    height: 24970,
+    start: { x: 900, y: 24770 },
+    islandId: 10,
+    island: { x: 540, y: 160 },
+    from: 'Antillia',
+    brief: 'North-east to Frisland, 6600 fathoms of cold sea: small whirlpools with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, and the great pirate ships.',
+    cold: true,
+    // Only the three set-piece rogues (stefanos): the random swells never come as rogues here.
+    waves: { height: 3.4, damage: 2, bigShare: 0.78, rogueShare: 0, setShare: 0.35, setSize: [2, 3] },
+    randomStorms: true,
+    fog: { y0: 8200, y1: 9000 },
+    pickups: PICKUPS_10,
+    hazards: [
+      // Rocks round Frisland; the way in is from the south.
+      { kind: 'rocks', rocks: [{ x: 1451, y: 417, r: 15 }, { x: 1409, y: 538, r: 18 }, { x: 1335, y: 645, r: 14 }, { x: 1232, y: 733, r: 20 }, { x: 1108, y: 794, r: 18 }, { x: 692, y: 794, r: 18 }, { x: 568, y: 733, r: 17 }, { x: 465, y: 645, r: 15 }, { x: 391, y: 538, r: 16 }, { x: 349, y: 417, r: 14 }] },
+      // More rocks, and bigger, the whole way (stefanos).
+      { kind: 'rocks', rocks: [...scatter(201, 22600, 23600, 18, 16, 34), ...scatter(202, 19000, 20000, 18, 16, 34), ...scatter(203, 16800, 17000, 6, 16, 34), ...scatter(204, 13800, 14600, 18, 16, 34), ...scatter(205, 10400, 11400, 18, 16, 34), ...scatter(206, 6000, 7000, 18, 16, 34), ...scatter(207, 1900, 2800, 16, 16, 34)] },
+      // Huge rocks, bigger than leg 9's.
+      { kind: 'rocks', rocks: [{ x: 250, y: 23000, r: 120 }, { x: 1500, y: 21300, r: 140 }, { x: 300, y: 19300, r: 130 }, { x: 1550, y: 14300, r: 150 }, { x: 300, y: 11000, r: 125 }, { x: 1500, y: 6300, r: 140 }, { x: 250, y: 2300, r: 120 }, { x: 1550, y: 1900, r: 110 }] },
+      // 1. Out of the calm: a cold current setting west.
+      { kind: 'current', y: 23500, height: 260, dx: -1, dy: 0.1, strength: 44, bend: { amp: 200, len: 1700, phase: 0.3 } },
+      // Small whirlpools, twice the pull of leg 9's, each with the wind blowing into it (stefanos).
+      { kind: 'whirlpool', x: 500, y: 22200, radius: 250, core: 17, pull: 250 },
+      { kind: 'gust', y0: 21770, y1: 22630, every: [2.2, 3.6], strength: 90, toward: { x: 500, y: 22200 } },
+      { kind: 'whirlpool', x: 1350, y: 20400, radius: 250, core: 17, pull: 250 },
+      { kind: 'gust', y0: 19970, y1: 20830, every: [2.2, 3.6], strength: 90, toward: { x: 1350, y: 20400 } },
+      { kind: 'whirlpool', x: 700, y: 18300, radius: 250, core: 17, pull: 250 },
+      { kind: 'gust', y0: 17870, y1: 18730, every: [2.2, 3.6], strength: 90, toward: { x: 700, y: 18300 } },
+      { kind: 'whirlpool', x: 1250, y: 16200, radius: 250, core: 17, pull: 250 },
+      { kind: 'gust', y0: 15770, y1: 16630, every: [2.2, 3.6], strength: 90, toward: { x: 1250, y: 16200 } },
+      { kind: 'whirlpool', x: 450, y: 9000, radius: 250, core: 17, pull: 250 },
+      { kind: 'gust', y0: 8570, y1: 9430, every: [2.2, 3.6], strength: 90, toward: { x: 450, y: 9000 } },
+      { kind: 'whirlpool', x: 1350, y: 7600, radius: 250, core: 17, pull: 250 },
+      { kind: 'gust', y0: 7170, y1: 8030, every: [2.2, 3.6], strength: 90, toward: { x: 1350, y: 7600 } },
+      { kind: 'whirlpool', x: 600, y: 5200, radius: 250, core: 17, pull: 250 },
+      { kind: 'gust', y0: 4770, y1: 5630, every: [2.2, 3.6], strength: 90, toward: { x: 600, y: 5200 } },
+      { kind: 'whirlpool', x: 1300, y: 3400, radius: 250, core: 17, pull: 250 },
+      { kind: 'gust', y0: 2970, y1: 3830, every: [2.2, 3.6], strength: 90, toward: { x: 1300, y: 3400 } },
+      // Three rogue waves in the whole crossing (stefanos): you see each building far off,
+      // twice the height of leg 9's, and side-on one stoves in 3 planks.
+      { kind: 'wave', triggerY: 19600, from: 'west', speed: 95, strength: 4, far: 1500, planks: 3 },
+      { kind: 'wave', triggerY: 14700, from: 'east', speed: 95, strength: 4, far: 1500, planks: 3 },
+      { kind: 'wave', triggerY: 6700, from: 'north', speed: 95, strength: 4, far: 1500, planks: 3 },
+      // 2. Bergs and growlers drifting.
+      { kind: 'ice', y0: 17000, y1: 17900, count: 26, drift: -9, seed: 1010 },
+      { kind: 'spout', x: 900, y: 17400, radius: 250, speed: 40, x0: 200, x1: 1600 },
+      // 3. The great pirate ships: every pirate on this crossing is a big one (stefanos).
+      { kind: 'pirate', y: 21000, x0: 200, x1: 1600, speed: 96, range: 620, big: true, chaseShare: 0.8, sight: 1.6 },
+      { kind: 'pirate', y: 15200, x0: 150, x1: 1650, speed: 96, range: 620, count: 2, big: true, chaseShare: 0.8, sight: 1.6 },
+      { kind: 'pirate', y: 10100, x0: 200, x1: 1600, speed: 98, range: 640, big: true, chaseShare: 0.8, sight: 1.6 },
+      { kind: 'pirate', y: 4300, x0: 150, x1: 1650, speed: 98, range: 640, count: 2, big: true, chaseShare: 0.8, sight: 1.6 },
+      // 4. The hailstorm: a black cloud east of the route, glaciers inside it. Row round it west, or through.
+      { kind: 'hail', x: 1050, y: 12500, radius: 760, every: [1.3, 2.3] },
+      { kind: 'ice', y0: 11850, y1: 13150, count: 7, drift: 6, seed: 1011, glacier: true, size: 1.2, x0: 420, x1: 1750 },
+      // 5. Heavy seas: only a carrack or bigger rides them.
+      { kind: 'roughsea', y0: 13300, y1: 13700, every: [2.8, 4.2], rating: 8 },
+      // 6. Fog with sharks in it, and whales after.
+      { kind: 'sharks', x: 1200, y: 8600, radius: 360, count: 6 },
+      { kind: 'whale', x: 800, y: 7000, radius: 420, every: [5, 8] },
+      { kind: 'spout', x: 1100, y: 5900, radius: 250, speed: -44, x0: 200, x1: 1600 },
+      // Geysers in the latter half (stefanos): the sea bed boils up, then blows.
+      { kind: 'vent', geyser: true, radius: 95, every: [4.5, 8], vents: [{ x: 400, y: 11200 }, { x: 800, y: 11050, r: 120 }, { x: 1250, y: 11300 }, { x: 600, y: 10700 }, { x: 1000, y: 10600, r: 110 }, { x: 1450, y: 10800 }] },
+      { kind: 'vent', geyser: true, radius: 95, every: [4, 7], vents: [{ x: 350, y: 6300 }, { x: 750, y: 6150 }, { x: 1150, y: 6350, r: 120 }, { x: 900, y: 5850 }, { x: 1450, y: 6000 }] },
+      { kind: 'vent', geyser: true, radius: 100, every: [4, 7], vents: [{ x: 600, y: 2300 }, { x: 1000, y: 2150, r: 120 }, { x: 1300, y: 2450 }] },
+      // 7. Dark air among rocks.
+      { kind: 'gust', y0: 1900, y1: 2800, every: [3, 5], strength: 100 },
+      // Storm cells somewhere on the way (they move and resize every crossing).
+      { kind: 'stormcell', x: 400, y: 18000, radius: 900, speed: 10 },
+      { kind: 'stormcell', x: 1400, y: 5500, radius: 850, speed: -9 },
+      // 8. A head current off Frisland.
+      { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 34, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 1.4 } },
     ],
     randomWaveEvery: [5.5, 8.5],
   },
