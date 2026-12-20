@@ -6,7 +6,7 @@ import { waveHeight, type SeaState } from './water';
 import { S } from './world';
 
 // Gulls over a big fish (stefanos): out in open water, now and then a big fish
-// (a striped bass or a tuna) comes up feeding, and a pod of gulls wheels and dives
+// (a striped bass or a tuna) comes up feeding, in open water or off an island, and a pod of gulls wheels and dives
 // over it. Row to the gulls and cast under them, and that fish takes the hook.
 //
 // Big fish stay just as rare: a pod turns up about as often as a cast would land
@@ -19,6 +19,8 @@ const ROLL_EVERY = 40;
 const POD_LIFE = 120;
 /** Cast within this many px of the pod to hook its fish. */
 export const POD_REACH = 90;
+/** Pods stay at least this far (px) from an island's centre, out on the water. */
+const LAND_CLEAR = 300;
 
 export interface GullPod {
   x: number;
@@ -138,12 +140,13 @@ export class Gulls {
   }
 
   /**
-   * `open`: the boat is out in open water (not in island shallows), where big fish
-   * swim. Pods only turn up there, ahead of the boat.
+   * Pods turn up ahead of the boat, out in open water and (stefanos) near islands too,
+   * so a bass or a tuna can be had in the shallows under the gulls. `isle` is the
+   * island's centre, so a pod never sits on dry land.
    */
-  tick(dt: number, t: number, sea: SeaState, host: LifeHost, open: boolean): void {
+  tick(dt: number, t: number, sea: SeaState, host: LifeHost, isle?: { x: number; y: number }): void {
     const bp = host.pos;
-    if (host.sailing() && open && this.pods.length === 0) {
+    if (host.sailing() && this.pods.length === 0) {
       this.next -= dt;
       if (this.next <= 0) {
         this.next = ROLL_EVERY * (0.75 + Math.random() * 0.5);
@@ -152,16 +155,18 @@ export class Gulls {
         const tuna = CATCH_ODDS.find((o) => o.catch === 'tuna')?.chance ?? 0.02;
         const r = Math.random();
         const fish = r < tuna ? 'tuna' : r < tuna + bass ? 'bass' : null;
-        if (fish) {
-          const a = host.heading() + (Math.random() - 0.5) * 1.4;
+        for (let tries = 0; fish && tries < 6; tries++) {
+          const a = host.heading() + (Math.random() - 0.5) * (1.4 + tries * 0.8);
           const d = 320 + Math.random() * 260;
           const x = THREE.MathUtils.clamp(bp.x + Math.sin(a) * d, 120, this.width - 120);
           const y = bp.y - Math.cos(a) * d;
+          if (isle && Math.hypot(x - isle.x, y - isle.y) < LAND_CLEAR) continue;
           this.spawn(x, y, fish);
           if (!this.warned) {
             this.warned = true;
             host.banner('Gulls diving ahead! Something big is feeding there. Cast under them.', 3200);
           }
+          break;
         }
       }
     }

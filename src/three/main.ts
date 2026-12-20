@@ -4,14 +4,14 @@ import { ISLANDS, type IslandData } from '../data/islands';
 import { clearSave, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
-import { baseFov, isTouch } from './mobile';
+import { baseFov, isTouch, keyButton } from './mobile';
 import { Fishing } from './fishing';
 import { audio } from './audio';
 import { IslandMode } from './island';
 import { shipByGrade, shortHanded } from '../data/ships';
 import { SULK, adjustAll, moraleOf } from '../systems/crewlife';
 import { crewById } from '../data/crew';
-import { crewLook } from './people';
+import { Person, crewLook } from './people';
 import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
 import { NorthSea } from './northsea';
@@ -41,6 +41,9 @@ const PACE = 0.2;
 const CALM_WATER = 1000;
 /** Map px from the island's centre that count as its shallows for fishing. */
 const SHALLOWS_RANGE = 450;
+/** A hand in the water can be hauled in from this close (px), holding S for HAUL_TIME seconds. */
+const HAUL_REACH = 55;
+const HAUL_TIME = 3;
 
 const TUNE = {
   strokeImpulse: 24 * PACE,
@@ -191,6 +194,12 @@ class Game {
   private savedHull = -1;
   private hammerT = 0;
   private hammerTick = 0;
+  /** A hand washed over the side by a rogue wave (stefanos): row back and hold S for 3 s to haul them in. */
+  private overboard: { id: string; name: string; p: Person; ring: THREE.Mesh; x: number; y: number } | null = null;
+  private hauling = false;
+  private haulT = 0;
+  private haulTick = 0;
+  private haulBtn: HTMLElement | null = null;
   /** Names of hands too fed up to work this crossing. */
   private sulkers: string[] = [];
   private patchAt = Infinity;
@@ -201,6 +210,8 @@ class Game {
   private state: State = 'title';
   private firedWaves = new Set<WaveTrigger>();
   private waves: Wave[] = [];
+  /** The rest of a set of waves still to come: when each is due (this.elapsed), and how it comes. */
+  private waveSet: { at: number; from: 'east' | 'west' | 'north'; speed: number; strength: number }[] = [];
   private nextRandomWave = 0;
   private elapsed = 0;
   private roll = 0;
@@ -406,6 +417,7 @@ class Game {
     });
     window.addEventListener('keyup', (e) => {
       if (e.code === 'KeyF') this.stopHammer(false);
+      if (e.code === 'KeyS') this.stopHaul();
     });
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
@@ -415,6 +427,7 @@ class Game {
       else if (e.code === 'KeyJ' && this.state === 'sailing' && !this.fishing) this.startFishing();
       else if (e.code === 'KeyX' && this.state === 'sailing' && !this.fishing) this.throwBack();
       else if (e.code === 'KeyF' && this.state === 'sailing' && !this.fishing) this.startHammer();
+      else if (e.code === 'KeyS' && this.state === 'sailing' && this.overboard) this.startHaul();
       else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
         (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
       }
@@ -466,8 +479,10 @@ class Game {
   private fitOut(): void {
     this.save = loadSave() ?? this.save;
     const ship = shipByGrade(this.save.shipGrade);
-    const crew = this.save.crew.map((id) => crewById(id)).filter((c) => c !== undefined);
-    const key = `${ship.grade}|${this.save.crew.join(',')}`;
+    // A hand in the water isn't aboard: not in the boat, not pulling an oar.
+    const aboard = this.save.crew.filter((id) => id !== this.overboard?.id);
+    const crew = aboard.map((id) => crewById(id)).filter((c) => c !== undefined);
+    const key = `${ship.grade}|${aboard.join(',')}`;
     if (key !== this.outfit.key) {
       const old = this.boat;
       this.boat = new BoatModel({ grade: ship.grade, crew: crew.map((c) => ({ look: crewLook(c), rowing: c.stat === 'rowing' })) });
@@ -525,6 +540,8 @@ class Game {
   }
 
   private resetToStart(washedBack: boolean): void {
+    // Whoever went over the side is fished out with the rest of you (the crew is never lost at sea).
+    if (this.overboard) this.clearOverboard();
     const from = this.homeWaters ?? this.leg.start;
     this.pos.set(from.x, from.y);
     this.vel.set(0, 0);
@@ -558,6 +575,7 @@ class Game {
     }
     this.invulnerable = 1.5;
     this.waves = [];
+    this.waveSet = [];
     this.sea.swells = [];
     this.firedWaves.clear();
     // Fishing off an island: the crossing's set-piece waves don't come for you.
@@ -630,8 +648,115 @@ class Game {
     }
   }
 
+  // ------------------------------------------------------------- man overboard
+
+  /** A rogue wave washes one of the crew over the side, downwave of the boat. */
+  private throwOverboard(dx: number, dy: number): void {
+    if (this.overboard || this.state !== 'sailing') return;
+    this.save = loadSave() ?? this.save;
+    const crew = this.save.crew.map((id) => crewById(id)).filter((c) => c !== undefined);
+    if (!crew.length) return;
+    const c = crew[Math.floor(Math.random() * crew.length)];
+    const p = new Person(crewLook(c));
+    p.setRest('talk');
+    this.scene.add(p.root);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 2.4, 32), new THREE.MeshBasicMaterial({ map: softDot(), color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    this.scene.add(ring);
+    // Over the gunwale on one side, carried a little way downwave.
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const ax = Math.cos(this.heading) * side;
+    const ay = Math.sin(this.heading) * side;
+    const x = THREE.MathUtils.clamp(this.pos.x + ax * 45 + dx * 20, 40, this.leg.width - 40);
+    const y = this.pos.y + ay * 45 + dy * 20;
+    this.overboard = { id: c.id, name: c.name, p, ring, x, y };
+    this.fishing?.finish({ fish: null, cancelled: true });
+    this.stopHammer(false);
+    this.fitOut();
+    this.splash(16);
+    audio.sfx('waveHit', { strength: 1 });
+    window.setTimeout(() => {
+      if (this.overboard?.id === c.id) this.hud.showBanner(`${c.name} went overboard! Row close, hold S for 3 s`, 3600);
+    }, 1400);
+    if (isTouch) {
+      this.haulBtn = keyButton('KeyS', 'HAUL<br/>IN', 'haulb');
+      document.getElementById('hud')?.append(this.haulBtn);
+    }
+  }
+
+  private startHaul(): void {
+    if (!this.overboard || this.fishing) return;
+    this.hauling = true;
+    this.haulT = 0;
+    this.haulTick = 0;
+  }
+
+  private stopHaul(): void {
+    if (!this.hauling) return;
+    this.hauling = false;
+    if (this.overboard && this.haulT > 0.4) this.hud.showBanner(`Keep hold! It takes 3 seconds to haul ${this.overboard.name} in`, 1800);
+    this.haulT = 0;
+  }
+
+  private tickHaul(dt: number): void {
+    const o = this.overboard;
+    if (!o || !this.hauling) return;
+    if (this.state !== 'sailing') return this.stopHaul();
+    this.haulTick -= dt;
+    const d = Math.hypot(o.x - this.pos.x, o.y - this.pos.y);
+    if (d > HAUL_REACH) {
+      this.haulT = 0;
+      if (this.haulTick <= 0) {
+        this.haulTick = 1.2;
+        this.hud.showBanner(`${o.name} is out of reach. Row closer (they're on the chart)`, 1300);
+      }
+      return;
+    }
+    this.haulT += dt;
+    if (this.haulTick <= 0) {
+      this.haulTick = 0.9;
+      this.hud.showBanner(`Hauling ${o.name} aboard... ${Math.max(1, Math.ceil(HAUL_TIME - this.haulT))}s`, 1000);
+    }
+    if (this.haulT >= HAUL_TIME) {
+      const name = o.name;
+      this.hauling = false;
+      this.haulT = 0;
+      this.clearOverboard();
+      this.fitOut();
+      this.hud.showBanner(`${name} is back aboard, soaked but alive`, 2400);
+      audio.sfx('catch');
+    }
+  }
+
+  /** Take the swimmer out of the sea (hauled in, or the crossing ended). */
+  private clearOverboard(): void {
+    const o = this.overboard;
+    if (!o) return;
+    this.scene.remove(o.p.root, o.ring);
+    o.ring.geometry.dispose();
+    this.overboard = null;
+    this.hauling = false;
+    this.haulBtn?.remove();
+    this.haulBtn = null;
+  }
+
+  /** The swimmer bobs chest-deep in the swell, waving, turned towards the boat. */
+  private drawSwimmer(dt: number): void {
+    const o = this.overboard;
+    if (!o) return;
+    const x = o.x * S;
+    const z = o.y * S;
+    const y = waveHeight(x, z, this.elapsed, this.sea);
+    o.p.root.position.set(x, y - 0.95, z);
+    o.p.root.rotation.y = Math.atan2(this.pos.x - o.x, this.pos.y - o.y);
+    o.p.update(dt, false);
+    o.ring.position.set(x, y + 0.08, z);
+    o.ring.rotation.z += dt * 0.6;
+    (o.ring.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.25 * Math.sin(this.elapsed * 4);
+  }
+
   private stroke(side: Side): void {
-    if (this.state !== 'sailing' || this.fishing || this.hammering) return;
+    if (this.state !== 'sailing' || this.fishing || this.hammering || this.hauling) return;
     if (this.grab) {
       // Every stroke tugs against the tentacles; six good ones break free.
       this.grab.strokes += 1;
@@ -733,6 +858,7 @@ class Game {
           fire: this.fire.marks(),
           wind: this.wind.marks(),
           gulls: this.gulls.marks(),
+          swimmer: this.overboard ? { x: this.overboard.x, y: this.overboard.y } : undefined,
         },
         this.elapsed,
       );
@@ -788,6 +914,7 @@ class Game {
       this.vel.y += fwdY * push;
     }
     this.tickHammer(dt);
+    this.tickHaul(dt);
     if (this.hull !== this.savedHull && this.hull > 0) {
       this.savedHull = this.hull;
       const sv = loadSave() ?? this.save;
@@ -888,6 +1015,7 @@ class Game {
         if (!this.firedWaves.has(h) && this.pos.y < h.triggerY + (this.outfit.lookout ? 260 : 0)) {
           this.firedWaves.add(h);
           this.spawnWave(h.from, h.speed, h.strength ?? 1);
+          this.queueSet(h.from, h.speed, h.strength ?? 1, (h.count ?? 1) - 1, h.gap ?? 3.5);
         }
       }
     }
@@ -929,14 +1057,22 @@ class Game {
       if (this.deep.active && !this.grab) this.deepAttack();
     }
 
+    // The next wave of a set rolls in on time, whatever else is going on.
+    while (this.waveSet.length && this.elapsed >= this.waveSet[0].at) {
+      const n = this.waveSet.shift()!;
+      if (this.state === 'sailing') this.spawnWave(n.from, n.speed, n.strength);
+    }
+
     if (this.elapsed > this.nextRandomWave) {
       const nearWhirl = leg.hazards.some((h) => h.kind === 'whirlpool' && Math.hypot(h.x - this.pos.x, h.y - this.pos.y) < 450);
-      if (!nearWhirl && this.waves.length === 0 && !this.inCalm()) {
+      if (!nearWhirl && this.waves.length === 0 && this.waveSet.length === 0 && !this.inCalm()) {
         const from = (['east', 'west', 'north'] as const)[Math.floor(Math.random() * 3)];
         // On the harder crossings some random swells come as full-size waves.
         const big = Math.random() < (leg.waves?.bigShare ?? 0);
         const rogue = big && Math.random() < (leg.waves?.rogueShare ?? 0);
-        this.spawnWave(from, big ? 64 : 55, rogue ? 1.5 : big ? 1 : 0.6);
+        this.spawnWave(from, big ? 64 : 55, rogue ? (leg.waves?.rogueSize ?? 1.5) : big ? 1 : 0.6);
+        // Sometimes the sea sends a whole set: three or four, one after another.
+        if (Math.random() < (leg.waves?.setShare ?? 0)) this.queueSet(from, 64, 1, 2 + Math.floor(Math.random() * 2), 3.2 + Math.random());
       }
       this.scheduleRandomWave();
     }
@@ -969,6 +1105,13 @@ class Game {
       this.vel.y -= 1.6 * vn * ny;
     }
     if (this.invulnerable <= 0) this.damage(1);
+  }
+
+  /** Queue `more` waves after the one just spawned, `gap` seconds apart, and say a set is coming. */
+  private queueSet(from: 'east' | 'west' | 'north', speed: number, strength: number, more: number, gap: number): void {
+    if (more <= 0) return;
+    for (let i = 1; i <= more; i++) this.waveSet.push({ at: this.elapsed + gap * i, from, speed, strength });
+    setTimeout(() => this.hud.showBanner(`A set of ${more + 1} waves! Keep your bow to them!`, 2600), 1400);
   }
 
   private spawnWave(from: 'east' | 'west' | 'north', speed: number, strength: number, rating?: number): void {
@@ -1026,10 +1169,18 @@ class Game {
         this.splash(14);
         audio.sfx('waveHit', { strength: 0.5 + 0.5 * sideOn * w.strength });
         // Taking a wave side-on (more than about 30 degrees off the bow or stern) cracks a plank.
+        // Rogue waves do real damage to small boats (stefanos): side-on they stave in
+        // several planks, and even bow-on they break over a little boat.
+        const rogue = w.strength > 1.2;
         if (sideOn > 0.5 && this.invulnerable <= 0) {
+          this.damage(rogue ? Math.ceil(big.damage * w.strength) + (grade <= 3 ? 1 : 0) : big.damage);
+          if (this.hull > 0) this.hud.showBanner(rogue ? 'The rogue wave caught you side-on! Planks stove in.' : 'Hit side-on! The hull took damage. Face the waves.', 2200);
+        } else if (rogue && grade <= 4 && this.invulnerable <= 0) {
           this.damage(big.damage);
-          if (this.hull > 0) this.hud.showBanner('Hit side-on! The hull took damage. Face the waves.', 2200);
+          if (this.hull > 0) this.hud.showBanner('The rogue wave broke right over her! Planks stove in.', 2200);
         }
+        // And it can wash one of the crew over the side.
+        if (rogue && this.state === 'sailing') this.throwOverboard(w.dx, w.dy);
       }
     }
     this.waves = this.waves.filter((w) => w.age < 20);
@@ -1328,7 +1479,10 @@ class Game {
     this.save = loadSave() ?? this.save;
     this.save.islandReached = Math.max(this.save.islandReached, this.isle.id);
     writeSave(this.save);
-    this.hud.showBanner(`You reached ${this.isle.name}!`, 3000);
+    // A hand still in the water is picked up by the island boats as you come in.
+    const swimmer = this.overboard?.name;
+    if (swimmer) this.clearOverboard();
+    this.hud.showBanner(swimmer ? `You reached ${this.isle.name}! Fishermen picked ${swimmer} out of the water.` : `You reached ${this.isle.name}!`, 3000);
     audio.sfx('arrive');
     window.setTimeout(() => this.showArrived(), 2600);
   }
@@ -1411,7 +1565,8 @@ class Game {
     // Island shallows hold crabs, small fish and the odd bass; tuna and sharks are out in the ocean.
     const shallows = this.inShallows();
     // Under a pod of gulls the big fish they're following takes the hook.
-    const forced = shallows ? null : this.gulls.take(this.pos.x, this.pos.y);
+    // Gulls can be over one near an island too (stefanos), so a tuna can come up there.
+    const forced = this.gulls.take(this.pos.x, this.pos.y);
     const baited = this.save.bait > 0;
     if (baited) {
       this.save.bait--;
@@ -1436,7 +1591,12 @@ class Game {
     });
   }
 
-  /** Island shallows: no tuna or sharks there, and no gulls over big fish. */
+  /** The island's centre in map px. */
+  private isleCentre(): { x: number; y: number } {
+    return { x: this.leg.island.x + 120, y: this.leg.island.y + 68 };
+  }
+
+  /** Island shallows: no tuna or sharks there (except under gulls). */
   private inShallows(): boolean {
     return Math.hypot(this.pos.x - (this.leg.island.x + 120), this.pos.y - (this.leg.island.y + 68)) < SHALLOWS_RANGE;
   }
@@ -1514,6 +1674,7 @@ class Game {
     const blink = this.invulnerable > 0 && this.state === 'sailing' && this.hull < this.maxHull && Math.floor(t * 10) % 2 === 0;
     this.boat.root.visible = !blink;
     this.boat.update(dt, t, false);
+    this.drawSwimmer(dt);
 
     // Foam trail from the stern while moving.
     this.foamTimer -= dt;
@@ -1749,7 +1910,7 @@ class Game {
     this.north.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.fire.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.wind.tick(dt, this.elapsed, this.sea, this.lifeHost);
-    this.gulls.tick(dt, this.elapsed, this.sea, this.lifeHost, !this.inShallows());
+    this.gulls.tick(dt, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
@@ -1821,7 +1982,7 @@ class Game {
       this.north.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.fire.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.wind.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
-      this.gulls.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, !this.inShallows());
+      this.gulls.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
       this.syncBoat(1 / 30);
       this.updateCamera(1 / 30);
     }

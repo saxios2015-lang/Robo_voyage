@@ -61,6 +61,11 @@ export const CREW: CrewData[] = [
   { id: 'ragnhild', name: 'Ragnhild', stat: 'helm', fee: 165, wage: 14, look: { shirt: '#6a2a2a', hair: '#e0c890', skin: '#f0d0b8' }, line: 'Steer between two moving bergs? I have done it drunk.' },
   { id: 'thorkel', name: 'Thorkel', stat: 'gunner', fee: 190, wage: 16, look: { shirt: '#2a2a3a', hair: '#8a6a4a', skin: '#e0b890' }, line: 'That great black ship? I know how she fights. Hire me.' },
   { id: 'una', name: 'Una', stat: 'carpenter', fee: 125, wage: 11, look: { shirt: '#5a4a2a', hair: '#2a1a10', skin: '#e8c0a0' }, line: 'Ice grinds a hull to splinters. I put the splinters back.' },
+  { id: 'niall', name: 'Niall', stat: 'rowing', fee: 125, wage: 11, look: { shirt: '#3a5a3a', hair: '#6a3a1a', skin: '#f0c8a8' }, line: 'I rowed out here looking for this island. I will row you away from it.' },
+  { id: 'sorcha', name: 'Sorcha', stat: 'sailing', fee: 160, wage: 13, look: { shirt: '#5a3a5a', hair: '#1a1a1a', skin: '#f2d0b8' }, line: 'I can sail through a squall without spilling the wind.' },
+  { id: 'diarmuid', name: 'Diarmuid', stat: 'helm', fee: 175, wage: 15, look: { shirt: '#2a3a5a', hair: '#c8a060', skin: '#e8c0a0' }, line: 'Waves in sets of four? Count them and steer.' },
+  { id: 'eithne', name: 'Eithne', stat: 'lookout', fee: 140, wage: 12, look: { shirt: '#4a6a5a', hair: '#a04a2a', skin: '#f4d4bc' }, line: 'I see the dark air on the water before you feel it.' },
+  { id: 'fergal', name: 'Fergal', stat: 'gunner', fee: 210, wage: 17, look: { shirt: '#3a2a2a', hair: '#4a4a4a', skin: '#d8a880' }, line: 'Pirates out here are fast. My shot is faster.' },
 ];
 
 export function crewById(id: string): CrewData | undefined {

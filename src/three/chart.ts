@@ -39,6 +39,8 @@ export interface ChartState {
   wind?: WindMarks;
   /** Pods of gulls over a big fish. */
   gulls?: { x: number; y: number }[];
+  /** A hand thrown overboard, waiting to be hauled in. */
+  swimmer?: { x: number; y: number };
 }
 
 const CSS = `
@@ -283,6 +285,28 @@ export class Chart {
         for (let i = 0; i <= 8; i++) ctx.lineTo(v.x + dx + Math.sin(i * 1.3) * 4, v.y - i * 4);
         ctx.stroke();
       }
+    }
+    // A hand overboard: a pulsing red ring round a head and waving arms.
+    if (s.swimmer) {
+      const w = s.swimmer;
+      const pulse = 1 + 0.25 * Math.sin(now * 6);
+      ctx.strokeStyle = 'rgba(190,30,20,0.95)';
+      ctx.lineWidth = 5 / k;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, 44 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#5a2a14';
+      ctx.beginPath();
+      ctx.arc(w.x, w.y - 6, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 6 / k;
+      ctx.beginPath();
+      ctx.moveTo(w.x - 26, w.y - 26);
+      ctx.lineTo(w.x - 10, w.y + 6);
+      ctx.moveTo(w.x + 26, w.y - 26);
+      ctx.lineTo(w.x + 10, w.y + 6);
+      ctx.strokeStyle = '#5a2a14';
+      ctx.stroke();
     }
     // Gulls over a big fish: a pale ring of churned water, a fish, and gulls wheeling over it.
     for (const g of s.gulls ?? []) {

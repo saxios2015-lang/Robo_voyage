@@ -70,6 +70,7 @@ html.touch .prompt kbd { display: none; }
 html.touch .tbtn { display: flex; }
 #hud .tbtn.fishb { left: calc(27px + env(safe-area-inset-left)); bottom: calc(114px + env(safe-area-inset-bottom)); width: 64px; height: 64px; }
 #hud .tbtn.throwb { left: calc(33px + env(safe-area-inset-left)); bottom: calc(190px + env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 9px; }
+#hud .tbtn.haulb { left: calc(100px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: rgba(170,40,25,0.85); }
 .isle-hud .tbtn.throwb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
 .isle-hud .tbtn.menub { right: calc(14px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
 .fish .tbtn { width: 62px; height: 62px; right: 10px; bottom: 10px; z-index: 2; }
