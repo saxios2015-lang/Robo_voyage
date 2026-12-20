@@ -135,6 +135,10 @@ for (const [isle, stat, n, fee, wage] of EXTRA_HANDS) {
   }
 }
 
+// Every hand you can hire goes by one of these names (stefanos, Dec 20), handed out in turn.
+const DECK_NAMES = ['Henner', 'Chris', 'Peter', 'Bryan', 'Tatyana', 'Deino', 'Iran', 'Salvador', 'Carlos', 'Enrique', 'Sergio', 'Juan', 'Rayon', 'James', 'Mateo', 'Khedrup', 'Sevin', 'Irvin', 'Dalo'];
+CREW.forEach((c, i) => (c.name = DECK_NAMES[i % DECK_NAMES.length]));
+
 export function crewById(id: string): CrewData | undefined {
   return CREW.find((c) => c.id === id);
 }
