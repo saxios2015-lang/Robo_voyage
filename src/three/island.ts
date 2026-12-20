@@ -111,7 +111,8 @@ export class IslandMode {
   private moveTarget: THREE.Vector2 | null = null;
   private say = new SpeechBox();
   /** This visit: the crew's round is bought, and which rumour to tell next. */
-  private roundBought = false;
+  /** Rounds bought for the crew this visit (as many as you like, stefanos). */
+  private rounds = 0;
   /** A mini-game (arm wrestling, crab race) has the screen. */
   private playing = false;
   private lighthouseTile: [number, number] | null = null;
@@ -243,7 +244,7 @@ export class IslandMode {
     this.isle = isle;
     this.save = loadSave() ?? freshSave();
     this.active = true;
-    this.roundBought = false;
+    this.rounds = 0;
     this.buildIsland();
     const sp = spawn === 'boat' || arrived ? { col: isle.boat.col, row: isle.boat.row - 1.6 } : isle.spawn;
     this.heroPos.set((sp.col + 0.5) * T, (sp.row + 0.5) * T);
@@ -1475,18 +1476,19 @@ export class IslandMode {
       const n = this.save.crew.length;
       if (n > 0) {
         items.push({
-          title: this.roundBought ? 'The crew have had their round' : `Buy your crew a round`,
-          detail: 'Ale and a song. Every hand\'s morale goes up.',
+          title: this.rounds ? 'Buy your crew another round' : 'Buy your crew a round',
+          detail: `Ale and a song. Every hand's morale goes up.${this.rounds ? ` ${this.rounds} round${this.rounds > 1 ? 's' : ''} so far.` : ''}`,
           price: `${2 * n} coin`,
-          disabled: this.roundBought || this.save.coin < 2 * n,
+          disabled: this.save.coin < 2 * n,
           pick: () => {
             this.save.coin -= 2 * n;
-            this.roundBought = true;
+            this.rounds++;
             for (const id of this.save.crew) adjustMorale(this.save, id, 15);
             audio.sfx('coin');
             writeSave(this.save);
             this.refreshHud();
-            return 'Cheers go up round the table. Your crew\'s spirits lift.';
+            const cheers = ['Cheers go up round the table. Your crew\'s spirits lift.', 'Another round! Someone starts a sea shanty.', 'The crew bang their cups on the table and roar your name.', 'Your crew are singing now, badly. They love you for it.', 'The barkeep rolls out a fresh cask. Your crew cheer.'];
+            return cheers[(this.rounds - 1) % cheers.length];
           },
         });
         items.push({
