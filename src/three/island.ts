@@ -16,6 +16,10 @@ import { grainTexture, inked, toon } from './toon';
 import { controlsPanel } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
+import { openJournal } from './journal';
+import { RICKY_GRUMBLES, RICKY_RICH_THANKS, RICKY_THANKS, rickyBusiness } from '../data/ricky';
+import { FORECAST_PRICE, WEATHER_WISE, forecast, rollOmens } from '../data/forecast';
+import { noteCatch } from '../systems/journal';
 import { HORIZON, SeaState, Water } from './water';
 import { ISLE_TILE, cloudLayer, clouds, grassField, grassWind, island, islandHeight, sky } from './world';
 import { DayNight, daylight } from './daynight';
@@ -36,9 +40,11 @@ const LOOKS: Record<Npc['kind'], Look> = {
   barkeep: { shirt: '#7a3a2a', hair: 0x4a2a16, skin: 0xc08a64, body: 'female', hairStyle: 'long' },
   merchant: { shirt: '#c8b88a', hair: 0x1a1a1a, hat: 'straw', hatColour: 0x9a6a3a, skin: 0x8a5a3a },
   tackle: { shirt: '#4a5a3a', hair: 0x6a4a2a, hat: 'cap', hatColour: 0x2e3a4a, skin: 0xe0b080, beard: true },
+  // Ricky: patched and grubby, bare feet, a grey beard he hasn't combed in years.
+  beggar: { shirt: '#6e6248', hair: 0x8a8478, beard: true, hairStyle: 'long', skin: 0xd8a878, barefoot: true },
 };
 /** How each islander stands about. */
-const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms' };
+const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk' };
 
 interface Interactable {
   x: number;
@@ -64,6 +70,8 @@ export interface IslandHooks {
   fishOut: (islandId: number) => void;
   /** Back to the title screen. */
   title: () => void;
+  /** The treasure quest to the Devil's Crevice (from Hy-Brasil). */
+  quest: () => void;
 }
 
 export class IslandMode {
@@ -194,11 +202,12 @@ export class IslandMode {
         ['E', '', 'Hold to dig'],
         ['J', '', 'Fish at the water'],
         ['X', '', 'Throw back cheapest catch, or stop fishing'],
+        ['L', '', "Captain's log"],
         ['M', '', 'Sound on / off'],
         ['Esc', '', 'Menu'],
       ])}
       <div class="arrive"></div>`;
-    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'));
+    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'), keyButton('KeyL', 'LOG', 'logb'));
     document.body.append(this.hud);
 
     this.bindInput(renderer.domElement);
@@ -315,7 +324,7 @@ export class IslandMode {
       }
     }
 
-    for (const npc of [...isle.npcs, ...this.tackleShop(isle)]) {
+    for (const npc of [...isle.npcs, ...this.tackleShop(isle), ...this.ricky(isle)]) {
       const p = new Person(LOOKS[npc.kind]);
       p.setRest(RESTS[npc.kind]);
       const { x, z } = this.tileCentre(npc.col, npc.row);
@@ -370,6 +379,67 @@ export class IslandMode {
     const at = spots.find(([c, r]) => ok(c, r));
     if (!at) return [];
     return [{ id: `tackle${isle.id}`, col: at[0], row: at[1], kind: 'tackle', lines: ['Tackle seller: Hooks, line and bait.'] }];
+  }
+
+  /** Ricky the beggar loiters near the tavern door on every island (stefanos). */
+  private ricky(isle: IslandData): Npc[] {
+    const b = isle.npcs.find((n) => n.kind === 'barkeep') ?? isle.npcs[0];
+    if (!b) return [];
+    const taken = [...isle.npcs, ...this.tackleShop(isle)];
+    const ok = (c: number, r: number) =>
+      isWalkable(isle.map[r]?.[c]) &&
+      !taken.some((n) => Math.abs(n.col - c) < 2 && Math.abs(n.row - r) < 2) &&
+      !isle.digSpots.some((d) => d.col === c && d.row === r) &&
+      !(Math.abs(isle.boat.col - c) < 3 && Math.abs(isle.boat.row - r) < 3);
+    const spots: [number, number][] = [];
+    for (let dr = -3; dr <= 3; dr++) for (let dc = -5; dc <= 5; dc++) spots.push([b.col + dc, b.row + dr]);
+    spots.sort((a, c) => Math.hypot(a[0] - b.col, a[1] - b.row) - Math.hypot(c[0] - b.col, c[1] - b.row));
+    const at = spots.find(([c, r]) => (c !== b.col || r !== b.row) && ok(c, r));
+    if (!at) return [];
+    return [{ id: `ricky${isle.id}`, col: at[0], row: at[1], kind: 'beggar', lines: ['Ricky: Spare a coin?'] }];
+  }
+
+  private openRicky(): void {
+    let grumble = Math.floor(Math.random() * RICKY_GRUMBLES.length);
+    this.openMenu('Ricky the beggar', `“${RICKY_GRUMBLES[grumble]}”`, () => [
+      {
+        title: 'Give Ricky a coin',
+        detail: 'He will only spend it at the tavern.',
+        price: '1 coin',
+        disabled: this.save.coin < 1,
+        pick: () => {
+          this.save.coin -= 1;
+          this.save.rickyGiven = (this.save.rickyGiven ?? 0) + 1;
+          writeSave(this.save);
+          this.refreshHud();
+          audio.sfx('coin');
+          return `Ricky: “${RICKY_THANKS[Math.floor(Math.random() * RICKY_THANKS.length)]}”`;
+        },
+      },
+      {
+        title: 'Give Ricky five coin',
+        detail: 'He will definitely spend it at the tavern.',
+        price: '5 coin',
+        disabled: this.save.coin < 5,
+        pick: () => {
+          this.save.coin -= 5;
+          this.save.rickyGiven = (this.save.rickyGiven ?? 0) + 5;
+          writeSave(this.save);
+          this.refreshHud();
+          audio.sfx('coin');
+          return `Ricky: “${RICKY_RICH_THANKS[Math.floor(Math.random() * RICKY_RICH_THANKS.length)]}”${(this.save.rickyGiven ?? 0) >= 20 ? ` (You've given him ${this.save.rickyGiven} coin in all. He has never once said thank you properly.)` : ''}`;
+        },
+      },
+      { title: 'Ask how business is', pick: () => `Ricky: “${rickyBusiness()}”` },
+      {
+        title: 'Let him complain',
+        pick: () => {
+          grumble = (grumble + 1 + Math.floor(Math.random() * (RICKY_GRUMBLES.length - 1))) % RICKY_GRUMBLES.length;
+          return `Ricky: “${RICKY_GRUMBLES[grumble]}”`;
+        },
+      },
+      { title: 'Walk away', pick: () => 'close' },
+    ]);
   }
 
   private stall(m: Npc): THREE.Group {
@@ -563,7 +633,7 @@ export class IslandMode {
     if (this.shift) return list;
     for (const { npc } of this.npcs) {
       const { x, z } = this.tileCentre(npc.col, npc.row);
-      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
+      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : npc.kind === 'beggar' ? 'talk to Ricky' : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
     }
     for (const f of this.folk) {
       list.push({ x: f.x, z: f.z, key: 'E', label: 'talk', act: () => {
@@ -669,6 +739,7 @@ export class IslandMode {
     if (npc.kind === 'shipwright') return this.openShipwright();
     if (npc.kind === 'barkeep') return this.openTavern();
     if (npc.kind === 'tackle') return this.openTackle();
+    if (npc.kind === 'beggar') return this.openRicky();
     this.say.say(npc.lines[0]);
   }
 
@@ -724,7 +795,7 @@ export class IslandMode {
           return `${this.save.bait} baited casts ready.`;
         },
       });
-      for (const g of GEAR) {
+      for (const g of GEAR.filter((x) => !x.onlyAt || x.onlyAt.includes(this.isle.id))) {
         const owned = this.save.gear.includes(g.id);
         const lack = this.save.coin < g.price;
         items.push({
@@ -751,6 +822,36 @@ export class IslandMode {
       for (const id of this.save.hold) counts.set(id, (counts.get(id) ?? 0) + 1);
       const total = this.save.hold.reduce((s, id) => s + (fishById(id)?.price ?? 0), 0);
       const items: MenuItem[] = [];
+      // Message trades: letters from bottles asking for a fish, to be handed over here.
+      for (const q of this.save.requests.filter((r) => r.island === this.isle.id)) {
+        const fish = fishById(q.fish);
+        const have = this.save.hold.includes(q.fish);
+        const pay = q.lure && !this.save.gear.includes('silverlure') ? 'a silver lure' : `${q.coin} coin`;
+        items.push({
+          title: `Deliver a ${fish?.name.toLowerCase() ?? q.fish} for ${q.from}`,
+          detail: have ? `The letter from the bottle. ${q.from} pays ${pay}.` : `${q.from} is waiting for a ${fish?.name.toLowerCase() ?? q.fish}. You have none in the hold.`,
+          price: pay,
+          disabled: !have,
+          pick: () => {
+            this.save.hold.splice(this.save.hold.indexOf(q.fish), 1);
+            this.save.requests = this.save.requests.filter((r) => r.id !== q.id);
+            this.save.journal.deliveries += 1;
+            let said: string;
+            if (pay === 'a silver lure') {
+              this.save.gear = [...this.save.gear, 'silverlure'];
+              audio.sfx('treasure');
+              said = `${q.from} presses a silver lure into your hand. “My husband's. It never failed him.” At sea, big fish come to it.`;
+            } else {
+              earn(this.save, q.coin);
+              audio.sfx('coin');
+              said = `${q.from} counts out ${q.coin} coin. “God bless you, sailor.”`;
+            }
+            writeSave(this.save);
+            this.refreshHud();
+            return said;
+          },
+        });
+      }
       if (counts.size === 0) {
         items.push({ title: 'Your hold is empty', detail: 'Fish from the dock with J, or at sea when you stop rowing.', disabled: true, pick: () => undefined });
       } else {
@@ -911,6 +1012,29 @@ export class IslandMode {
           return `“${line}”`;
         },
       });
+      // Weather lore (stefanos): an old sailor sells a forecast of the next crossing.
+      const next = LEGS.find((l) => l.id === this.isle.nextLeg);
+      if (next) {
+        const who = WEATHER_WISE[this.isle.id] ?? 'An old sailor';
+        const told = this.save.omens?.leg === next.id;
+        items.push({
+          title: `${who} reads the sky`,
+          detail: told ? 'You have paid already. Ask again and hear it again.' : 'A forecast of the next crossing: squalls, rogue sets, pirates, and stranger things.',
+          price: told ? 'paid' : `${FORECAST_PRICE} coin`,
+          disabled: !told && this.save.coin < FORECAST_PRICE,
+          pick: () => {
+            if (!told) {
+              this.save.coin -= FORECAST_PRICE;
+              this.save.omens = rollOmens(next);
+              this.save.journal.forecasts += 1;
+              audio.sfx('coin');
+              writeSave(this.save);
+              this.refreshHud();
+            }
+            return `${who}: “${forecast(next, this.save.omens!)}”`;
+          },
+        });
+      }
       for (const id of this.isle.tavern) {
         if (this.save.crew.includes(id)) continue;
         const c = crewById(id);
@@ -956,6 +1080,20 @@ export class IslandMode {
       } else {
         list.push({ title: 'Set off for the next island', detail: 'The route beyond here is still being charted. It opens in a later build.', disabled: true, pick: () => undefined });
       }
+      // The treasure quest (stefanos): back down the crossing you came by, into the crevice.
+      if (last?.hazards.some((h) => h.kind === 'gorge')) {
+        const looted = this.save.loot.includes('crevice-hoard');
+        list.push({
+          title: looted ? "Row back to the Devil's Crevice" : "Seek the treasure of the Devil's Crevice",
+          detail: looted
+            ? 'The hoard is taken. Only bones are left in the cave.'
+            : `Row back south down the west side of the crossing, then 1000 fathoms between two cliffs to a cave. Five skeletons guard a pirates' hoard.${this.save.gear.includes('sword') ? ' Your sword is in the boat.' : ' Take a sword: the tackle shop sells one.'}`,
+          pick: () => {
+            window.setTimeout(() => this.hooks.quest(), 50);
+            return 'close';
+          },
+        });
+      }
       if (last) {
         list.push({
           title: 'Row out and fish',
@@ -983,6 +1121,14 @@ export class IslandMode {
   private openPause(): void {
     this.openMenu('Paused', this.isle.name, () => [
       { title: 'Back to the island', pick: () => 'close' },
+      {
+        title: "Captain's log",
+        detail: 'Your catches, close calls, letters and the islands you have found. L at any time.',
+        pick: () => {
+          window.setTimeout(() => openJournal(loadSave() ?? this.save), 50);
+          return 'close';
+        },
+      },
       {
         title: 'Title screen',
         detail: 'Your progress is saved.',
@@ -1077,6 +1223,7 @@ export class IslandMode {
       if (!r.fish) return;
       this.save.hold.push(r.fish.id);
       this.save.stats.fish += 1;
+      noteCatch(this.save.journal, r.fish.id);
       writeSave(this.save);
       this.refreshHud();
       this.say.say(`${r.fish.name} in the hold. <b>${this.save.hold.length}/${this.holdCap()}</b>`, 2200);

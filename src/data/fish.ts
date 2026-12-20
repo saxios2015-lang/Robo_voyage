@@ -82,6 +82,12 @@ export function rollCatch(where: 'island' | 'sea' = 'sea', rand: () => number = 
     if (u < 0.3) return fishById('bass')!;
     if (u < 0.36) return fishById('tuna')!;
   }
+  // A silver lure (a reward for a delivered request): at sea, crabs and small fry give way to big fish.
+  if (where === 'sea' && gear.includes('silverlure') && got !== null && got !== 'shark' && (got.id === 'smallfish' || got.id === 'crab')) {
+    const u = rand();
+    if (u < 0.12) return fishById('tuna')!;
+    if (u < 0.4) return fishById('bass')!;
+  }
   return got;
 }
 

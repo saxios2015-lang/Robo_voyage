@@ -1,4 +1,5 @@
-import { currentFlow, currentOffset, type LegData } from '../data/legs';
+import type { EncounterMarks } from './encounters';
+import { GORGE_WALL, currentFlow, currentOffset, gorgeCave, gorgeCentre, gorgeHalf, type LegData } from '../data/legs';
 import type { LifeMarks } from './creatures';
 import type { NorthMarks } from './northsea';
 import type { FireMarks } from './firesea';
@@ -41,6 +42,8 @@ export interface ChartState {
   gulls?: { x: number; y: number }[];
   /** A hand thrown overboard, waiting to be hauled in. */
   swimmer?: { x: number; y: number };
+  /** Ghost ship, its drowned chest, and a sea serpent. */
+  omens?: EncounterMarks;
 }
 
 const CSS = `
@@ -240,6 +243,33 @@ export class Chart {
           ctx.quadraticCurveTo(x + 10, y, x, y - 18);
           ctx.stroke();
         }
+      } else if (h.kind === 'gorge') {
+        // The crevice: rock either side of a winding channel, closed at the south by the cave cliff.
+        ctx.fillStyle = '#6b5236';
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 3 / k;
+        const ys: number[] = [];
+        for (let y = h.y0; y <= h.y1; y += 40) ys.push(y);
+        ctx.beginPath();
+        ctx.moveTo(-400, h.y0);
+        for (const y of ys) ctx.lineTo(gorgeCentre(h, y) - gorgeHalf(h, y), y);
+        ctx.lineTo(-400, h.y1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        for (const y of ys) ctx.lineTo(gorgeCentre(h, y) + gorgeHalf(h, y), y);
+        for (const y of [...ys].reverse()) ctx.lineTo(gorgeCentre(h, y) + gorgeHalf(h, y) + GORGE_WALL, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillRect(-400, h.y1, gorgeCentre(h, h.y1) + gorgeHalf(h, h.y1) + GORGE_WALL + 400, GORGE_WALL);
+        // The cave mouth.
+        const cave = gorgeCave(h);
+        ctx.fillStyle = '#111';
+        ctx.beginPath();
+        ctx.arc(cave.x, cave.y + 4, 26, Math.PI, 0);
+        ctx.fill();
       } else if (h.kind === 'cliff') {
         ctx.fillStyle = '#6b5236';
         ctx.fillRect(h.x, h.y0, leg.width + 400 - h.x, h.y1 - h.y0);
@@ -285,6 +315,46 @@ export class Chart {
         for (let i = 0; i <= 8; i++) ctx.lineTo(v.x + dx + Math.sin(i * 1.3) * 4, v.y - i * 4);
         ctx.stroke();
       }
+    }
+    // The ghost ship (a pale green hull and sail), her chest (a glowing X), and a serpent (green humps).
+    const om = s.omens;
+    if (om?.ghost) {
+      const g = om.ghost;
+      ctx.fillStyle = 'rgba(70,200,160,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(g.x - 34, g.y + 6);
+      ctx.lineTo(g.x + 34, g.y + 6);
+      ctx.lineTo(g.x + 22, g.y + 22);
+      ctx.lineTo(g.x - 22, g.y + 22);
+      ctx.closePath();
+      ctx.moveTo(g.x, g.y + 4);
+      ctx.lineTo(g.x, g.y - 40);
+      ctx.lineTo(g.x + 26, g.y - 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (om?.chest) {
+      const c = om.chest;
+      ctx.strokeStyle = 'rgba(40,170,130,0.95)';
+      ctx.lineWidth = 8 / k;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 22, c.y - 22);
+      ctx.lineTo(c.x + 22, c.y + 22);
+      ctx.moveTo(c.x + 22, c.y - 22);
+      ctx.lineTo(c.x - 22, c.y + 22);
+      ctx.stroke();
+    }
+    if (om?.serpent) {
+      const sp = om.serpent;
+      ctx.strokeStyle = 'rgba(30,90,50,0.95)';
+      ctx.lineWidth = 9 / k;
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) ctx.lineTo(sp.x - 48 + i * 4, sp.y + Math.sin(i * 0.8) * 14);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(30,90,50,0.95)';
+      ctx.beginPath();
+      ctx.arc(sp.x + 52, sp.y - 4, 10, 0, Math.PI * 2);
+      ctx.fill();
     }
     // A hand overboard: a pulsing red ring round a head and waving arms.
     if (s.swimmer) {

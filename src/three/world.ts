@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { COLOURS, bumpNormals, grainTexture, inked, toon, woodTexture } from './toon';
 import type { IslandData } from '../data/islands';
+import { GORGE_WALL, gorgeCave, gorgeCentre, gorgeHalf, type Gorge } from '../data/legs';
 
 // Sea legs are authored in the 2D map units of src/data (px, y grows south).
 // The 3D world uses x = px * S, z = py * S.
@@ -123,9 +124,9 @@ function noise3(x: number, y: number, z: number): number {
 }
 
 /** A weathered sea rock: craggy, layered stone, darker and wet near the waterline, with a foam ring. */
-export function rock(r: number, seed: number, withFoam = true): THREE.Group {
+export function rock(r: number, seed: number, withFoam = true, detail = 9): THREE.Group {
   const g = new THREE.Group();
-  const geo = new THREE.IcosahedronGeometry(r, 9);
+  const geo = new THREE.IcosahedronGeometry(r, detail);
   const p = geo.attributes.position;
   const v = new THREE.Vector3();
   const colours: number[] = [];
@@ -229,6 +230,72 @@ export function cliffWall(length: number, seed: number): THREE.Group {
   foam.rotation.x = -Math.PI / 2;
   foam.position.set(0.5, 0.15, length / 2);
   g.add(foam);
+  return g;
+}
+
+/**
+ * The Devil's Crevice: two cliffs, tall and dark, either side of a winding channel,
+ * closed at the south end by a cliff with a cave mouth. Instanced rock so a thousand
+ * boulders stay cheap. World units (metres), positions from map px times S.
+ */
+export function gorgeWalls(h: Gorge): THREE.Group {
+  const g = new THREE.Group();
+  const kinds = [0, 1, 2].map((i) => rock(1, 401 + i * 7, false, 3).children[0] as THREE.Mesh);
+  const spots: { x: number; y: number; r: number; tall: number }[][] = [[], [], []];
+  let n = 0;
+  const put = (x: number, y: number, r: number, tall: number) => spots[n++ % 3].push({ x, y, r, tall });
+  for (let y = h.y0, i = 0; y <= h.y1 + GORGE_WALL; y += 30, i++) {
+    const end = y > h.y1;
+    const c = gorgeCentre(h, Math.min(y, h.y1));
+    const half = gorgeHalf(h, Math.min(y, h.y1));
+    const r = 36 + ((i * 37) % 17);
+    const tall = 3.2 + ((i * 13) % 9) / 4;
+    if (!end) {
+      // West cliff: an inner face on the channel and rows behind it out to the edge of the sea.
+      put(c - half - r * 0.55, y, r, tall);
+      for (let x = c - half - r * 1.6; x > -60; x -= 70) put(x, y + 12, r * 1.2, tall + 0.6);
+      // East cliff: inner face, a middle row, and an outer face on the open sea.
+      put(c + half + r * 0.55, y, r, tall);
+      put(c + half + GORGE_WALL * 0.5, y + 15, r * 1.2, tall + 0.8);
+      put(c + half + GORGE_WALL - r * 0.5, y, r, tall * 0.8);
+    } else {
+      // The cliff that closes the south end, from the sea's edge to the east wall.
+      for (let x = -40; x <= c + half + GORGE_WALL; x += 60) {
+        // Leave the cave mouth open.
+        if (Math.abs(x - c) < 45) continue;
+        put(x, y, r * 1.2, tall + 0.5);
+      }
+      // A rock lintel over the mouth, high up, so it reads as a cave and not a gap.
+      put(c, y + 20, r * 1.3, 2.2);
+    }
+  }
+  kinds.forEach((k, i) => {
+    const list = spots[i];
+    const im = new THREE.InstancedMesh(k.geometry, k.material, list.length);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    list.forEach((s, j) => {
+      const rr = s.r * S;
+      q.setFromEuler(e.set(0, (j * 1.7) % 6.28, 0));
+      m.compose(new THREE.Vector3(s.x * S, -rr * 0.6, s.y * S), q, new THREE.Vector3(rr, rr * s.tall, rr));
+      im.setMatrixAt(j, m);
+    });
+    im.castShadow = false;
+    im.receiveShadow = true;
+    // The walls run a kilometre: never cull them as one small rock at the origin.
+    im.frustumCulled = false;
+    g.add(im);
+  });
+  // The cave mouth: darkness going back into the south cliff, with a lip of foam.
+  const cave = gorgeCave(h);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(80 * S, 30, GORGE_WALL * S), new THREE.MeshBasicMaterial({ color: 0x020203 }));
+  mouth.position.set(cave.x * S, 0, (cave.y + 10 + GORGE_WALL / 2) * S);
+  g.add(mouth);
+  const lip = new THREE.Mesh(new THREE.PlaneGeometry(20, 3), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
+  lip.rotation.x = -Math.PI / 2;
+  lip.position.set(cave.x * S, 0.2, (cave.y - 16) * S);
+  g.add(lip);
   return g;
 }
 
