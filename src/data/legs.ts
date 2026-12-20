@@ -268,6 +268,8 @@ export interface GustZone {
   every: [number, number];
   /** How hard a gust shoves the boat at its peak, px/s. */
   strength: number;
+  /** If set, gusts blow toward this point (a whirlpool's eye) instead of across the route. */
+  toward?: { x: number; y: number };
 }
 
 /**
@@ -965,7 +967,9 @@ export const LEGS: LegData[] = [
       // 3. The first pack: faster than anything before.
       { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 1 },
       // 4. The Maelstrom: a whirlpool wider than a harbour, right across the way. Go round it, far round.
-      { kind: 'whirlpool', x: 900, y: 15900, radius: 560, core: 34, pull: 118 },
+      { kind: 'whirlpool', x: 900, y: 15900, radius: 700, core: 44, pull: 112 },
+      // The wind round the Maelstrom blows into it (stefanos): row hard to fight free.
+      { kind: 'gust', y0: 14900, y1: 16900, every: [3, 5], strength: 45, toward: { x: 900, y: 15900 } },
       // 5. Dark air among rocks.
       { kind: 'gust', y0: 14100, y1: 14900, every: [3.2, 5.5], strength: 98 },
       { kind: 'rocks', rocks: scatter(97, 14100, 14900, 20) },
@@ -987,9 +991,11 @@ export const LEGS: LegData[] = [
       // 10. Waterspouts walk the warm sea.
       { kind: 'spout', x: 500, y: 6800, radius: 250, speed: 44, x0: 200, x1: 1600 },
       { kind: 'spout', x: 1300, y: 6000, radius: 250, speed: -44, x0: 200, x1: 1600 },
-      // 11. Twin whirlpools, the Maelstrom's children.
-      { kind: 'whirlpool', x: 450, y: 5200, radius: 230, core: 18, pull: 92 },
-      { kind: 'whirlpool', x: 1350, y: 5050, radius: 220, core: 18, pull: 90 },
+      // 11. Twin whirlpools, the Maelstrom's children (stronger than any before, per stefanos).
+      { kind: 'whirlpool', x: 450, y: 5200, radius: 330, core: 22, pull: 90 },
+      { kind: 'whirlpool', x: 1350, y: 5050, radius: 320, core: 22, pull: 88 },
+      // A drawing wind between the twins, toward the west one.
+      { kind: 'gust', y0: 4650, y1: 5550, every: [3, 5], strength: 45, toward: { x: 450, y: 5200 } },
       { kind: 'wave', triggerY: 5600, from: 'north', speed: 86, strength: 2.0 },
       // 12. The last pack.
       { kind: 'pirate', y: 4400, x0: 150, x1: 1650, speed: 115, range: 560, count: 3 },
