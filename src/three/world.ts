@@ -1097,3 +1097,64 @@ export function grassField(isle: IslandData, count: number): THREE.InstancedMesh
   mesh.name = 'grass';
   return mesh;
 }
+
+/**
+ * A small island out at sea (an excursion's goal): a sand cay round a knuckle of rock,
+ * a tree or two, surf all round. `r` is its radius in world metres.
+ */
+export function islet(r: number, look: 'palm' | 'pine' | 'bare', seed: number): THREE.Group {
+  const g = new THREE.Group();
+  const sandCol = look === 'pine' ? 0xa8a496 : look === 'bare' ? 0x8a8070 : 0xe2cf9a;
+  const sand = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon(sandCol, { roughness: 1 }));
+  sand.scale.y = 0.16;
+  sand.position.y = -0.3;
+  sand.receiveShadow = true;
+  g.add(sand);
+  const core = rock(r * 0.45, seed, false, 4);
+  core.position.set(r * 0.15, 0.2, -r * 0.1);
+  g.add(core);
+  const trees = look === 'bare' ? 0 : 3;
+  for (let i = 0; i < trees; i++) {
+    const t = look === 'palm' ? palm(seed + i * 3) : pine(seed + i * 3);
+    const a = seed + i * 2.2;
+    t.position.set(Math.cos(a) * r * 0.45, r * 0.1, Math.sin(a) * r * 0.45);
+    t.rotation.y = a;
+    t.traverse((o) => (o.castShadow = true));
+    g.add(t);
+  }
+  // Surf round the shore.
+  const surf = new THREE.Mesh(new THREE.RingGeometry(r * 0.96, r * 1.12, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
+  surf.rotation.x = -Math.PI / 2;
+  surf.position.y = 0.15;
+  surf.name = 'foam';
+  g.add(surf);
+  return g;
+}
+
+/** The giant clam of Pearl Key: a ribbed shell as wide as a cart wheel, open a crack, a pearl's glow inside. */
+export function giantClam(): THREE.Group {
+  const g = new THREE.Group();
+  const shellMat = toon(0xe8dcc8, { roughness: 0.6 });
+  for (const side of [1, -1]) {
+    const half = new THREE.Mesh(new THREE.SphereGeometry(1.6, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), shellMat);
+    half.scale.set(1, 0.4, 0.8);
+    if (side < 0) half.rotation.x = Math.PI;
+    half.position.y = side > 0 ? 0.75 : 0.55;
+    if (side > 0) half.rotation.x = -0.25;
+    g.add(half);
+    for (let k = -3; k <= 3; k++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.06, 5, 20, Math.PI), toon(0xcab89a, { roughness: 0.7 }));
+      rib.rotation.set(0, (k / 3) * 0.9, Math.PI / 2);
+      rib.position.y = half.position.y;
+      rib.scale.set(side > 0 ? 0.5 : -0.5, 1, 0.8);
+      g.add(rib);
+    }
+  }
+  const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), new THREE.MeshStandardMaterial({ color: 0xf6f2ff, roughness: 0.15, metalness: 0.2, emissive: 0x8a86a0, emissiveIntensity: 0.6 }));
+  pearl.position.set(0, 0.7, 0.4);
+  g.add(pearl);
+  const light = new THREE.PointLight(0xd8e0ff, 5, 14, 1.5);
+  light.position.y = 1.6;
+  g.add(light);
+  return g;
+}

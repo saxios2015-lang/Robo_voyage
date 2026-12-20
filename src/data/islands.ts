@@ -20,7 +20,7 @@ export interface Npc {
   id: string;
   col: number;
   row: number;
-  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant' | 'tackle' | 'beggar' | 'hermit' | 'wench';
+  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant' | 'tackle' | 'beggar' | 'hermit' | 'wench' | 'governor';
   lines: string[];
   /** A personal name, for people the game places itself (the tavern's serving women). */
   name?: string;
@@ -466,6 +466,49 @@ export const ISLANDS: IslandData[] = [
     clamBeach: { c0: 9, c1: 20, r0: 13, r1: 14 },
     shipsForSale: [8, 9],
     tavern: ['vasco', 'catarina', 'duarte', 'filipa', 'bartolomeu'],
+    nextLeg: 10,
+  },
+  {
+    id: 10,
+    name: 'Frisland',
+    climate: 'north',
+    // The great island the Zeno brothers charted in the north sea, a few years before 1400.
+    map: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~...T~~~~~~~~~~~~~~',
+      '~~~~~~~~..,,,,,,,,..~~~~~~~~~~',
+      '~~~~~~~..,,T,,,,,,,R,,..~~~~~~',
+      '~~~~~~..,,,,,,,,T,,,,,,,..~~~~',
+      '~~~~~..,,R,,,,,,,,,,,,T,,,..~~',
+      '====..,,,,,,,T,,,,,,,,,,R,,..~',
+      '~~~..,,,,,HH,,,,,,,,,,,,,,,..~',
+      '~~..,,T,,,,,,,,,,,R,,,,,T,,..~',
+      '~~..,,,,,,,,,,T,,,,,,,,,,,..~~',
+      '~~~..,,,R,,,,,,,,,,,T,,,,,..~~',
+      '~~~~...,,,,,,,,,,,,,,,,,...~~~',
+      '~~~~~~...................~~~~~',
+      '~~~~~~~~~..............~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+    spawn: { col: 15, row: 13 },
+    boat: { col: 15, row: 15 },
+    digSpots: [
+      { id: 'i10-x', col: 6, row: 10, coin: 290, clue: 'x' },
+      { id: 'i10-cairn', col: 19, row: 3, coin: 260, clue: 'glint' },
+      { id: 'i10-point', col: 23, row: 10, coin: 220, clue: 'glint' },
+    ],
+    npcs: [
+      { id: 'fisher10', col: 9, row: 13, kind: 'fisher', lines: ['Fisher: Cold clams keep best. Lend a hand?'] },
+      { id: 'shipwright10', col: 1, row: 7, kind: 'shipwright', lines: ['Shipwright: Venetians came here once. We learnt a thing or two.'] },
+      { id: 'barkeep10', col: 10, row: 9, kind: 'barkeep', lines: ['Barkeep: Through the hail? Sit by the fire.'] },
+      { id: 'merchant10', col: 20, row: 13, kind: 'merchant', lines: ['Fishmonger: Same price as everywhere, friend.'] },
+    ],
+    clamWage: 0.5,
+    clamBeach: { c0: 9, c1: 20, r0: 13, r1: 14 },
+    shipsForSale: [8, 9],
+    tavern: ['snorri', 'hallveig', 'torvald', 'gisla', 'ketil'],
     nextLeg: null,
   },
 ];

@@ -171,6 +171,15 @@ export class Chart {
             ctx.fill();
           }
         }
+      } else if (h.kind === 'islet') {
+        // A little island, inked like the big one.
+        ctx.fillStyle = h.look === 'bare' ? '#8a7a5a' : '#7d8a4a';
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2.5 / k;
+        ctx.beginPath();
+        ctx.ellipse(h.x, h.y, h.r * 1.3, h.r * 1.1, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       } else if (h.kind === 'squid') {
         ctx.fillStyle = 'rgba(20,25,30,0.35)';
         ctx.beginPath();

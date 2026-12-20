@@ -39,6 +39,8 @@ interface Vent {
   bubbles: THREE.Sprite[];
   steam: THREE.Sprite[];
   hitThisBlow: boolean;
+  /** A geyser (leg 10) rather than a volcanic vent: same warning and blow, cleaner water. */
+  geyser: boolean;
 }
 
 interface Bomb {
@@ -109,7 +111,7 @@ export class FireSea {
     this.volcano.set((leg.island.x + 360) * S, 40, (leg.island.y + 150) * S);
     for (const h of leg.hazards) {
       if (h.kind !== 'vent') continue;
-      for (const v of (h as VentField).vents) this.vents.push(this.makeVent(v.x, v.y, v.r ?? h.radius, h.every));
+      for (const v of (h as VentField).vents) this.vents.push(this.makeVent(v.x, v.y, v.r ?? h.radius, h.every, !!(h as VentField).geyser));
     }
     this.ash = null;
     if (leg.ash) {
@@ -119,13 +121,13 @@ export class FireSea {
     this.reset();
   }
 
-  private makeVent(x: number, y: number, radius: number, every: [number, number]): Vent {
+  private makeVent(x: number, y: number, radius: number, every: [number, number], geyser = false): Vent {
     const g = new THREE.Group();
     g.position.set(x * S, 0, y * S);
     // A pale, sulphur-stained patch of water marks the vent even when it sleeps.
     const stain = new THREE.Mesh(
       new THREE.CircleGeometry(radius * S * 0.9, 40),
-      new THREE.MeshBasicMaterial({ map: puff(), color: 0xc9c27a, transparent: true, opacity: 0.28, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map: puff(), color: geyser ? 0xd8eef4 : 0xc9c27a, transparent: true, opacity: 0.28, depthWrite: false }),
     );
     stain.rotation.x = -Math.PI / 2;
     stain.position.y = 0.08;
@@ -148,7 +150,7 @@ export class FireSea {
       steam.push(s);
     }
     this.add(g);
-    return { x, y, radius, every, t: 0, phase: 'quiet', g, ring, bubbles, steam, hitThisBlow: false };
+    return { x, y, radius, every, t: 0, phase: 'quiet', g, ring, bubbles, steam, hitThisBlow: false, geyser };
   }
 
   reset(): void {
@@ -185,7 +187,7 @@ export class FireSea {
             audio.sfx('vent', { strength: 0.25 + 0.5 * Math.max(0, 1 - d / (v.radius + 420)) });
             if (!this.ventWarned) {
               this.ventWarned = true;
-              host.banner(host.lookout() ? 'Lookout: a vent is about to blow! Pull clear!' : 'The water is boiling! Get clear!', 2800);
+              host.banner(v.geyser ? (host.lookout() ? 'Lookout: a geyser is about to blow! Pull clear!' : 'The sea is boiling up from below! A geyser! Get clear!') : host.lookout() ? 'Lookout: a vent is about to blow! Pull clear!' : 'The water is boiling! Get clear!', 2800);
             }
           }
         } else if (v.phase === 'warn') {
@@ -235,7 +237,7 @@ export class FireSea {
         // Scalded and heaved off the top of the blow.
         host.vel.x += (dx / d) * 60;
         host.vel.y += (dy / d) * 60;
-        host.hit('The vent blew right under you! Scalding steam split a plank.', 40);
+        host.hit(v.geyser ? 'The geyser blew right under you! It threw the boat up and split a plank.' : 'The vent blew right under you! Scalding steam split a plank.', 40);
         host.shake(0.8);
         host.splash(new THREE.Vector3(bp.x * S, 0.4, bp.y * S), 2.5);
       }

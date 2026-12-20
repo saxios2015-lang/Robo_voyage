@@ -26,6 +26,9 @@ interface Floe {
   drift: number;
   g: THREE.Group;
   phase: number;
+  /** Bounds for fenced ice. */
+  lo?: number;
+  hi?: number;
 }
 
 interface Spout {
@@ -349,7 +352,7 @@ export class NorthSea {
           let x = 0;
           let y = 0;
           for (let tries = 0; tries < 30; tries++) {
-            x = rand() * leg.width;
+            x = (h.x0 ?? 0) + rand() * ((h.x1 ?? leg.width) - (h.x0 ?? 0));
             y = h.y0 + r + rand() * (h.y1 - h.y0 - 2 * r);
             if (placed.every((p) => Math.hypot(p.x - x, p.y - y) > p.r + r + gap)) break;
           }
@@ -360,7 +363,7 @@ export class NorthSea {
           add(g);
           const f = g.getObjectByName('foam');
           if (f) foam.push(f);
-          this.floes.push({ x, y, r, big, drift: h.drift * (big ? 0.8 : 1.15), g, phase: rand() * 6 });
+          this.floes.push({ x, y, r, big, drift: h.drift * (big ? 0.8 : 1.15), g, phase: rand() * 6, lo: h.x0, hi: h.x1 });
         }
       } else if (h.kind === 'spout') {
         const art = spoutMesh();
@@ -434,10 +437,15 @@ export class NorthSea {
     // ----- ice drifts, bobs and rocks a little in the swell.
     for (const f of this.floes) {
       f.x += f.drift * dt;
-      // Off one side of the sea and back in on the other, out of sight.
-      const m = 80 + f.r;
-      if (f.x < -m) f.x += this.width + 2 * m;
-      else if (f.x > this.width + m) f.x -= this.width + 2 * m;
+      // Fenced ice (in a hailstorm) drifts back and forth inside its bounds.
+      if (f.lo !== undefined && f.hi !== undefined) {
+        if ((f.x < f.lo && f.drift < 0) || (f.x > f.hi && f.drift > 0)) f.drift = -f.drift;
+      } else {
+        // Off one side of the sea and back in on the other, out of sight.
+        const m = 80 + f.r;
+        if (f.x < -m) f.x += this.width + 2 * m;
+        else if (f.x > this.width + m) f.x -= this.width + 2 * m;
+      }
       const wx = f.x * S;
       const wz = f.y * S;
       f.g.position.x = wx;
