@@ -887,7 +887,7 @@ class Game {
       } else if (h.kind === 'wave') {
         if (!this.firedWaves.has(h) && this.pos.y < h.triggerY + (this.outfit.lookout ? 260 : 0)) {
           this.firedWaves.add(h);
-          this.spawnWave(h.from, h.speed, 1);
+          this.spawnWave(h.from, h.speed, h.strength ?? 1);
         }
       }
     }
@@ -935,7 +935,8 @@ class Game {
         const from = (['east', 'west', 'north'] as const)[Math.floor(Math.random() * 3)];
         // On the harder crossings some random swells come as full-size waves.
         const big = Math.random() < (leg.waves?.bigShare ?? 0);
-        this.spawnWave(from, big ? 64 : 55, big ? 1 : 0.6);
+        const rogue = big && Math.random() < (leg.waves?.rogueShare ?? 0);
+        this.spawnWave(from, big ? 64 : 55, rogue ? 1.5 : big ? 1 : 0.6);
       }
       this.scheduleRandomWave();
     }
@@ -988,7 +989,7 @@ class Game {
     const bearing = Math.atan2(-w.dx, w.dy) - this.heading;
     const rel = Math.atan2(Math.sin(bearing), Math.cos(bearing));
     const where = Math.abs(rel) < Math.PI / 4 ? 'ahead' : Math.abs(rel) > (3 * Math.PI) / 4 ? 'behind' : rel > 0 ? 'on your right' : 'on your left';
-    this.hud.showBanner(strength >= 1 ? `Big wave ${where}! Turn into it!` : `Swell ${where}`, 2200);
+    this.hud.showBanner(strength > 1.2 ? `Rogue wave ${where}! Bow into it!` : strength >= 1 ? `Big wave ${where}! Turn into it!` : `Swell ${where}`, 2400);
     audio.sfx('waveWarn', { strength: strength >= 1 ? 1 : 0.6, pan: Math.sin(rel) * 0.7 });
   }
 
@@ -1290,7 +1291,8 @@ class Game {
     this.save.crossingHits += 1;
     adjustAll(this.save, -4);
     writeSave(this.save);
-    if (this.save.hold.length > 0 && Math.random() < 0.5) {
+    // A fish box from the tackle shop keeps the catch aboard (stefanos).
+    if (this.save.hold.length > 0 && !this.save.gear.includes('fishbox') && Math.random() < 0.5) {
       const n = this.save.hold.length;
       this.save.hold = [];
       writeSave(this.save);

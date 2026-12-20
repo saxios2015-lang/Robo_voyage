@@ -339,15 +339,16 @@ export class NorthSea {
         const rand = rng(h.seed);
         const placed: { x: number; y: number; r: number }[] = [];
         for (let i = 0; i < h.count; i++) {
-          const big = i % 3 === 0;
-          const r = big ? 22 + rand() * 18 : 7 + rand() * 7;
+          const big = h.glacier || i % 3 === 0;
+          const r = h.glacier ? 55 + rand() * 50 : big ? 22 + rand() * 18 : 7 + rand() * 7;
+          const gap = h.glacier ? 80 : 34;
           // Keep a gap between pieces so there is always a way through, if a narrow one.
           let x = 0;
           let y = 0;
           for (let tries = 0; tries < 30; tries++) {
             x = rand() * leg.width;
             y = h.y0 + r + rand() * (h.y1 - h.y0 - 2 * r);
-            if (placed.every((p) => Math.hypot(p.x - x, p.y - y) > p.r + r + 34)) break;
+            if (placed.every((p) => Math.hypot(p.x - x, p.y - y) > p.r + r + gap)) break;
           }
           placed.push({ x, y, r });
           const g = icebergMesh(r * S, big, rand);
@@ -430,8 +431,10 @@ export class NorthSea {
     // ----- ice drifts, bobs and rocks a little in the swell.
     for (const f of this.floes) {
       f.x += f.drift * dt;
-      if (f.x < -80) f.x += this.width + 160;
-      else if (f.x > this.width + 80) f.x -= this.width + 160;
+      // Off one side of the sea and back in on the other, out of sight.
+      const m = 80 + f.r;
+      if (f.x < -m) f.x += this.width + 2 * m;
+      else if (f.x > this.width + m) f.x -= this.width + 2 * m;
       const wx = f.x * S;
       const wz = f.y * S;
       f.g.position.x = wx;
@@ -455,7 +458,14 @@ export class NorthSea {
         const field = this.fieldOf(f);
         if (field && !this.iceWarned.has(field) && Math.abs(f.y - bp.y) < (host.lookout() ? 700 : 420) && bp.y > field.y0 - 200) {
           this.iceWarned.add(field);
-          host.banner(host.lookout() ? 'Lookout: ice ahead! Bergs and growlers, drifting.' : 'Ice! Drifting bergs ahead. The gaps open and close.', 3000);
+          host.banner(
+            field.glacier
+              ? 'Glacier ice! Whole slabs of it, drifting. Do not get caught between them.'
+              : host.lookout()
+                ? 'Lookout: ice ahead! Bergs and growlers, drifting.'
+                : 'Ice! Drifting bergs ahead. The gaps open and close.',
+            3000,
+          );
           audio.sfx('ice', { strength: 0.35 });
         }
       }

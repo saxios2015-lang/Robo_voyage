@@ -708,7 +708,7 @@ export class IslandMode {
   }
 
   private openTackle(): void {
-    this.openMenu('Tackle & bait', '“Hooks, line, bait, and a hammer for your planks.”', () => {
+    this.openMenu('Tackle & bait', '“Hooks, line, bait, a box for your catch, and a hammer for your planks.”', () => {
       const items: MenuItem[] = [];
       const short = this.save.coin < BAIT_POT.price;
       items.push({

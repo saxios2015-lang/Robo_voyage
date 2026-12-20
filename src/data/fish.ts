@@ -22,7 +22,7 @@ export const FISH: FishData[] = [
   // What a cast can bring up now (odds are in CATCH_ODDS below).
   { id: 'smallfish', name: 'Small fish', price: 3, where: ['island', 'sea'], minLeg: 1, weight: 0, fight: 1, colour: '#a3a7b0' },
   { id: 'crab', name: 'Crab', price: 5, where: ['island', 'sea'], minLeg: 1, weight: 0, fight: 1, colour: '#c8462e' },
-  { id: 'bass', name: 'Striped bass', price: 14, where: ['island', 'sea'], minLeg: 1, weight: 0, fight: 2, colour: '#7d8a6a' },
+  { id: 'bass', name: 'Striped bass', price: 20, where: ['island', 'sea'], minLeg: 1, weight: 0, fight: 2, colour: '#7d8a6a' },
   // Older catches, kept so the market still buys them from saved holds.
   { id: 'sardine', name: 'Sardine', price: 3, where: ['island', 'sea'], minLeg: 1, weight: 10, fight: 1, colour: '#a3a7b0' },
   { id: 'mackerel', name: 'Mackerel', price: 6, where: ['island', 'sea'], minLeg: 1, weight: 7, fight: 1, colour: '#3f7fae' },

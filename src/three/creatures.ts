@@ -262,6 +262,40 @@ function sloopMesh(sailColour = 0x1b1a1c): THREE.Group {
   return g;
 }
 
+/**
+ * A big pirate ship: the sloop's hull scaled up into a two-masted, high-sided
+ * raider, with a red-black mainsail, a foremast, and a row of gunports.
+ */
+function warshipMesh(): THREE.Group {
+  const g = sloopMesh(0x2a0e0c);
+  const ms = g.children.find((o) => (o as THREE.Mesh).geometry instanceof THREE.ShapeGeometry) as THREE.Mesh | undefined;
+  if (ms) {
+    // A foremast with its own sail.
+    const fore = ms.clone();
+    fore.position.set(0.05, 2.4, 4.2);
+    fore.scale.setScalar(0.72);
+    g.add(fore);
+    const mast = inked(new THREE.CylinderGeometry(0.11, 0.15, 9, 8), new THREE.MeshStandardMaterial({ color: 0x3c2716, roughness: 0.8 }));
+    mast.position.set(0, 5.6, 4.2);
+    g.add(mast);
+  }
+  // A high castle at the stern, and more guns down each side.
+  const castle = inked(new THREE.BoxGeometry(3.0, 1.6, 2.6), new THREE.MeshStandardMaterial({ color: 0x3a2414, roughness: 0.8 }));
+  castle.position.set(0, 2.1, -4.4);
+  g.add(castle);
+  const iron = new THREE.MeshStandardMaterial({ color: 0x1d1d1f, roughness: 0.4, metalness: 0.7 });
+  for (const side of [-1, 1]) {
+    for (const z of [-4, -0.5, 3]) {
+      const c = inked(new THREE.CylinderGeometry(0.16, 0.2, 1.2, 8), iron);
+      c.rotation.z = Math.PI / 2;
+      c.position.set(side * 1.7, 0.6, z);
+      g.add(c);
+    }
+  }
+  g.scale.setScalar(2.4);
+  return g;
+}
+
 // ------------------------------------------------------------------ state
 
 interface Breach {
@@ -472,7 +506,7 @@ export class SeaLife {
         // A pack works the same beat a little apart, so you can't slip past all of them.
         const n = h.count ?? 1;
         for (let i = 0; i < n; i++) {
-          const g = sloopMesh();
+          const g = h.big ? warshipMesh() : sloopMesh();
           g.rotation.y = Math.PI / 2;
           add(g);
           const off = i - (n - 1) / 2;
@@ -745,7 +779,7 @@ export class SeaLife {
           o.chase = CHASE_TIME;
           o.warned = true;
         }
-        host.banner(pack.length > 1 ? 'The pirates have seen you! The whole pack is coming about. Row!' : 'The pirates have seen you! They are coming about to give chase. Row!', 3000);
+        host.banner(h.big ? 'The great pirate ship has seen you and is coming about. Row!' : pack.length > 1 ? 'The pirates have seen you! The whole pack is coming about. Row!' : 'The pirates have seen you! They are coming about to give chase. Row!', 3000);
         audio.sfx('cannon', { strength: 0.5 });
       }
       if (s.chase > 0) {
@@ -798,28 +832,39 @@ export class SeaLife {
       const d = near;
       if (!s.warned && d < h.range + 300) {
         for (const o of this.sloops) if (o.h === h) o.warned = true;
-        host.banner(host.lookout() ? 'Lookout: pirate sloop! Keep out of cannon shot.' : 'A pirate sloop! Slip past while it sails away from you.', 3000);
+        host.banner(
+          h.big
+            ? 'A great pirate ship, guns run out! Three shots at a time. Keep moving!'
+            : host.lookout()
+              ? 'Lookout: pirate sloop! Keep out of cannon shot.'
+              : 'A pirate sloop! Slip past while it sails away from you.',
+          3000,
+        );
       }
       // Rammed by the sloop itself.
-      if (Math.hypot(s.x - bp.x, (s.y - bp.y) * 2.2) < 30) {
+      if (Math.hypot(s.x - bp.x, (s.y - bp.y) * 2.2) < (h.big ? 70 : 30)) {
         const away = Math.sign(bp.y - s.y) || 1;
-        host.vel.y += away * 30;
-        host.hit('Run down by the pirate sloop!', 30);
+        host.vel.y += away * (h.big ? 60 : 30);
+        host.hit(h.big ? 'Run down by the pirate ship!' : 'Run down by the pirate sloop!', 30);
       }
       s.reload -= dt;
       if (d < h.range && s.reload <= 0) {
-        s.reload = 5;
+        // The big ship fires a broadside of three: a wider spread, a little slower to reload.
+        s.reload = h.big ? 6 : 5;
+        const shots = h.big ? 3 : 1;
         // The gunner aims where the boat is now: keep rowing and the shot falls astern.
-        const spread = 8 + 18 * (d / h.range);
+        const spread = (8 + 18 * (d / h.range)) * (h.big ? 1.6 : 1);
         const gx = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
-        const tx = bp.x + gx();
-        const ty = bp.y + gx();
         const side = Math.sign(bp.y - s.y) || 1;
-        const from = new THREE.Vector3(wx, 1.4, wz + side * 2);
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
-        m.position.copy(from);
-        this.scene.add(m);
-        this.balls.push({ from, tx, ty, t: 0, m });
+        for (let k = 0; k < shots; k++) {
+          const tx = bp.x + gx();
+          const ty = bp.y + gx();
+          const from = new THREE.Vector3(wx + (k - 1) * 3 * (h.big ? 1 : 0), h.big ? 3 : 1.4, wz + side * (h.big ? 4.5 : 2));
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
+          m.position.copy(from);
+          this.scene.add(m);
+          this.balls.push({ from, tx, ty, t: -k * 0.25, m });
+        }
         const rel = Math.atan2(s.x - bp.x, -(s.y - bp.y)) - host.heading();
         audio.sfx('cannon', { pan: Math.max(-1, Math.min(1, Math.sin(rel))), strength: Math.max(0.4, 1 - d / 900) });
         for (let i = 0; i < 3; i++) {
