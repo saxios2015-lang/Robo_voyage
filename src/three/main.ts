@@ -14,6 +14,7 @@ import { crewById } from '../data/crew';
 import { Person, crewLook } from './people';
 import { journalOpen, openJournal } from './journal';
 import { noteCatch, noteCloseCall } from '../systems/journal';
+import { contestCatch } from '../data/pastimes';
 import { MAX_REQUESTS, newRequest, requestText } from '../data/requests';
 import { rollOmens } from '../data/forecast';
 import { Encounters, type EncounterHost } from './encounters';
@@ -946,6 +947,7 @@ class Game {
           loot: this.cliffLoot.map((c) => c.h.loot),
           adrift: this.adrift.map((a) => a.p),
           islandName: this.quest?.stage === 'out' ? "the Devil's Crevice" : this.isle.name,
+          far: this.save.lighthouse === this.leg.id,
           life: this.life.marks(),
           north: this.north.marks(),
           fire: this.fire.marks(),
@@ -1101,7 +1103,10 @@ class Game {
           this.warnedWhirls.add(h);
           this.hud.showBanner('Lookout: something big under that dark water!', 2600);
         }
-        if (!this.grab && sq.rest <= 0 && d < h.radius) {
+        if (!this.grab && sq.rest <= 0 && d < h.radius && this.useCharm('krakentooth', 'The kraken\'s tooth made a giant squid let go of the boat.')) {
+          sq.rest = 8;
+          this.hud.showBanner('The kraken\'s tooth burns cold: the squid lets go and sinks away!', 2800);
+        } else if (!this.grab && sq.rest <= 0 && d < h.radius) {
           this.grab = { sq, strokes: 0, t: 0 };
           this.tentacles.visible = true;
           this.hud.showBanner('A squid has the boat! Row hard to break free!', 2400);
@@ -1249,6 +1254,11 @@ class Game {
       if (crestAlong >= boatAlong - 4) {
         w.hit = true;
         w.hitAt = w.age;
+        // The hermit's drowned man's knot lets one rogue wave pass under you.
+        if (w.strength > 1.2 && this.state === 'sailing' && this.useCharm('rogueward', 'The drowned man\'s knot let a rogue wave pass harmlessly under the boat.')) {
+          this.hud.showBanner('The hermit\'s knot glows: the rogue wave passes harmlessly under you!', 3000);
+          continue;
+        }
         const sideOn = Math.abs(Math.sin(this.heading) * w.dy - -Math.cos(this.heading) * w.dx);
         const grade = shipByGrade(this.save.shipGrade).grade;
         // Bigger boats are knocked about less.
@@ -1351,7 +1361,14 @@ class Game {
     const r = c.h.radius * S;
     let tx: number;
     let tz: number;
-    if (hitBoat) {
+    // The hermit's thunderstone draws the bolt into the sea beside you.
+    if (hitBoat && this.state === 'sailing' && this.useCharm('stormward', 'The thunderstone drew a lightning bolt into the sea beside the boat.')) {
+      hitBoat = false;
+      const a = Math.random() * Math.PI * 2;
+      tx = (this.pos.x + Math.cos(a) * 40) * S;
+      tz = (this.pos.y + Math.sin(a) * 40) * S;
+      this.hud.showBanner('The thunderstone hums: the bolt goes into the sea beside you!', 2600);
+    } else if (hitBoat) {
       tx = this.pos.x * S;
       tz = this.pos.y * S;
     } else {
@@ -1826,8 +1843,21 @@ class Game {
       this.save.hold.push(r.fish.id);
       this.save.stats.fish += 1;
       noteCatch(this.save.journal, r.fish.id);
+      if (contestCatch(this.save.contest, r.fish.id)) this.hud.showBanner(`${r.fish.name}: your best in the fishing contest so far!`, 2400);
       writeSave(this.save);
     });
+  }
+
+  /** Spend one of the hermit's charms, if you carry it. */
+  private useCharm(id: string, log: string): boolean {
+    this.save = loadSave() ?? this.save;
+    const n = this.save.charms?.[id] ?? 0;
+    if (n <= 0) return false;
+    this.save.charms = { ...this.save.charms, [id]: n - 1 };
+    noteCloseCall(this.save.journal, log, this.homeWaters ? `off ${this.isle.name}` : `bound for ${this.isle.name}`);
+    writeSave(this.save);
+    audio.sfx('treasure');
+    return true;
   }
 
   private tickEncounters(dt: number): void {
@@ -2049,6 +2079,10 @@ class Game {
   /** The giant squid lashes the boat (one plank) and wraps its arms round her: row hard to break free. */
   private deepAttack(): void {
     if (this.state !== 'sailing') return;
+    if (this.useCharm('krakentooth', 'The kraken\'s tooth drove off the giant squid.')) {
+      this.hud.showBanner('The kraken\'s tooth burns cold: the giant squid lets go and sinks away!', 3000);
+      return;
+    }
     if (this.invulnerable <= 0) this.damage(1);
     if (this.state !== 'sailing') return;
     const h: Squid = { kind: 'squid', x: this.pos.x, y: this.pos.y, radius: 0 };

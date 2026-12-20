@@ -32,6 +32,8 @@ export interface ChartState {
   /** Wreckage adrift, to row over and grab. */
   adrift?: { x: number; y: number; kind: 'crate' | 'barrel' | 'bottle' }[];
   islandName: string;
+  /** You climbed the lighthouse before this crossing: the chart shows twice as far. */
+  far?: boolean;
   /** Sharks and pirate ships where they are right now. */
   life?: LifeMarks;
   /** Drifting ice and waterspouts where they are right now. */
@@ -99,7 +101,7 @@ export class Chart {
     const W = SIZE * this.dpr;
     const R = W / 2;
     const inner = R * 0.8;
-    const k = inner / RANGE;
+    const k = inner / (s.far ? RANGE * 2 : RANGE);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, W);
     ctx.drawImage(this.paper, 0, 0);

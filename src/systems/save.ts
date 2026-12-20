@@ -4,6 +4,7 @@ import { ISLANDS } from '../data/islands';
 import { shipByGrade } from '../data/ships';
 import type { FishRequest } from '../data/requests';
 import type { Omens } from '../data/forecast';
+import type { Contest } from '../data/pastimes';
 import { freshJournal, type Journal } from './journal';
 // The save game lives in localStorage. Landing on an island saves silently.
 // New fields get defaults when an older save is loaded, so saves from the first slice still work.
@@ -46,6 +47,14 @@ export interface SaveData {
   requests: FishRequest[];
   /** The next crossing's chance encounters, if the tavern forecaster has foretold them. */
   omens?: Omens;
+  /** The hermit's charms, by id: how many of each you carry. */
+  charms?: Record<string, number>;
+  /** A fishing contest under way. */
+  contest?: Contest | null;
+  /** Climbed the lighthouse here: the chart shows more of this leg's crossing. */
+  lighthouse?: number;
+  /** Paid off Ricky's tavern tab. */
+  rickyTab?: boolean;
   /** Coin given to Ricky the beggar, for his complaints to keep count. */
   rickyGiven?: number;
   /** Set once the hands lost to the old morale walk-offs have been given back (see restoreLostCrew). */
