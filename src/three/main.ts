@@ -1646,7 +1646,7 @@ class Game {
     this.state = 'capsized';
     this.fishing?.finish({ fish: null, cancelled: true });
     this.save = loadSave() ?? this.save;
-    this.save.coin = Math.floor(this.save.coin * 0.8);
+    // Sinking costs you the catch, never your coin (stefanos).
     this.save.capsizes += 1;
     this.save.hold = [];
     adjustAll(this.save, -15);
