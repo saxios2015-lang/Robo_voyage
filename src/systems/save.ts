@@ -63,7 +63,14 @@ export interface SaveData {
   rickyGiven?: number;
   /** Set once the hands lost to the old morale walk-offs have been given back (see restoreLostCrew). */
   crewRestored?: boolean;
+  /** One-time coin gifts already paid into this save (see COIN_GRANTS). */
+  grants?: string[];
 }
+
+/** One-time coin gifts stefanos asked for, paid once into an existing save on load. */
+const COIN_GRANTS: { id: string; coin: number }[] = [
+  { id: 'gift-500-dec20', coin: 500 },
+];
 
 export function freshSave(): SaveData {
   return {
@@ -84,6 +91,7 @@ export function freshSave(): SaveData {
     crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
     crewRestored: true,
+    grants: COIN_GRANTS.map((g) => g.id),
     journal: freshJournal(),
     requests: [],
   };
@@ -99,6 +107,13 @@ export function loadSave(): SaveData | null {
     if (!save.owned?.includes(save.shipGrade)) save.owned = [...(save.owned ?? []), save.shipGrade];
     if (!save.crewRestored) {
       restoreLostCrew(save);
+      writeSave(save);
+    }
+    const given = data.grants ?? [];
+    const due = COIN_GRANTS.filter((g) => !given.includes(g.id));
+    if (due.length) {
+      for (const g of due) save.coin += g.coin;
+      save.grants = [...given, ...due.map((g) => g.id)];
       writeSave(save);
     }
     return save;
