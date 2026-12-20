@@ -311,6 +311,7 @@ class Game {
       banner: (text, ms) => this.hud.showBanner(text, ms),
       splash: (at, k) => this.bladeSplash(at, k),
       shake: (k) => (this.shake = Math.max(this.shake, k)),
+      sheltered: () => this.inGorge(),
     };
     this.enc = new Encounters(this.scene);
     this.caveMode = new CaveMode(this.renderer);

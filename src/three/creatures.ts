@@ -30,6 +30,8 @@ export interface LifeHost {
   banner(text: string, ms: number): void;
   splash(at: THREE.Vector3, k: number): void;
   shake(k: number): void;
+  /** Sheltered from wind and side seas (between the crevice cliffs). */
+  sheltered?(): boolean;
 }
 
 /** What the chart needs to draw creatures where they are right now. */
