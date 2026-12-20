@@ -16,7 +16,7 @@ import { journalOpen, openJournal } from './journal';
 import { noteCatch, noteCloseCall } from '../systems/journal';
 import { contestCatch } from '../data/pastimes';
 import { MAX_REQUESTS, newRequest, requestText } from '../data/requests';
-import { rollOmens } from '../data/forecast';
+import { rollOmens, serpentChance } from '../data/forecast';
 import { Encounters, type EncounterHost } from './encounters';
 import { CaveMode, type CaveResult } from './cave';
 import { DeepSquid } from './leviathan';
@@ -619,6 +619,8 @@ class Game {
     if (this.homeWaters) return this.enc.plan(this.leg, null);
     this.save = loadSave() ?? this.save;
     const omens = this.save.omens?.leg === this.leg.id ? this.save.omens : rollOmens(this.leg);
+    // An omen told before a leg lost its serpent can't bring one back.
+    if (serpentChance(this.leg) === 0) omens.serpent = false;
     delete this.save.omens;
     writeSave(this.save);
     this.enc.plan(this.leg, omens);

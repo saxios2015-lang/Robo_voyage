@@ -955,13 +955,11 @@ export const LEGS: LegData[] = [
       { kind: 'rocks', rocks: [{ x: 300, y: 21000, r: 90 }, { x: 1450, y: 17300, r: 105 }, { x: 350, y: 13600, r: 95 }, { x: 1500, y: 11400, r: 110 }, { x: 250, y: 7000, r: 85 }, { x: 1450, y: 4200, r: 100 }] },
       // 1. Out of the calm water: a warm current setting east, then a set of waves.
       { kind: 'current', y: 21300, height: 260, dx: 1, dy: 0.1, strength: 42, bend: { amp: 200, len: 1700, phase: 1.1 } },
-      { kind: 'wave', triggerY: 21000, from: 'west', speed: 78, count: 3 },
       // 2. The weed sea, and swordfish hunting in it.
       ...weedSea(96, 18700, 20700),
       { kind: 'swordfish', y0: 18500, y1: 20700, every: [4.5, 7.5] },
-      { kind: 'wave', triggerY: 19800, from: 'east', speed: 84, strength: 2.0 },
       // 3. The first pack: faster than anything before.
-      { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 2 },
+      { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 1 },
       // 4. The Maelstrom: a whirlpool wider than a harbour, right across the way. Go round it, far round.
       { kind: 'whirlpool', x: 900, y: 15900, radius: 560, core: 34, pull: 118 },
       { kind: 'wave', triggerY: 15000, from: 'north', speed: 84, count: 4, gap: 3 },

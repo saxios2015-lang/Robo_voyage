@@ -431,8 +431,8 @@ const CHASE_START = 1.15;
  * up and can't be shaken off, only outrun for a while.
  */
 const CHASE_TIME = Infinity;
-/** A chasing pirate sails at this share of your own speed, so she is always 20% slower than you (stefanos). */
-const CHASE_SHARE = 0.8;
+/** A chasing pirate sails at this share of your own speed, so she is always 30% slower than you (stefanos). */
+const CHASE_SHARE = 0.7;
 /** Slowest a chaser creeps (px/s), so a boat lying still is still caught. */
 const CHASE_CREEP = 10;
 /** Seconds a cannonball is in the air. */
