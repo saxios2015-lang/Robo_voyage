@@ -1332,16 +1332,17 @@ class Game {
   }
 
   private showArrived(): void {
-    this.enterIsland(this.isle.id, true);
+    // Rowing back in from fishing off the island is not a crossing: no wages due.
+    this.enterIsland(this.isle.id, true, !!this.homeWaters);
   }
 
-  private enterIsland(id: number, arrived: boolean): void {
+  private enterIsland(id: number, arrived: boolean, outing = false): void {
     this.overlay?.remove();
     this.overlay = null;
     this.state = 'arrived';
     this.hud.setVisible(false);
     this.mode = 'island';
-    this.isleMode.enter(id, arrived);
+    this.isleMode.enter(id, arrived, undefined, outing);
   }
 
   private sailFromIsland(legId: number): void {
