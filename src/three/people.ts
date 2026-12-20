@@ -336,6 +336,29 @@ function hatMesh(kind: 'straw' | 'cap', colour: number): THREE.Group {
 }
 
 /** A hand trowel for digging in the sand, held in the right hand. */
+/** An arming sword of about 1400: straight double-edged blade, cross guard, wheel pommel. Grip along +Y, blade down -Y. */
+export function swordMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const steel = toon(0xc9ccd2, { roughness: 0.25, metalness: 0.9 });
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 8), toon(0x3a2416, { roughness: 0.8 }));
+  const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 12), steel);
+  pommel.rotation.z = Math.PI / 2;
+  pommel.position.y = 0.04;
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.016), steel);
+  guard.position.y = -0.04;
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.3, 0.005), steel);
+  blade.position.y = -0.195;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0185, 0.04, 4), steel);
+  tip.rotation.x = Math.PI;
+  tip.rotation.y = Math.PI / 4;
+  tip.scale.set(1, 1, 0.27);
+  tip.position.y = -0.365;
+  g.add(grip, pommel, guard, blade, tip);
+  // The hand bones are small: scale to a blade about 80 cm long against the body.
+  g.scale.setScalar(2.2);
+  return g;
+}
+
 function spadeMesh(): THREE.Group {
   const g = new THREE.Group();
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.016, 0.13, 8), toon(0x8a6236, { roughness: 0.7 }));
@@ -395,6 +418,7 @@ export class Person {
   private spade: THREE.Group | null = null;
   private rod: THREE.Group | null = null;
   private holding: 'spade' | 'rod' | null = null;
+  private wielded: THREE.Group | null = null;
   private seated = false;
   /** The clip's pose for the bones that lean and IK bend each frame. */
   private basePose = new Map<THREE.Bone, THREE.Quaternion>();
@@ -563,6 +587,12 @@ export class Person {
       this.hold('rod');
       this.play('cast', 0.15);
     } else this.hold(null);
+  }
+
+  /** Put a prop in the right hand (a sword), or null to put it away. Call once the model is ready. */
+  wield(prop: THREE.Group | null): void {
+    this.wielded?.parent?.removeFromParent();
+    this.wielded = prop ? this.toHand(prop, 'hand_r', new THREE.Euler(0, 0, 0)) : null;
   }
 
   /** Play a one-off gesture such as 'chest' or 'yes'. */

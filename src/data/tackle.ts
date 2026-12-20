@@ -6,6 +6,8 @@ export interface GearData {
   name: string;
   price: number;
   blurb: string;
+  /** Only sold on these islands. */
+  onlyAt?: number[];
 }
 
 /** Bait comes by the pot: each baited cast that comes up empty gets a second roll. */
@@ -17,10 +19,17 @@ export const GEAR: GearData[] = [
   { id: 'hammer', name: 'Hammer and nails', price: 15, blurb: 'Mend the hull yourself at sea: stop rowing and hold F for 10 seconds to patch a plank. As often as you need.' },
   { id: 'fishbox', name: 'Fish box', price: 30, blurb: 'A stout lidded box lashed under the thwart: your catch stays aboard when the boat takes a hit at sea.' },
   { id: 'lure', name: 'Feathered lure', price: 35, blurb: 'Out on open water, the big fish come to it: more bass and tuna instead of small fry.' },
+  { id: 'harpoon', name: 'Whaler\'s harpoon', price: 40, blurb: 'A barbed iron on a stout line. If a sea serpent rises, row within a long throw and press H to strike it. Three good strikes and the bounty is yours.' },
+  { id: 'sword', name: 'Arming sword', price: 80, onlyAt: [8], blurb: 'A straight blade of good steel. For what waits in the Devil\'s Crevice: Space (or SWORD) to swing. Bone breaks to steel, not fists.' },
+];
+
+/** Gear no shop sells: only given as a reward. */
+export const RARE_GEAR: GearData[] = [
+  { id: 'silverlure', name: 'Silver lure', price: 0, blurb: 'A spoon of beaten silver that flashes deep. At sea, crabs and small fry give way to bass and tuna.' },
 ];
 
 export function gearById(id: string): GearData | undefined {
-  return GEAR.find((g) => g.id === id);
+  return GEAR.find((g) => g.id === id) ?? RARE_GEAR.find((g) => g.id === id);
 }
 
 /** What the fishing line needs to know about your kit. */

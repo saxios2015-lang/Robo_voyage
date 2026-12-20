@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { LEGS, currentFlow, currentOffset, type Cliff, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
+import { GORGE_WALL, LEGS, currentFlow, gorgeCave, gorgeCentre, gorgeHalf, type Gorge, currentOffset, type Cliff, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
-import { clearSave, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
+import { clearSave, earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
@@ -12,6 +12,12 @@ import { shipByGrade, shortHanded } from '../data/ships';
 import { SULK, adjustAll, moraleOf } from '../systems/crewlife';
 import { crewById } from '../data/crew';
 import { Person, crewLook } from './people';
+import { journalOpen, openJournal } from './journal';
+import { noteCatch, noteCloseCall } from '../systems/journal';
+import { MAX_REQUESTS, newRequest, requestText } from '../data/requests';
+import { rollOmens } from '../data/forecast';
+import { Encounters, type EncounterHost } from './encounters';
+import { CaveMode, type CaveResult } from './cave';
 import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
 import { NorthSea } from './northsea';
@@ -22,7 +28,7 @@ import { DayNight, daylight, setTimeOfDay } from './daynight';
 import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
-import { ISLE_TILE, S, adrift, cliffWall, cloudLayer, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
+import { ISLE_TILE, S, adrift, cliffWall, gorgeWalls, cloudLayer, clouds, flotsam, island, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
 // Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
@@ -41,6 +47,8 @@ const PACE = 0.2;
 const CALM_WATER = 1000;
 /** Map px from the island's centre that count as its shallows for fishing. */
 const SHALLOWS_RANGE = 450;
+/** The crevice's hoard, once taken (in save.loot). */
+const HOARD_ID = 'crevice-hoard';
 /** A hand in the water can be hauled in from this close (px), holding S for HAUL_TIME seconds. */
 const HAUL_REACH = 55;
 const HAUL_TIME = 3;
@@ -143,6 +151,9 @@ class Game {
   private fire = new FireSea();
   /** Gusts of wind that shove the boat about. */
   private wind = new WindSea();
+  private enc!: Encounters;
+  private encHost!: EncounterHost;
+  private harpoonBtn: HTMLElement | null = null;
   /** Pods of gulls over a big fish feeding at the surface. */
   private gulls = new Gulls();
   private rain = rainDrops();
@@ -222,7 +233,10 @@ class Game {
   private camLook = new THREE.Vector3();
   private shake = 0;
   private overlay: HTMLDivElement | null = null;
-  private mode: 'sea' | 'island' = 'sea';
+  private mode: 'sea' | 'island' | 'cave' = 'sea';
+  /** The treasure quest from Hy-Brasil: rowing out to the crevice's cave, or home again after. */
+  private quest: { stage: 'out' | 'home'; h: Gorge } | null = null;
+  private caveMode!: CaveMode;
   private isleMode: IslandMode;
   private fishing: Fishing | null = null;
 
@@ -264,11 +278,12 @@ class Game {
     this.scene.add(this.water.mesh, this.boat.root);
     this.boat.onDip = (p, k) => this.bladeSplash(p, k);
 
-    this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), fishOut: (id) => this.fishAround(id), title: () => this.toTitle() });
+    this.isleMode = new IslandMode(this.renderer, { sail: (id) => this.sailFromIsland(id), fishOut: (id) => this.fishAround(id), title: () => this.toTitle(), quest: () => this.startQuest() });
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.isleMode.resize();
+      this.caveMode?.resize();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       post(this.renderer).resize();
     });
@@ -290,6 +305,29 @@ class Game {
       banner: (text, ms) => this.hud.showBanner(text, ms),
       splash: (at, k) => this.bladeSplash(at, k),
       shake: (k) => (this.shake = Math.max(this.shake, k)),
+    };
+    this.enc = new Encounters(this.scene);
+    this.caveMode = new CaveMode(this.renderer);
+    this.encHost = {
+      life: this.lifeHost,
+      reward: (coin, text) => {
+        this.save = loadSave() ?? this.save;
+        earn(this.save, coin);
+        writeSave(this.save);
+        audio.sfx('coin');
+        this.hud.showBanner(text, 3200);
+      },
+      note: (what) => {
+        this.save = loadSave() ?? this.save;
+        const j = this.save.journal;
+        if (what === 'ghost') j.ghostShips += 1;
+        else if (what === 'serpentSeen') j.serpentsSeen += 1;
+        else if (what === 'serpentSlain') j.serpentsSlain += 1;
+        writeSave(this.save);
+        if (what === 'serpentFled') this.logCloseCall('Outran a sea serpent');
+        if (what === 'serpentSlain') this.logCloseCall('Slew a sea serpent with the harpoon');
+      },
+      hasHarpoon: () => this.save.gear.includes('harpoon'),
     };
     this.bindInput();
     this.loadLeg(1);
@@ -337,6 +375,8 @@ class Game {
           if (foam) this.rockFoam.push(foam);
           add(m);
         }
+      } else if (h.kind === 'gorge') {
+        add(gorgeWalls(h));
       } else if (h.kind === 'whirlpool') {
         this.sea.whirls.push({ x: h.x * S, z: h.y * S, radius: h.radius * S * 0.95, depth: 3.2 });
       } else if (h.kind === 'current') {
@@ -421,6 +461,11 @@ class Game {
     });
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
+      // L opens the captain's log, at sea or ashore.
+      if (e.code === 'KeyL' && this.state !== 'title' && !journalOpen()) {
+        openJournal(loadSave() ?? this.save);
+        return;
+      }
       if (this.mode !== 'sea') return;
       if (left.includes(e.code)) this.stroke('left');
       else if (right.includes(e.code)) this.stroke('right');
@@ -428,6 +473,10 @@ class Game {
       else if (e.code === 'KeyX' && this.state === 'sailing' && !this.fishing) this.throwBack();
       else if (e.code === 'KeyF' && this.state === 'sailing' && !this.fishing) this.startHammer();
       else if (e.code === 'KeyS' && this.state === 'sailing' && this.overboard) this.startHaul();
+      else if (e.code === 'KeyH' && this.state === 'sailing' && !this.fishing) {
+        const msg = this.enc.throwHarpoon(this.encHost, this.boat.root.position);
+        if (msg) this.hud.showBanner(msg, 1800);
+      }
       else if ((e.code === 'Space' || e.code === 'Enter') && this.overlay) {
         (this.overlay.querySelector('button') as HTMLButtonElement | null)?.click();
       }
@@ -521,6 +570,8 @@ class Game {
     this.overlay = null;
     this.hud.setVisible(true);
     this.resetToStart(false);
+    this.setAdriftLetter();
+    this.rollEncounters();
     this.state = 'sailing';
     const ship = shipByGrade(this.save.shipGrade);
     if (this.hull < this.maxHull) {
@@ -539,7 +590,37 @@ class Game {
     }
   }
 
+  /**
+   * Message trades (stefanos): most crossings, a bottle with a letter from island folk
+   * floats somewhere along the way. Never saved: a new one may drift by next time.
+   */
+  private setAdriftLetter(): void {
+    for (const a of this.adrift.filter((x) => x.p.letter)) {
+      this.scene.remove(a.g);
+      this.adrift = this.adrift.filter((x) => x !== a);
+    }
+    if (this.homeWaters || this.leg.wreck || Math.random() > 0.7) return;
+    const span = this.leg.start.y - this.leg.island.y;
+    const p: Pickup = { id: 'letter', kind: 'bottle', letter: true, x: 200 + Math.random() * (this.leg.width - 400), y: this.leg.start.y - span * (0.2 + Math.random() * 0.55) };
+    const g = adrift('bottle');
+    g.position.set(p.x * S, 0, p.y * S);
+    this.scene.add(g);
+    this.legObjects.push(g);
+    this.adrift.push({ p, g });
+  }
+
+  /** The crossing's chance encounters: as the forecaster foretold them, or rolled now. */
+  private rollEncounters(): void {
+    if (this.homeWaters) return this.enc.plan(this.leg, null);
+    this.save = loadSave() ?? this.save;
+    const omens = this.save.omens?.leg === this.leg.id ? this.save.omens : rollOmens(this.leg);
+    delete this.save.omens;
+    writeSave(this.save);
+    this.enc.plan(this.leg, omens);
+  }
+
   private resetToStart(washedBack: boolean): void {
+    this.enc?.reset();
     // Whoever went over the side is fished out with the rest of you (the crew is never lost at sea).
     if (this.overboard) this.clearOverboard();
     const from = this.homeWaters ?? this.leg.start;
@@ -676,7 +757,7 @@ class Game {
     this.splash(16);
     audio.sfx('waveHit', { strength: 1 });
     window.setTimeout(() => {
-      if (this.overboard?.id === c.id) this.hud.showBanner(`${c.name} went overboard! Row close, hold S for 3 s`, 3600);
+      if (this.overboard?.id === c.id) this.hud.showBanner(isTouch ? `${c.name} overboard! Row close, hold HAUL IN` : `${c.name} went overboard! Row close, hold S for 3 s`, 3600);
     }, 1400);
     if (isTouch) {
       this.haulBtn = keyButton('KeyS', 'HAUL<br/>IN', 'haulb');
@@ -724,6 +805,10 @@ class Game {
       this.clearOverboard();
       this.fitOut();
       this.hud.showBanner(`${name} is back aboard, soaked but alive`, 2400);
+      this.save = loadSave() ?? this.save;
+      this.save.journal.overboard += 1;
+      writeSave(this.save);
+      this.logCloseCall(`Hauled ${name} back aboard after a rogue wave`);
       audio.sfx('catch');
     }
   }
@@ -763,6 +848,7 @@ class Game {
       this.shake = 0.3;
       if (this.grab.strokes >= 6) {
         this.hud.showBanner('You broke free!', 1600);
+        this.logCloseCall('Tore free of a giant squid\'s grip');
         this.grab.sq.rest = 10;
         this.releaseSquid();
         this.vel.x += Math.sin(this.heading) * 30 * PACE;
@@ -805,11 +891,17 @@ class Game {
 
   private frame(): void {
     this.clock.update();
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    // The world holds still while the captain's log is open.
+    const dt = journalOpen() ? 0 : Math.min(this.clock.getDelta(), 0.05);
     this.updateAudio();
     if (this.mode === 'island') {
       this.isleMode.update(dt);
       this.isleMode.render();
+      return;
+    }
+    if (this.mode === 'cave') {
+      this.caveMode.update(dt);
+      if (this.mode === 'cave') this.caveMode.render();
       return;
     }
     this.elapsed += dt;
@@ -826,9 +918,10 @@ class Game {
     this.updateCamera(dt);
     this.updateWorld(dt);
     if (this.state !== 'title') {
-      const target = this.islandTarget();
-      const total = Math.hypot(this.leg.start.x - target.x, this.leg.start.y - target.y);
-      const left = Math.hypot(this.pos.x - target.x, this.pos.y - target.y);
+      const qt = this.questTarget();
+      const target = qt ?? this.islandTarget();
+      const total = qt ? qt.total : Math.hypot(this.leg.start.x - target.x, this.leg.start.y - target.y);
+      const left = qt ? qt.left : Math.hypot(this.pos.x - target.x, this.pos.y - target.y);
       const bearing = Math.atan2(target.x - this.pos.x, -(target.y - this.pos.y));
       this.hud.update({
         stamina: this.stamina,
@@ -852,13 +945,14 @@ class Game {
           cells: this.cells.map((c) => ({ x: c.x, y: c.y, radius: c.h.radius })),
           loot: this.cliffLoot.map((c) => c.h.loot),
           adrift: this.adrift.map((a) => a.p),
-          islandName: this.isle.name,
+          islandName: this.quest?.stage === 'out' ? "the Devil's Crevice" : this.isle.name,
           life: this.life.marks(),
           north: this.north.marks(),
           fire: this.fire.marks(),
           wind: this.wind.marks(),
           gulls: this.gulls.marks(),
           swimmer: this.overboard ? { x: this.overboard.x, y: this.overboard.y } : undefined,
+          omens: this.enc.marks(),
         },
         this.elapsed,
       );
@@ -962,6 +1056,8 @@ class Game {
           const from = Math.random() < 0.7 ? 'north' : Math.random() < 0.5 ? 'east' : 'west';
           this.spawnWave(from, 70, 1.5, h.rating);
         }
+      } else if (h.kind === 'gorge') {
+        this.bumpGorge(h);
       } else if (h.kind === 'cliff') {
         if (this.pos.y >= h.y0 && this.pos.y <= h.y1) {
           const face = h.x - 8;
@@ -1180,7 +1276,12 @@ class Game {
           if (this.hull > 0) this.hud.showBanner('The rogue wave broke right over her! Planks stove in.', 2200);
         }
         // And it can wash one of the crew over the side.
-        if (rogue && this.state === 'sailing') this.throwOverboard(w.dx, w.dy);
+        if (rogue && this.state === 'sailing') {
+          this.save = loadSave() ?? this.save;
+          this.save.journal.rogues += 1;
+          writeSave(this.save);
+          this.throwOverboard(w.dx, w.dy);
+        }
       }
     }
     this.waves = this.waves.filter((w) => w.age < 20);
@@ -1293,7 +1394,20 @@ class Game {
     this.adrift = this.adrift.filter((x) => x !== a);
     a.g.visible = false;
     this.save = loadSave() ?? this.save;
-    this.save.loot.push(a.p.id);
+    if (!a.p.letter) this.save.loot.push(a.p.id);
+    if (a.p.letter) {
+      writeSave(this.save);
+      audio.sfx('treasure');
+      if (this.save.requests.length >= MAX_REQUESTS) {
+        this.hud.showBanner('A letter in a bottle, too smudged to read. (You carry three already.)', 3000);
+        return;
+      }
+      const q = newRequest(this.isle.id);
+      this.save.requests.push(q);
+      writeSave(this.save);
+      this.hud.showBanner(`A letter in a bottle! ${requestText(q)} Hand it to the fishmonger there.`, 5200);
+      return;
+    }
     if (a.p.kind === 'bottle') {
       if (a.p.map && !this.save.maps.includes(a.p.map)) this.save.maps.push(a.p.map);
       writeSave(this.save);
@@ -1435,6 +1549,7 @@ class Game {
     this.shake = 0.8;
     this.splash(8);
     if (this.hull <= 0) return this.capsize('Your boat sank');
+    if (this.hull === 1) this.logCloseCall('Limped on with a single sound plank');
     if (this.patches > 0 && this.patchAt === Infinity) this.patchAt = this.elapsed + 8;
     // Every lost plank is a 50% chance the catch goes over the side (stefanos decided).
     this.save = loadSave() ?? this.save;
@@ -1451,8 +1566,60 @@ class Game {
     }
   }
 
+  /**
+   * The crevice's cliffs are solid: scrape one and you lose a plank. Rowing in from the
+   * north, the cave mouth at the south end takes you inside (on the treasure quest).
+   */
+  private bumpGorge(h: Gorge): void {
+    const p = this.pos;
+    if (p.y < h.y0 || p.y > h.y1 + GORGE_WALL + 10) return;
+    const yy = Math.min(p.y, h.y1);
+    const c = gorgeCentre(h, yy);
+    const half = gorgeHalf(h, yy);
+    const east = c + half + GORGE_WALL;
+    if (p.x > east + 6) return;
+    let hit = false;
+    if (p.y > h.y1 - 8) {
+      // The south cliff: from inside, it stops you (at the cave mouth, it lets you in).
+      if (p.y < h.y1 + GORGE_WALL / 2) {
+        const cave = gorgeCave(h);
+        if (this.quest && Math.abs(p.x - cave.x) < 40) return this.enterCave();
+        p.y = h.y1 - 8;
+        if (this.vel.y > 0) this.vel.y *= -0.5;
+      } else {
+        p.y = h.y1 + GORGE_WALL + 10;
+        if (this.vel.y < 0) this.vel.y *= -0.5;
+      }
+      hit = true;
+    } else if (p.x < c - half + 6) {
+      p.x = c - half + 6;
+      if (this.vel.x < 0) this.vel.x *= -0.5;
+      hit = true;
+    } else if (p.x > c + half - 6 && p.x < c + half + GORGE_WALL / 2) {
+      p.x = c + half - 6;
+      if (this.vel.x > 0) this.vel.x *= -0.5;
+      hit = true;
+    } else if (p.x >= c + half + GORGE_WALL / 2) {
+      p.x = east + 6;
+      if (this.vel.x < 0) this.vel.x *= -0.5;
+      hit = true;
+    }
+    if (hit && this.invulnerable <= 0 && this.vel.length() > 4) {
+      this.damage(1);
+      if (this.hull > 0) this.hud.showBanner('Scraped the cliff! Keep off the walls.', 1600);
+    }
+  }
+
+  /** Write a close call into the captain's log. */
+  private logCloseCall(text: string): void {
+    this.save = loadSave() ?? this.save;
+    noteCloseCall(this.save.journal, text, this.homeWaters ? `off ${this.isle.name}` : `bound for ${this.isle.name}`);
+    writeSave(this.save);
+  }
+
   private capsize(reason: string): void {
     if (this.state !== 'sailing') return;
+    this.logCloseCall(reason.replace(/!$/, ''));
     this.state = 'capsized';
     this.fishing?.finish({ fish: null, cancelled: true });
     this.save = loadSave() ?? this.save;
@@ -1493,6 +1660,7 @@ class Game {
   }
 
   private enterIsland(id: number, arrived: boolean, outing = false): void {
+    this.endQuest();
     this.overlay?.remove();
     this.overlay = null;
     this.state = 'arrived';
@@ -1502,12 +1670,82 @@ class Game {
   }
 
   private sailFromIsland(legId: number): void {
+    this.endQuest();
     this.homeWaters = null;
     this.isleMode.leave();
     this.mode = 'sea';
     this.save = loadSave() ?? freshSave();
     this.loadLeg(legId);
     this.startSailing();
+  }
+
+  /**
+   * The treasure quest (stefanos): from Hy-Brasil, row back down the hard crossing you
+   * came by, along its west side, into the Devil's Crevice: 1000 fathoms of channel
+   * between cliffs, to a cave where five skeletons guard a pirates' hoard.
+   */
+  private startQuest(): void {
+    const leg = LEGS.find((l) => l.hazards.some((h) => h.kind === 'gorge'));
+    if (!leg) return;
+    this.fishAround(leg.islandId);
+    const h = leg.hazards.find((x): x is Gorge => x.kind === 'gorge')!;
+    this.quest = { stage: 'out', h };
+    this.hud.setRoute(this.isle.name, "The Devil's Crevice");
+    window.setTimeout(() => this.quest && this.state === 'sailing' && this.hud.showBanner("To the Devil's Crevice! Follow the compass south.", 4200), 3800);
+  }
+
+  private endQuest(): void {
+    if (!this.quest) return;
+    this.quest = null;
+    this.hud.setRoute(this.leg.from, this.isle.name);
+  }
+
+  /** Where the compass points on the quest: the crevice's mouth, then down it to the cave. */
+  private questTarget(): { x: number; y: number; left: number; total: number } | null {
+    const q = this.quest;
+    if (!q || q.stage !== 'out') return null;
+    const h = q.h;
+    const mouth = { x: gorgeCentre(h, h.y0), y: h.y0 - 30 };
+    const from = this.homeWaters ?? this.leg.start;
+    const total = Math.hypot(mouth.x - from.x, mouth.y - from.y) + (h.y1 - h.y0);
+    if (this.pos.y < h.y0) return { ...mouth, left: Math.hypot(mouth.x - this.pos.x, mouth.y - this.pos.y) + (h.y1 - h.y0), total };
+    const ahead = Math.min(h.y1, this.pos.y + 160);
+    return { x: gorgeCentre(h, ahead), y: ahead, left: Math.max(0, h.y1 - this.pos.y), total };
+  }
+
+  /** Rowed into the cave mouth: ashore in the dark, sword in hand (if you bought one). */
+  private enterCave(): void {
+    if (this.state !== 'sailing' || !this.quest) return;
+    this.state = 'arrived';
+    this.fishing?.finish({ fish: null, cancelled: true });
+    this.hud.setVisible(false);
+    this.mode = 'cave';
+    this.save = loadSave() ?? this.save;
+    this.caveMode.enter({ sword: this.save.gear.includes('sword'), looted: this.save.loot.includes(HOARD_ID) }, (r) => this.leaveCave(r));
+  }
+
+  private leaveCave(r: CaveResult): void {
+    this.save = loadSave() ?? this.save;
+    if (r.treasure) {
+      earn(this.save, r.treasure);
+      this.save.loot.push(HOARD_ID);
+      noteCloseCall(this.save.journal, `Took the pirates' hoard from the Devil's Crevice: ${r.treasure} coin`, "the Devil's Crevice");
+    } else if (r.ko) noteCloseCall(this.save.journal, 'Cut down by the skeletons of the Devil\'s Crevice', "the Devil's Crevice");
+    writeSave(this.save);
+    this.mode = 'sea';
+    const h = this.quest!.h;
+    this.quest = { stage: 'home', h };
+    this.hud.setRoute("The Devil's Crevice", this.isle.name);
+    // Back in the boat at the cave mouth, bow north, the way you came.
+    const cave = gorgeCave(h);
+    this.pos.set(cave.x, cave.y - 40);
+    this.vel.set(0, 0);
+    this.heading = 0;
+    this.invulnerable = 2;
+    this.state = 'sailing';
+    this.hud.setVisible(true);
+    this.snapCamera();
+    this.hud.showBanner(r.treasure ? `${r.treasure} coin aboard! Now row it home to ${this.isle.name}.` : r.ko ? 'You come to in your boat, bleeding, drifting at the cave mouth. Row home.' : `Back in the boat. Row home to ${this.isle.name}.`, 4200);
   }
 
   /** Row out from an island you have reached to fish round it, without starting the next leg. */
@@ -1587,8 +1825,22 @@ class Game {
       this.save = loadSave() ?? this.save;
       this.save.hold.push(r.fish.id);
       this.save.stats.fish += 1;
+      noteCatch(this.save.journal, r.fish.id);
       writeSave(this.save);
     });
+  }
+
+  private tickEncounters(dt: number): void {
+    this.enc.tick(dt, this.elapsed, this.sea, this.encHost, 1 - daylight().day, this.fogAmt);
+    // A HARPOON button on touch screens while a serpent is up.
+    const want = isTouch && this.enc.serpentUp() && this.state === 'sailing';
+    if (want && !this.harpoonBtn) {
+      this.harpoonBtn = keyButton('KeyH', 'HAR-<br/>POON', 'harpb');
+      document.getElementById('hud')?.append(this.harpoonBtn);
+    } else if (!want && this.harpoonBtn) {
+      this.harpoonBtn.remove();
+      this.harpoonBtn = null;
+    }
   }
 
   /** The island's centre in map px. */
@@ -1911,6 +2163,7 @@ class Game {
     this.fire.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.wind.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.gulls.tick(dt, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
+    this.tickEncounters(dt);
     for (const q of this.squids) {
       (q.patch.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.15 * Math.sin(this.elapsed * 0.9 + q.h.x);
       q.patch.position.y = waveHeight(q.patch.position.x, q.patch.position.z, this.elapsed, this.sea) + 0.08;
@@ -1983,6 +2236,7 @@ class Game {
       this.fire.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.wind.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.gulls.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
+      this.tickEncounters(1 / 30);
       this.syncBoat(1 / 30);
       this.updateCamera(1 / 30);
     }

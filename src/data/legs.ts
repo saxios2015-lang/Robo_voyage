@@ -252,7 +252,40 @@ export interface GustZone {
   strength: number;
 }
 
-export type Hazard = GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+/**
+ * The Devil's Crevice (stefanos): a deep, winding channel between two cliffs down the
+ * side of a crossing, 1000 fathoms long, ending at a cave where treasure is hidden.
+ * Rowed from its north mouth (y0) south to the cave at y1. The rock west of it runs
+ * to the edge of the sea; the east wall is WALL px thick.
+ */
+export interface Gorge {
+  kind: 'gorge';
+  y0: number;
+  y1: number;
+  /** Channel centre (x) and half-width; both wander by `wiggle` px down its length. */
+  x: number;
+  half: number;
+  wiggle: number;
+}
+
+export const GORGE_WALL = 150;
+
+/** The channel's centre x at this y. */
+export function gorgeCentre(h: Gorge, y: number): number {
+  return h.x + Math.sin((y - h.y0) / 420) * h.wiggle + Math.sin((y - h.y0) / 167 + 1.3) * h.wiggle * 0.25;
+}
+
+/** The channel's half-width at this y: narrowest in the deep middle. */
+export function gorgeHalf(h: Gorge, y: number): number {
+  return h.half * (0.75 + 0.25 * Math.cos((y - h.y0) / 290));
+}
+
+/** Where the cave mouth opens, at the south end. */
+export function gorgeCave(h: Gorge): { x: number; y: number } {
+  return { x: gorgeCentre(h, h.y1), y: h.y1 };
+}
+
+export type Hazard = Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -261,6 +294,8 @@ export interface Pickup {
   y: number;
   /** For a bottle: the torn map piece inside. */
   map?: string;
+  /** For a bottle: a letter asking for a fish (message trades), made up when it's opened. */
+  letter?: boolean;
 }
 
 export interface LegData {
@@ -729,7 +764,7 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 13700, height: 260, dx: 1, dy: 0.1, strength: 40, bend: { amp: 190, len: 1700, phase: 0.2 } },
       { kind: 'wave', triggerY: 13400, from: 'west', speed: 74 },
       // 2. The first pack: faster sloops than any before.
-      { kind: 'pirate', y: 12600, x0: 150, x1: 1650, speed: 62, range: 480, count: 3 },
+      { kind: 'pirate', y: 12600, x0: 150, x1: 1650, speed: 80, range: 480, count: 3 },
       // 3. Moving glaciers: whole slabs of ice drifting across the way, then a field of bergs.
       { kind: 'ice', y0: 10800, y1: 11900, count: 9, drift: 9, seed: 71, glacier: true },
       { kind: 'wave', triggerY: 11200, from: 'east', speed: 80, strength: 1.5 },
@@ -739,8 +774,8 @@ export const LEGS: LegData[] = [
       { kind: 'gust', y0: 9000, y1: 9700, every: [4, 6.5], strength: 80 },
       { kind: 'rocks', rocks: [{ x: 462, y: 9114, r: 15 }, { x: 944, y: 9295, r: 20 }, { x: 627, y: 9470, r: 14 }, { x: 1013, y: 9457, r: 21 }, { x: 1575, y: 9046, r: 15 }, { x: 428, y: 9581, r: 21 }, { x: 208, y: 9324, r: 17 }, { x: 1712, y: 9348, r: 18 }, { x: 1165, y: 9170, r: 12 }, { x: 371, y: 9226, r: 21 }, { x: 698, y: 9122, r: 22 }, { x: 1370, y: 9427, r: 16 }, { x: 1146, y: 9647, r: 18 }, { x: 105, y: 9505, r: 16 }, { x: 619, y: 9293, r: 17 }, { x: 1091, y: 9298, r: 12 }, { x: 789, y: 9310, r: 21 }, { x: 1336, y: 9299, r: 21 }, { x: 1654, y: 9497, r: 15 }, { x: 1696, y: 9691, r: 15 }, { x: 1253, y: 9004, r: 14 }, { x: 1289, y: 9673, r: 19 }] },
       // 5. Two sloops and a great pirate ship: two masts, three guns a broadside.
-      { kind: 'pirate', y: 8300, x0: 200, x1: 1600, speed: 64, range: 500, count: 2 },
-      { kind: 'pirate', y: 8550, x0: 300, x1: 1500, speed: 50, range: 580, big: true },
+      { kind: 'pirate', y: 8300, x0: 200, x1: 1600, speed: 82, range: 500, count: 2 },
+      { kind: 'pirate', y: 8550, x0: 300, x1: 1500, speed: 66, range: 580, big: true },
       // Heavy seas: only a hulk or bigger rides them.
       { kind: 'roughsea', y0: 7700, y1: 8100, every: [3, 4.5], rating: 7 },
       { kind: 'wave', triggerY: 7600, from: 'north', speed: 82, strength: 1.5 },
@@ -754,7 +789,7 @@ export const LEGS: LegData[] = [
       { kind: 'whale', x: 900, y: 4500, radius: 420, every: [5, 8] },
       { kind: 'wave', triggerY: 4200, from: 'west', speed: 82, strength: 1.5 },
       // 8. The last pack.
-      { kind: 'pirate', y: 3600, x0: 150, x1: 1650, speed: 66, range: 500, count: 3 },
+      { kind: 'pirate', y: 3600, x0: 150, x1: 1650, speed: 84, range: 500, count: 3 },
       // Storm cells somewhere on the way (they move and resize every crossing).
       { kind: 'stormcell', x: 400, y: 9000, radius: 900, speed: 10 },
       { kind: 'stormcell', x: 1400, y: 4000, radius: 850, speed: -9 },
@@ -789,9 +824,9 @@ export const LEGS: LegData[] = [
       { kind: 'wave', triggerY: 17100, from: 'west', speed: 74, count: 3 },
       { kind: 'wave', triggerY: 16000, from: 'east', speed: 80, strength: 1.8 },
       // Now and then a huge rock, a stack of black stone the size of a church (stefanos).
-      { kind: 'rocks', rocks: [{ x: 1180, y: 16450, r: 85 }, { x: 1500, y: 12300, r: 95 }, { x: 300, y: 10450, r: 75 }, { x: 1450, y: 8800, r: 110 }, { x: 1300, y: 5100, r: 90 }, { x: 300, y: 3000, r: 100 }, { x: 1500, y: 1500, r: 70 }] },
+      { kind: 'rocks', rocks: [{ x: 1180, y: 16450, r: 85 }, { x: 1500, y: 12300, r: 95 }, { x: 300, y: 10450, r: 75 }, { x: 1450, y: 8800, r: 110 }, { x: 1300, y: 5100, r: 90 }, { x: 600, y: 3000, r: 100 }, { x: 1500, y: 1500, r: 70 }] },
       // 2. The first pack: the fastest sloops yet.
-      { kind: 'pirate', y: 16400, x0: 150, x1: 1650, speed: 74, range: 520, count: 3 },
+      { kind: 'pirate', y: 16400, x0: 150, x1: 1650, speed: 96, range: 520, count: 3 },
       // 3. Dark air: squalls among rocks.
       { kind: 'gust', y0: 14800, y1: 15600, every: [3.5, 6], strength: 88 },
       { kind: 'rocks', rocks: [{ x: 313, y: 14948, r: 13 }, { x: 1590, y: 15084, r: 14 }, { x: 1630, y: 15270, r: 12 }, { x: 430, y: 15364, r: 11 }, { x: 1272, y: 14985, r: 20 }, { x: 1545, y: 14812, r: 16 }, { x: 977, y: 15284, r: 21 }, { x: 1042, y: 14989, r: 12 }, { x: 616, y: 15417, r: 17 }, { x: 796, y: 14828, r: 19 }, { x: 151, y: 15119, r: 16 }, { x: 80, y: 15348, r: 16 }, { x: 1311, y: 15196, r: 20 }, { x: 1073, y: 15107, r: 20 }, { x: 204, y: 15288, r: 12 }, { x: 1384, y: 15372, r: 16 }, { x: 974, y: 14873, r: 21 }, { x: 1122, y: 15491, r: 16 }, { x: 1398, y: 14817, r: 14 }, { x: 571, y: 14869, r: 22 }] },
@@ -804,8 +839,8 @@ export const LEGS: LegData[] = [
       { kind: 'gust', y0: 11300, y1: 12000, every: [3.5, 6], strength: 92 },
       { kind: 'rocks', rocks: [{ x: 1502, y: 11639, r: 13 }, { x: 1271, y: 11492, r: 21 }, { x: 145, y: 11440, r: 21 }, { x: 1048, y: 11777, r: 15 }, { x: 1555, y: 11313, r: 12 }, { x: 279, y: 11642, r: 20 }, { x: 407, y: 11745, r: 14 }, { x: 1324, y: 11858, r: 16 }, { x: 1248, y: 11959, r: 18 }, { x: 1648, y: 11412, r: 16 }, { x: 572, y: 11879, r: 19 }, { x: 1122, y: 11961, r: 20 }, { x: 1599, y: 11961, r: 18 }, { x: 334, y: 11474, r: 12 }, { x: 1024, y: 11491, r: 14 }, { x: 1416, y: 11550, r: 12 }, { x: 232, y: 11919, r: 19 }, { x: 765, y: 11391, r: 14 }] },
       // 6. Two sloops and the great pirate ship again, faster this time.
-      { kind: 'pirate', y: 11000, x0: 200, x1: 1600, speed: 76, range: 520, count: 2 },
-      { kind: 'pirate', y: 10750, x0: 300, x1: 1500, speed: 60, range: 600, big: true },
+      { kind: 'pirate', y: 11000, x0: 200, x1: 1600, speed: 98, range: 520, count: 2 },
+      { kind: 'pirate', y: 10750, x0: 300, x1: 1500, speed: 78, range: 600, big: true },
       { kind: 'wave', triggerY: 10600, from: 'east', speed: 80, count: 3 },
       { kind: 'wave', triggerY: 8400, from: 'north', speed: 84, strength: 1.8 },
       // Heavy seas: only a hulk or bigger rides them.
@@ -819,17 +854,21 @@ export const LEGS: LegData[] = [
       { kind: 'gust', y0: 7400, y1: 7900, every: [3.5, 5.5], strength: 92 },
       { kind: 'rocks', rocks: [{ x: 871, y: 7778, r: 11 }, { x: 701, y: 7526, r: 17 }, { x: 265, y: 7460, r: 14 }, { x: 462, y: 7490, r: 16 }, { x: 989, y: 7862, r: 11 }, { x: 503, y: 7895, r: 17 }, { x: 1513, y: 7460, r: 22 }, { x: 1485, y: 7674, r: 11 }, { x: 797, y: 7409, r: 20 }, { x: 1349, y: 7425, r: 22 }, { x: 977, y: 7523, r: 16 }, { x: 1622, y: 7592, r: 15 }] },
       // 9. A second field of huge glaciers, drifting west.
-      { kind: 'ice', y0: 6200, y1: 7100, count: 6, drift: -12, seed: 82, glacier: true, size: 1.7 },
+      { kind: 'ice', y0: 6650, y1: 7550, count: 6, drift: -12, seed: 82, glacier: true, size: 1.7 },
       { kind: 'wave', triggerY: 5800, from: 'west', speed: 82, count: 4, gap: 3, strength: 1.2 },
       { kind: 'wave', triggerY: 4700, from: 'east', speed: 84, strength: 1.8 },
       // 10. The last pack.
-      { kind: 'pirate', y: 4800, x0: 150, x1: 1650, speed: 78, range: 540, count: 3 },
+      { kind: 'pirate', y: 4800, x0: 150, x1: 1650, speed: 100, range: 540, count: 3 },
       // 11. The last of the dark air.
       { kind: 'gust', y0: 3600, y1: 4300, every: [3, 5], strength: 96 },
       { kind: 'rocks', rocks: [{ x: 341, y: 3953, r: 18 }, { x: 1702, y: 3604, r: 12 }, { x: 126, y: 4025, r: 17 }, { x: 609, y: 3721, r: 19 }, { x: 1635, y: 3773, r: 16 }, { x: 413, y: 4102, r: 22 }, { x: 1077, y: 4224, r: 12 }, { x: 1207, y: 3820, r: 22 }, { x: 602, y: 3967, r: 12 }, { x: 850, y: 3934, r: 15 }, { x: 241, y: 4188, r: 16 }, { x: 1334, y: 4228, r: 20 }, { x: 321, y: 3653, r: 14 }, { x: 227, y: 3852, r: 15 }, { x: 1508, y: 4203, r: 14 }, { x: 1494, y: 3819, r: 12 }] },
       { kind: 'whale', x: 900, y: 3300, radius: 420, every: [5, 8] },
       { kind: 'wave', triggerY: 2600, from: 'north', speed: 82, count: 3 },
       { kind: 'wave', triggerY: 1700, from: 'west', speed: 86, strength: 1.8 },
+      // The Devil's Crevice: 1000 fathoms of channel between two cliffs down the west side, to the treasure cave.
+      { kind: 'gorge', y0: 2600, y1: 6260, x: 200, half: 80, wiggle: 60 },
+      // Its tide runs out against you all the way down.
+      { kind: 'current', y: 2700, height: 3500, dx: 0, dy: -1, strength: 8, x0: 20, x1: 380 },
       { kind: 'spout', x: 700, y: 2200, radius: 240, speed: 42, x0: 200, x1: 1600 },
       // Storm cells somewhere on the way (they move and resize every crossing).
       { kind: 'stormcell', x: 400, y: 12000, radius: 900, speed: 10 },
@@ -840,3 +879,20 @@ export const LEGS: LegData[] = [
     randomWaveEvery: [6, 9],
   },
 ];
+
+/** Boulders fallen into the crevice: one every few hundred px, off alternate sides, leaving a way through. */
+function gorgeRocks(h: Gorge): { x: number; y: number; r: number }[] {
+  const out: { x: number; y: number; r: number }[] = [];
+  let side = 1;
+  for (let y = h.y0 + 260, i = 0; y < h.y1 - 200; y += 230 + ((i * 97) % 120), i++) {
+    const half = gorgeHalf(h, y);
+    out.push({ x: gorgeCentre(h, y) + side * half * (0.45 + ((i * 31) % 20) / 100), y, r: 10 + ((i * 7) % 6) });
+    side = -side;
+  }
+  return out;
+}
+
+for (const leg of LEGS) {
+  const gorges = leg.hazards.filter((h): h is Gorge => h.kind === 'gorge');
+  for (const g of gorges) leg.hazards.push({ kind: 'rocks', rocks: gorgeRocks(g) });
+}
