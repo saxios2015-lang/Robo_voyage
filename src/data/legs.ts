@@ -14,6 +14,8 @@ export interface CurrentBand {
   x1?: number;
   /** Bend the band into a gentle S: its centre line moves `amp` px north and south over every `len` px east-west. */
   bend?: { amp: number; len: number; phase?: number };
+  /** The crevice's own tide: the one current that still runs inside the Devil's Crevice. */
+  gorgeTide?: boolean;
 }
 
 /** How far north (-) or south (+) a curved current's band is shifted at this x. */
@@ -924,7 +926,7 @@ export const LEGS: LegData[] = [
       // The Devil's Crevice: 1000 fathoms of channel between two cliffs down the west side, to the treasure cave.
       { kind: 'gorge', y0: 2600, y1: 6260, x: 200, half: 80, wiggle: 60 },
       // Its tide runs out against you all the way down.
-      { kind: 'current', y: 2700, height: 3500, dx: 0, dy: -1, strength: 8, x0: 20, x1: 380 },
+      { kind: 'current', y: 2700, height: 3500, dx: 0, dy: -1, strength: 8, x0: 20, x1: 380, gorgeTide: true },
       { kind: 'spout', x: 700, y: 2200, radius: 240, speed: 42, x0: 200, x1: 1600 },
       // Storm cells somewhere on the way (they move and resize every crossing).
       { kind: 'stormcell', x: 400, y: 12000, radius: 900, speed: 10 },

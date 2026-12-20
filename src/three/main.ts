@@ -299,7 +299,8 @@ class Game {
       vel: this.vel,
       heading: () => this.heading,
       turn: (rad) => (this.heading += rad),
-      sailing: () => this.state === 'sailing',
+      // Creatures, ice, fire, wind and the rest can't get at you inside the crevice.
+      sailing: () => this.state === 'sailing' && !this.inGorge(),
       hold: () => this.save.hold.length,
       lookout: () => this.outfit.lookout,
       hit: (banner, tilt) => {
@@ -1043,7 +1044,11 @@ class Game {
       }
     }
 
+    // Between the crevice cliffs nothing from the open sea reaches you except swells
+    // running up the channel from behind (stefanos).
+    const sheltered = this.inGorge();
     for (const h of leg.hazards) {
+      if (sheltered && h.kind !== 'gorge' && h.kind !== 'rocks' && h.kind !== 'wave' && !(h.kind === 'current' && h.gorgeTide)) continue;
       if (h.kind === 'current') {
         // The water itself moves, so the boat drifts with it whichever way it points.
         // A curved band snakes north and south; its water follows the bend.
@@ -1163,7 +1168,7 @@ class Game {
     }
 
     // Set piece: past the storm, with the island in sight, something vast glides under the boat.
-    if (!this.deepDone && leg.squidPass && this.pos.y < leg.squidPass.y && !this.inCell) this.summonDeep();
+    if (!this.deepDone && leg.squidPass && this.pos.y < leg.squidPass.y && !this.inCell && !this.inGorge()) this.summonDeep();
     // On leg 2 the giant squid turns on the boat as it comes alongside.
     if (this.elapsed > this.deepAttackAt) {
       this.deepAttackAt = Infinity;
@@ -1361,7 +1366,7 @@ class Game {
         this.hud.showBanner('Storm cell ahead! Lightning and big swells inside.', 2600);
       }
       if (d > h.radius + 600) c.warned = false;
-      if (d < h.radius) {
+      if (d < h.radius && !this.inGorge()) {
         inside = true;
         c.nextSwell -= dt;
         if (c.nextSwell <= 0 && this.waves.length === 0) {
