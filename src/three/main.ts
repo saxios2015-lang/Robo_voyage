@@ -694,7 +694,7 @@ class Game {
 
   // ------------------------------------------------------------- rowing
 
-  /** F with a hammer from the tackle shop: hold it 10 seconds to patch a plank yourself (stefanos). */
+  /** F with a hammer from the tackle shop: hold it 3 seconds to patch a plank yourself (stefanos). */
   private startHammer(): void {
     this.save = loadSave() ?? this.save;
     if (!this.save.gear.includes('hammer')) {
@@ -708,13 +708,13 @@ class Game {
     this.hammering = true;
     this.hammerT = 0;
     this.hammerTick = 0;
-    this.hud.showBanner('Hammering... hold F for 10 seconds', 1600);
+    this.hud.showBanner('Hammering... hold F for 3 seconds', 1600);
   }
 
   private stopHammer(done: boolean): void {
     if (!this.hammering) return;
     this.hammering = false;
-    if (!done && this.hammerT > 0.5) this.hud.showBanner('Patch not finished. Hold F for the full 10 seconds', 1800);
+    if (!done && this.hammerT > 0.5) this.hud.showBanner('Patch not finished. Hold F for the full 3 seconds', 1800);
     this.hammerT = 0;
   }
 
@@ -726,10 +726,10 @@ class Game {
     if (this.hammerTick <= 0) {
       this.hammerTick = 0.7;
       audio.sfx('rockHit');
-      const left = Math.ceil(10 - this.hammerT);
+      const left = Math.ceil(3 - this.hammerT);
       if (left > 0) this.hud.showBanner(`Hammering a patch... ${left}s`, 900);
     }
-    if (this.hammerT >= 10) {
+    if (this.hammerT >= 3) {
       this.hull = Math.min(this.maxHull, this.hull + 1);
       this.hud.showBanner(`Plank patched! Hull ${this.hull}/${this.maxHull}${this.hull < this.maxHull ? '. Keep holding F for another' : ''}`, 2200);
       this.hammerT = 0;

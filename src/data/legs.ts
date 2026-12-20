@@ -962,7 +962,6 @@ export const LEGS: LegData[] = [
       { kind: 'pirate', y: 17600, x0: 150, x1: 1650, speed: 110, range: 540, count: 1 },
       // 4. The Maelstrom: a whirlpool wider than a harbour, right across the way. Go round it, far round.
       { kind: 'whirlpool', x: 900, y: 15900, radius: 560, core: 34, pull: 118 },
-      { kind: 'wave', triggerY: 15000, from: 'north', speed: 84, count: 4, gap: 3 },
       // 5. Dark air among rocks.
       { kind: 'gust', y0: 14100, y1: 14900, every: [3.2, 5.5], strength: 98 },
       { kind: 'rocks', rocks: scatter(97, 14100, 14900, 20) },
