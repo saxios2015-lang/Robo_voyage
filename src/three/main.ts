@@ -210,6 +210,8 @@ class Game {
   private hammerT = 0;
   private hammerTick = 0;
   /** A hand washed over the side by a rogue wave (stefanos): row back and hold S for 3 s to haul them in. */
+  /** Rogue waves that have hit this crossing since the last hand went over the side. */
+  private rogueHits = 0;
   private overboard: { id: string; name: string; p: Person; ring: THREE.Mesh; x: number; y: number } | null = null;
   private hauling = false;
   private haulT = 0;
@@ -630,6 +632,7 @@ class Game {
     this.enc?.reset();
     // Whoever went over the side is fished out with the rest of you (the crew is never lost at sea).
     if (this.overboard) this.clearOverboard();
+    this.rogueHits = 0;
     const from = this.homeWaters ?? this.leg.start;
     this.pos.set(from.x, from.y);
     this.vel.set(0, 0);
@@ -1298,7 +1301,12 @@ class Game {
           this.save = loadSave() ?? this.save;
           this.save.journal.rogues += 1;
           writeSave(this.save);
-          this.throwOverboard(w.dx, w.dy);
+          // It takes two rogue hits in a crossing to wash someone over (stefanos).
+          this.rogueHits += 1;
+          if (this.rogueHits >= 2 && this.save.crew.length && !this.overboard) {
+            this.rogueHits = 0;
+            this.throwOverboard(w.dx, w.dy);
+          }
         }
       }
     }
