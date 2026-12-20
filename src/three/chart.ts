@@ -2,6 +2,7 @@ import { currentFlow, currentOffset, type LegData } from '../data/legs';
 import type { LifeMarks } from './creatures';
 import type { NorthMarks } from './northsea';
 import type { FireMarks } from './firesea';
+import type { WindMarks } from './windsea';
 
 // The sea chart in the top-right corner: a round parchment map drawn heading-up
 // around the boat, in the style of a 1400s portolan chart. A dial ring round the
@@ -35,6 +36,9 @@ export interface ChartState {
   /** Drifting ice and waterspouts where they are right now. */
   north?: NorthMarks;
   fire?: FireMarks;
+  wind?: WindMarks;
+  /** Pods of gulls over a big fish. */
+  gulls?: { x: number; y: number }[];
 }
 
 const CSS = `
@@ -277,6 +281,39 @@ export class Chart {
       for (const dx of [-14, 0, 14]) {
         ctx.beginPath();
         for (let i = 0; i <= 8; i++) ctx.lineTo(v.x + dx + Math.sin(i * 1.3) * 4, v.y - i * 4);
+        ctx.stroke();
+      }
+    }
+    // Gulls over a big fish: a few little 'v' birds.
+    for (const g of s.gulls ?? []) {
+      ctx.strokeStyle = 'rgba(40,40,40,0.9)';
+      ctx.lineWidth = 2.5 / k;
+      for (const [ox, oy] of [[-16, -6], [6, -14], [14, 6], [-4, 10]]) {
+        ctx.beginPath();
+        ctx.moveTo(g.x + ox - 9, g.y + oy - 4);
+        ctx.quadraticCurveTo(g.x + ox - 4, g.y + oy - 7, g.x + ox, g.y + oy);
+        ctx.quadraticCurveTo(g.x + ox + 4, g.y + oy - 7, g.x + ox + 9, g.y + oy - 4);
+        ctx.stroke();
+      }
+    }
+    // A gust on its way: a dark smudge of ruffled water and an arrow where it blows.
+    const gu = s.wind?.gust;
+    if (gu) {
+      ctx.fillStyle = 'rgba(40,50,60,0.22)';
+      ctx.beginPath();
+      ctx.arc(gu.x, gu.y, 110, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(40,50,60,0.85)';
+      ctx.lineWidth = 3 / k;
+      for (const o of [-40, 0, 40]) {
+        const ox = gu.x - gu.dy * o;
+        const oy = gu.y + gu.dx * o;
+        ctx.beginPath();
+        ctx.moveTo(ox - gu.dx * 70, oy - gu.dy * 70);
+        ctx.lineTo(ox + gu.dx * 70, oy + gu.dy * 70);
+        ctx.lineTo(ox + gu.dx * 50 - gu.dy * 14, oy + gu.dy * 50 + gu.dx * 14);
+        ctx.moveTo(ox + gu.dx * 70, oy + gu.dy * 70);
+        ctx.lineTo(ox + gu.dx * 50 + gu.dy * 14, oy + gu.dy * 50 - gu.dx * 14);
         ctx.stroke();
       }
     }

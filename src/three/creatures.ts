@@ -307,6 +307,11 @@ interface Sloop {
   /** Where she is north-south (map px): on her beat, h.y, unless she has given chase. */
   y: number;
   dir: number;
+  /** Her own line across the sea: h.y, offset when several hunt together. */
+  beatY: number;
+  /** Where she starts on her beat, and which side of the boat she takes in a chase. */
+  x0: number;
+  slot: number;
   /** Seconds left chasing the boat, after it came too close; 0 when beating back and forth. */
   chase: number;
   vx: number;
@@ -386,12 +391,12 @@ const WHALE_HIT = 26;
 /** Cannonballs hit within this many px of the boat. */
 const BALL_HIT = 13;
 /** A boat inside this fraction of the cannon range makes the sloop give chase. */
-const CHASE_START = 0.6;
-/** Seconds she chases before giving up, and px beyond cannon range that lose her. */
-const CHASE_TIME = 40;
-const CHASE_LOSE = 260;
-/** Seconds after a chase before she will chase again. */
-const CHASE_REST = 25;
+const CHASE_START = 1.15;
+/**
+ * Once she has seen you she follows you the whole way (stefanos): she never gives
+ * up and can't be shaken off, only outrun for a while.
+ */
+const CHASE_TIME = Infinity;
 /** Chase speed as a multiple of her beat speed: a little faster than steady rowing, slower than a burst. */
 const CHASE_SPEED = 0.75;
 /** Seconds a cannonball is in the air. */
@@ -464,10 +469,18 @@ export class SeaLife {
         add(r.g);
         this.sirens.push({ h, singers: r.singers, light: r.light, nextSong: 0, warned: false });
       } else if (h.kind === 'pirate') {
-        const g = sloopMesh();
-        g.rotation.y = Math.PI / 2;
-        add(g);
-        this.sloops.push({ h, x: (h.x0 + h.x1) / 2, y: h.y, dir: 1, chase: 0, vx: h.speed, vy: 0, g, reload: 2, warned: false, smoke: [] });
+        // A pack works the same beat a little apart, so you can't slip past all of them.
+        const n = h.count ?? 1;
+        for (let i = 0; i < n; i++) {
+          const g = sloopMesh();
+          g.rotation.y = Math.PI / 2;
+          add(g);
+          const off = i - (n - 1) / 2;
+          const beatY = h.y + off * 150;
+          const x0 = h.x0 + ((h.x1 - h.x0) * (i + 0.5)) / n;
+          const dir = i % 2 ? -1 : 1;
+          this.sloops.push({ h, x: x0, y: beatY, beatY, x0, slot: off, dir, chase: 0, vx: dir * h.speed, vy: 0, g, reload: 2 + i * 1.7, warned: false, smoke: [] });
+        }
       } else if (h.kind === 'sharks') {
         const sharks: Shark[] = [];
         for (let i = 0; i < h.count; i++) {
@@ -495,13 +508,13 @@ export class SeaLife {
     }
     for (const s of this.sirens) s.warned = false;
     for (const s of this.sloops) {
-      s.reload = 2;
+      s.reload = 2 + Math.abs(s.slot) * 1.7;
       s.warned = false;
       s.chase = 0;
-      s.vx = s.h.speed;
+      s.vx = s.dir * s.h.speed;
       s.vy = 0;
-      s.y = s.h.y;
-      s.x = (s.h.x0 + s.h.x1) / 2;
+      s.y = s.beatY;
+      s.x = s.x0;
     }
     for (const sc of this.schools) {
       sc.cx = sc.h.x;
@@ -723,38 +736,39 @@ export class SeaLife {
     const bp = host.pos;
     for (const s of this.sloops) {
       const h = s.h;
-      // Pass too close and she comes about and chases you, until she loses you or gives up.
+      // Pass too close and she comes about and follows you for the rest of the crossing.
       const near = Math.hypot(s.x - bp.x, s.y - bp.y);
       if (on && s.chase === 0 && near < h.range * CHASE_START) {
-        s.chase = CHASE_TIME;
-        host.banner('The pirates have seen you! They are coming about to give chase. Row!', 3000);
+        // One sighting brings the whole pack about.
+        const pack = this.sloops.filter((o) => o.h === h && o.chase === 0);
+        for (const o of pack) {
+          o.chase = CHASE_TIME;
+          o.warned = true;
+        }
+        host.banner(pack.length > 1 ? 'The pirates have seen you! The whole pack is coming about. Row!' : 'The pirates have seen you! They are coming about to give chase. Row!', 3000);
         audio.sfx('cannon', { strength: 0.5 });
       }
       if (s.chase > 0) {
         s.chase -= dt;
         // Steer for a point off the boat's beam, close enough for a sure shot.
-        const side = Math.sign(s.x - bp.x) || 1;
-        const tx = bp.x + side * 90;
-        const ty = bp.y;
+        // In a pack each takes her own station round you: off either beam, and astern.
+        const side = s.slot === 0 ? Math.sign(s.x - bp.x) || 1 : Math.sign(s.slot);
+        const tx = bp.x + side * (90 + Math.abs(s.slot) * 40);
+        const ty = bp.y + (s.slot === 0 ? 0 : 70);
         const dx = tx - s.x;
         const dy = ty - s.y;
         const dd = Math.hypot(dx, dy) || 1;
         const sp = h.speed * CHASE_SPEED * Math.min(1, dd / 60);
         s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-0.7 * dt));
         s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-0.7 * dt));
-        const lost = near > h.range + CHASE_LOSE;
-        if (!on || lost || s.chase <= 0) {
-          // She won't come about again for a while.
-          s.chase = -CHASE_REST;
-          if (on) host.banner(lost ? 'You have lost the pirates.' : 'The pirates give up the chase.', 2200);
-        }
+        // Off the water (landed, capsized): back to her beat.
+        if (!on) s.chase = 0;
       } else {
-        if (s.chase < 0) s.chase = Math.min(0, s.chase + dt);
         // Back to her beat: sail across, drifting back to her line.
         if (s.x > h.x1) s.dir = -1;
         if (s.x < h.x0) s.dir = 1;
         s.vx += (s.dir * h.speed - s.vx) * (1 - Math.exp(-0.6 * dt));
-        s.vy += (THREE.MathUtils.clamp((h.y - s.y) * 0.3, -h.speed, h.speed) - s.vy) * (1 - Math.exp(-0.6 * dt));
+        s.vy += (THREE.MathUtils.clamp((s.beatY - s.y) * 0.3, -h.speed, h.speed) - s.vy) * (1 - Math.exp(-0.6 * dt));
       }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
@@ -783,7 +797,7 @@ export class SeaLife {
       if (!on) continue;
       const d = near;
       if (!s.warned && d < h.range + 300) {
-        s.warned = true;
+        for (const o of this.sloops) if (o.h === h) o.warned = true;
         host.banner(host.lookout() ? 'Lookout: pirate sloop! Keep out of cannon shot.' : 'A pirate sloop! Slip past while it sails away from you.', 3000);
       }
       // Rammed by the sloop itself.

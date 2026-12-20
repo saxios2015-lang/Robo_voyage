@@ -1,5 +1,5 @@
 import type { Kit } from '../data/tackle';
-import { rollCatch, type Catch, type FishData } from '../data/fish';
+import { fishById, rollCatch, type Catch, type FishData } from '../data/fish';
 import { audio } from './audio';
 import { isTouch, keyButton } from './mobile';
 
@@ -25,6 +25,7 @@ const CSS = `
 .fish .heavy { color: #ffcf5a; font-size: 15px; letter-spacing: 0.06em; }
 .fish .tip.slack .heavy { color: #ff6b5a; animation: heavyPulse 0.5s infinite alternate; }
 @keyframes heavyPulse { from { opacity: 1; } to { opacity: 0.35; } }
+.fish .bail { position: absolute; right: 10px; bottom: 6px; font-size: 11px; opacity: 0.75; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
 .fish .tip { position: absolute; left: 104px; right: 8px; top: 70px; font-size: 13px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
 .fish .result { position: absolute; left: 0; right: 0; top: 80px; text-align: center; font-size: 17px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); display: none; padding: 0 10px; }
 .fish .result svg { display: block; margin: 8px auto; }
@@ -76,8 +77,9 @@ export class Fishing {
     private onDone: (r: FishingResult) => void,
   ) {
     this.gear = kit.gear;
-    this.catch = rollCatch(where, Math.random, kit.gear);
-    if (kit.baited && this.catch === null) this.catch = rollCatch(where, Math.random, kit.gear);
+    const forced = kit.forced ? fishById(kit.forced) : undefined;
+    this.catch = forced ?? rollCatch(where, Math.random, kit.gear);
+    if (!forced && kit.baited && this.catch === null) this.catch = rollCatch(where, Math.random, kit.gear);
     if (!document.getElementById('fish-css')) {
       const s = document.createElement('style');
       s.id = 'fish-css';
@@ -93,6 +95,7 @@ export class Fishing {
       <div class="meter"><i></i></div>
       <div class="clock"></div>
       <div class="tip"></div>
+      <div class="bail">${isTouch ? '&times; to bail out' : '<b>X</b> bail out'}</div>
       <div class="result"></div>`;
     if (isTouch) {
       // No Escape or Space on a phone: a close button, and a brace button for heavy fish.
@@ -108,7 +111,11 @@ export class Fishing {
       this.holding = down;
     };
     this.onKeyDown = (e) => {
-      if (e.code === 'Escape') return this.finish({ fish: null, cancelled: true });
+      // Escape or X: reel in and drop the rod, e.g. when a wave is coming.
+      if (e.code === 'Escape' || e.code === 'KeyX') {
+        e.preventDefault();
+        return this.finish({ fish: null, cancelled: true });
+      }
       if (e.code !== 'KeyJ' && e.code !== 'Space') return;
       e.preventDefault();
       // While reeling, Space braces against a heavy fish and only J moves the box.
@@ -250,7 +257,7 @@ export class Fishing {
 
   private showResult(html: string): void {
     this.phase = 'done';
-    for (const s of ['.bar', '.meter', '.clock', '.tip', '.bob', '.line', '.ring', '.bang']) this.q(s).style.display = 'none';
+    for (const s of ['.bar', '.meter', '.clock', '.tip', '.bail', '.bob', '.line', '.ring', '.bang']) this.q(s).style.display = 'none';
     this.q('.title').textContent = '';
     const r = this.q('.result');
     r.innerHTML = html;

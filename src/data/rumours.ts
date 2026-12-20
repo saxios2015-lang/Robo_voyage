@@ -36,10 +36,18 @@ export const RUMOURS: Record<number, string[]> = {
     'Keep your carpenter fed. Ice opens seams that you will not notice till your feet are wet.',
   ],
   5: [
-    'Nobody here has sailed further than the burning isle. The charts stop at Brimstone.',
+    'North of here is Gale Head. Squalls come down without warning there and throw boats on the rocks. Watch for dark water racing at you.',
+    'The pirates up past the vents hunt in threes now. If one of them sees you, they all come.',
+    'Waterspouts again on the way north. Row across their path, never into it.',
     'The ash gets in your ale, in your bread, in your hair. You stop noticing after a week.',
     'Hammer and nails, friend. Nobody comes through the vents with a whole hull.',
     'The monks say the mountain is the mouth of hell. The fishermen say it keeps the water warm.',
+  ],
+  6: [
+    'Beyond Gale Head the charts are only rumour. Some say the mainland is a month west.',
+    'The wind here never stops. You learn to lean into it when you walk.',
+    'The Teeth have wrecked more boats than every pirate in these waters.',
+    'My father saw three sloops take a cog off the point and burn her to the waterline.',
   ],
 };
 

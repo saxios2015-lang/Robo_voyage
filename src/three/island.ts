@@ -193,7 +193,7 @@ export class IslandMode {
         ['E', '', 'Talk to people'],
         ['E', '', 'Hold to dig'],
         ['J', '', 'Fish at the water'],
-        ['X', '', 'Throw cheapest catch back'],
+        ['X', '', 'Throw back cheapest catch, or stop fishing'],
         ['M', '', 'Sound on / off'],
         ['Esc', '', 'Menu'],
       ])}
@@ -955,7 +955,7 @@ export class IslandMode {
       if (last) {
         list.push({
           title: 'Row out and fish',
-          detail: 'Fish the waters round the island: crabs and small fish in the shallows, bigger ones further out. Row back to the beach to land.',
+          detail: 'Fish the waters round the island: crabs, small fish and the odd bass in the shallows, bigger ones further out. Row back to the beach to land.',
           pick: () => {
             window.setTimeout(() => this.hooks.fishOut(this.isle.id), 50);
             return 'close';

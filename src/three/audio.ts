@@ -11,7 +11,7 @@ export type Scene = 'title' | 'sea' | 'island' | 'silent';
 export type Sfx =
   | 'oar' | 'oarWeak' | 'waveWarn' | 'waveHit' | 'rockHit' | 'capsize' | 'breath' | 'arrive'
   | 'cast' | 'bite' | 'hooked' | 'catch' | 'escape'
-  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark' | 'ice' | 'spout' | 'kelp' | 'vent' | 'bomb';
+  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark' | 'ice' | 'spout' | 'kelp' | 'vent' | 'bomb' | 'gust';
 
 const MUTE_KEY = 'rowboat-voyage-muted';
 
@@ -260,6 +260,12 @@ class AudioEngine {
         this.tone(t + 0.85, { type: 'sine', from: 70, to: 30, attack: 0.01, length: 1.0, gain: 0.7 * s }, out);
         this.noiseBurst(t + 0.85, { type: 'lowpass', from: 2400, to: 200, q: 0.6, attack: 0.01, length: 1.6, gain: 0.6 * s }, out);
         this.noiseBurst(t + 1.0, { type: 'highpass', from: 3500, to: 1800, q: 0.5, attack: 0.1, length: 1.4, gain: 0.15 * s }, out);
+        break;
+      case 'gust':
+        // A squall: a rising whistle of wind, then a buffeting roar with spray in it.
+        this.noiseBurst(t, { type: 'bandpass', from: 600, to: 1800, q: 3.5, attack: 0.8, length: 2.6, gain: 0.35 * s }, out);
+        this.noiseBurst(t + 0.3, { type: 'lowpass', from: 500, to: 1400, q: 0.7, attack: 0.9, length: 3.0, gain: 0.45 * s }, out);
+        this.tone(t, { type: 'sine', from: 520, to: 880, attack: 0.9, length: 2.2, gain: 0.03 * s }, out);
         break;
       case 'kelp':
         // Oars dragging through weed: a wet, slow rustle.

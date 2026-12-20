@@ -26,4 +26,6 @@ export function gearById(id: string): GearData | undefined {
 export interface Kit {
   baited: boolean;
   gear: string[];
+  /** Cast under a pod of gulls: the big fish they're following takes the hook. */
+  forced?: string;
 }

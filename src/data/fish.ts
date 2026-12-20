@@ -38,27 +38,28 @@ export function fishById(id: string): FishData | undefined {
 }
 
 /**
- * What one cast brings up (stefanos's odds): 33% nothing, 25% a small fish,
- * 29% a crab, 10% a striped bass, 2% a big tuna, 1% a shark that hurts you.
+ * What one cast brings up (stefanos's odds): 30% nothing, 20% a small fish,
+ * 24% a crab, 20% a striped bass, 5% a big tuna, 1% a shark that hurts you.
  */
 export const CATCH_ODDS: { catch: string | null; chance: number }[] = [
-  { catch: null, chance: 0.33 },
-  { catch: 'smallfish', chance: 0.25 },
-  { catch: 'crab', chance: 0.29 },
-  { catch: 'bass', chance: 0.1 },
-  { catch: 'tuna', chance: 0.02 },
+  { catch: null, chance: 0.3 },
+  { catch: 'smallfish', chance: 0.2 },
+  { catch: 'crab', chance: 0.24 },
+  { catch: 'bass', chance: 0.2 },
+  { catch: 'tuna', chance: 0.05 },
   { catch: 'shark', chance: 0.01 },
 ];
 
 /**
- * Near an island (on it, or in the shallows around it) only crabs and small fish
- * bite (stefanos): bass, tuna and sharks live out in the open ocean. Crab and
- * small fish keep their ocean odds; the bass/tuna/shark share becomes nothing.
+ * Near an island (on it, or in the shallows around it) crabs, small fish and the
+ * odd striped bass bite (stefanos: bass 10% in the shallows); tuna and sharks live
+ * out in the open ocean, and their share becomes nothing.
  */
 export const SHALLOWS_ODDS: { catch: string | null; chance: number }[] = [
-  { catch: null, chance: 0.46 },
+  { catch: null, chance: 0.36 },
   { catch: 'smallfish', chance: 0.25 },
   { catch: 'crab', chance: 0.29 },
+  { catch: 'bass', chance: 0.1 },
 ];
 
 export type Catch = FishData | 'shark' | null;
