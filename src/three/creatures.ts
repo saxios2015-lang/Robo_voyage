@@ -351,6 +351,8 @@ interface Sloop {
   slot: number;
   /** Seconds left chasing the boat, after it came too close; 0 when beating back and forth. */
   chase: number;
+  /** A ram run under way (s left), or, when negative, seconds before she tries again. */
+  ram: number;
   vx: number;
   vy: number;
   g: THREE.Group;
@@ -440,6 +442,13 @@ const CHASE_SHARE = 0.7;
 const RANGE_SCALE = 0.9;
 /** Slowest a chaser creeps (px/s), so a boat lying still is still caught. */
 const CHASE_CREEP = 40;
+/** A chaser this close (px) may go for a ram. */
+const RAM_START = 320;
+/** Seconds a ram run lasts, and her speed then as a share of your best. */
+const RAM_TIME = 3.5;
+const RAM_SHARE = 1.25;
+/** Seconds between ram runs. */
+const RAM_REST = 7;
 /** Further off than this many cannon ranges, a chaser crowds on sail to catch up. */
 const CHASE_FAR = 1.6;
 /** Her speed then, as a share of yours: she still gains nothing on a boat rowing flat out, but never drops out of sight. */
@@ -524,7 +533,7 @@ export class SeaLife {
           const beatY = h.y + off * 150;
           const x0 = h.x0 + ((h.x1 - h.x0) * (i + 0.5)) / n;
           const dir = i % 2 ? -1 : 1;
-          this.sloops.push({ h, x: x0, y: beatY, beatY, x0, slot: off, dir, chase: 0, vx: dir * h.speed, vy: 0, g, reload: 2 + i * 1.7, warned: false, smoke: [] });
+          this.sloops.push({ h, x: x0, y: beatY, beatY, x0, slot: off, dir, chase: 0, ram: -4 - i * 2, vx: dir * h.speed, vy: 0, g, reload: 2 + i * 1.7, warned: false, smoke: [] });
         }
       } else if (h.kind === 'sharks') {
         const sharks: Shark[] = [];
@@ -558,6 +567,7 @@ export class SeaLife {
       s.reload = 2 + Math.abs(s.slot) * 1.7;
       s.warned = false;
       s.chase = 0;
+      s.ram = -4;
       s.vx = s.dir * s.h.speed;
       s.vy = 0;
       s.y = s.beatY;
@@ -812,14 +822,28 @@ export class SeaLife {
         // Steer for a point off the boat's beam, close enough for a sure shot.
         // In a pack each takes her own station round you: off either beam, and astern.
         const side = s.slot === 0 ? Math.sign(s.x - bp.x) || 1 : Math.sign(s.slot);
-        const tx = bp.x + side * (90 + Math.abs(s.slot) * 40);
-        const ty = bp.y + (s.slot === 0 ? 0 : 70);
+        // Within striking distance, now and then she puts her helm over and comes straight
+        // for you to ram (stefanos: rams must land): a short lunge faster than you can row.
+        const gap = Math.hypot(s.x - bp.x, s.y - bp.y);
+        if (s.ram < 0) {
+          s.ram += dt;
+          if (s.ram >= 0) s.ram = gap < RAM_START ? RAM_TIME : -1;
+          if (s.ram > 0) host.banner(h.big ? 'The pirate ship is coming about to ram you! Turn hard!' : 'A pirate sloop is bearing down to ram! Turn hard!', 2200);
+        } else if (s.ram > 0) {
+          s.ram -= dt;
+          if (s.ram <= 0) s.ram = -RAM_REST;
+        }
+        const ramming = s.ram > 0;
+        // Ramming, she aims a little ahead of where you are going.
+        const tx = ramming ? bp.x + host.vel.x * 0.5 : bp.x + side * (90 + Math.abs(s.slot) * 40);
+        const ty = ramming ? bp.y + host.vel.y * 0.5 : bp.y + (s.slot === 0 ? 0 : 70);
         const dx = tx - s.x;
         const dy = ty - s.y;
         const dd = Math.hypot(dx, dy) || 1;
-        const sp = chaseSpeed * Math.min(1, dd / 60);
-        s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-0.7 * dt));
-        s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-0.7 * dt));
+        const sp = ramming ? Math.max(chaseSpeed, this.topPace * RAM_SHARE, 60) : chaseSpeed * Math.min(1, dd / 60);
+        const steer = ramming ? 2.2 : 0.7;
+        s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-steer * dt));
+        s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-steer * dt));
         // Off the water (landed, capsized): back to her beat.
         if (!on) s.chase = 0;
       } else {
@@ -867,9 +891,14 @@ export class SeaLife {
         );
       }
       // Rammed by the sloop itself.
-      if (Math.hypot(s.x - bp.x, (s.y - bp.y) * 2.2) < (h.big ? 70 : 30)) {
-        const away = Math.sign(bp.y - s.y) || 1;
-        host.vel.y += away * (h.big ? 60 : 30);
+      if (Math.hypot(s.x - bp.x, s.y - bp.y) < (h.big ? 48 : 30)) {
+        // Shoved off her bow, and she sheers off before coming round again.
+        const dx = bp.x - s.x;
+        const dy = bp.y - s.y;
+        const dd = Math.hypot(dx, dy) || 1;
+        host.vel.x += (dx / dd) * (h.big ? 70 : 40);
+        host.vel.y += (dy / dd) * (h.big ? 70 : 40);
+        if (s.ram > 0) s.ram = -RAM_REST;
         host.hit(h.big ? 'Run down by the pirate ship!' : 'Run down by the pirate sloop!', 30, true);
       }
       s.reload -= dt;

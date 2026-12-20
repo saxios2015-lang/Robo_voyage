@@ -1163,7 +1163,7 @@ class Game {
         for (const r of h.rocks) this.bumpRock(r);
       } else if (h.kind === 'islet') {
         // Run up on the sand: it stops you, it doesn't hole you.
-        this.bumpRock(h, false);
+        this.bumpRock({ x: h.x, y: h.y, r: h.r / 1.25 }, false);
       } else if (h.kind === 'squid') {
         const sq = this.squids.find((q) => q.h === h);
         if (!sq) continue;
@@ -1197,7 +1197,7 @@ class Game {
     // Siren rocks are solid too.
     for (const r of this.life.rocks()) this.bumpRock(r);
     // Ice is as hard as rock, and it drifts.
-    for (const r of this.north.rocks()) this.bumpRock(r);
+    for (const r of this.north.rocks()) this.bumpRock({ x: r.x, y: r.y, r: r.r / 1.25 });
     // Kelp drags at the hull.
     const kelp = this.north.kelpAt(this.pos.x, this.pos.y);
     if (kelp > 0) this.vel.multiplyScalar(Math.exp(-0.3 * kelp * dt));
@@ -1266,14 +1266,29 @@ class Game {
 
   /** Bounce off a rock, and lose a plank unless just hit. */
   private bumpRock(r: { x: number; y: number; r: number }, hurts = true): void {
-    const dx = this.pos.x - r.x;
-    const dy = this.pos.y - r.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const reach = r.r + 7;
-    if (d >= reach) return;
-    const nx = dx / d;
-    const ny = dy / d;
-    this.pos.set(r.x + nx * reach, r.y + ny * reach);
+    // Rock is hard (stefanos): the stone you see is about 1.25x the rock's radius at the
+    // waterline, and the whole hull hits it, bow and stern too, not just the middle.
+    const rr = r.r * 1.25 + 5;
+    const half = (this.boat.length / S) * 0.45;
+    if (Math.hypot(this.pos.x - r.x, this.pos.y - r.y) > rr + half + 4) return;
+    const fx = Math.sin(this.heading);
+    const fy = -Math.cos(this.heading);
+    let worst = 0;
+    let nx = 0;
+    let ny = 0;
+    for (const k of [0, 1, -1, 0.5, -0.5]) {
+      const dx = this.pos.x + fx * half * k - r.x;
+      const dy = this.pos.y + fy * half * k - r.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (rr - d > worst) {
+        worst = rr - d;
+        nx = dx / d;
+        ny = dy / d;
+      }
+    }
+    if (worst <= 0) return;
+    this.pos.x += nx * worst;
+    this.pos.y += ny * worst;
     const vn = this.vel.x * nx + this.vel.y * ny;
     if (vn < 0) {
       this.vel.x -= 1.6 * vn * nx;
@@ -1281,6 +1296,7 @@ class Game {
     }
     if (hurts && this.invulnerable <= 0) this.damage(1);
   }
+
 
   /** Queue `more` waves after the one just spawned, `gap` seconds apart, and say a set is coming. */
   private queueSet(from: 'east' | 'west' | 'north', speed: number, strength: number, more: number, gap: number): void {
@@ -1847,7 +1863,8 @@ class Game {
     const tr = this.trip;
     if (!tr || tr.stage !== 'out' || this.state !== 'sailing') return;
     const t = tr.ex.target;
-    if (Math.hypot(this.pos.x - t.x, this.pos.y - t.y) > t.r + 45) return;
+    // Alongside the islet: a big ship's bow touches the beach well before her middle does.
+    if (Math.hypot(this.pos.x - t.x, this.pos.y - t.y) > t.r + 45 + (this.boat.length / S) * 0.45) return;
     tr.stage = 'home';
     this.save = loadSave() ?? this.save;
     this.save.trips = { ...(this.save.trips ?? {}), [tr.ex.id]: this.save.trips?.[tr.ex.id] ?? 'got' };
