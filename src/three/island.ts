@@ -34,6 +34,7 @@ import { DAY_SECONDS, timeOfDay } from './daynight';
 import { HORIZON, SeaState, Water } from './water';
 import { ISLE_TILE, cloudLayer, clouds, grassField, grassWind, island, islandHeight, sky } from './world';
 import { DayNight, daylight } from './daynight';
+import { HandLamp } from './lamp';
 import { post } from './post';
 
 // Walking on an island: the hero explores with a camera behind them, talks to
@@ -123,6 +124,8 @@ export class IslandMode {
   private world: THREE.Group | null = null;
   private props: THREE.Object3D[] = [];
   private hero = new Person(HERO_LOOK);
+  /** The hero's lantern, out from dusk to dawn. */
+  private lamp = new HandLamp(this.hero);
   /** Your dog, always at your heel. */
   private dog = new Dog();
   private heroPos = new THREE.Vector2();
@@ -158,6 +161,8 @@ export class IslandMode {
   private clues = new Map<string, THREE.Object3D>();
   private glints: { spot: DigSpot; mesh: THREE.Mesh; next: number }[] = [];
   private elapsed = 0;
+  /** When you came ashore, on the `elapsed` clock. */
+  private landedAt = 0;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   /** 0: camera south of the hero looking north; PI: north of the hero looking out to sea. */
@@ -198,7 +203,7 @@ export class IslandMode {
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.radius = 3;
     this.sun.shadow.normalBias = 0.02;
-    this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root, this.dog.root, this.dog.ball);
+    this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root, this.lamp.root, this.dog.root, this.dog.ball);
     this.renderer = renderer;
     this.dayNight = new DayNight(this.scene, renderer, this.sun, hemi, s, this.water, this.sunDir, 1200, cloudSprites);
     this.hero.root.traverse((o) => (o.castShadow = true));
@@ -278,6 +283,7 @@ export class IslandMode {
     this.isle = isle;
     this.save = loadSave() ?? freshSave();
     this.active = true;
+    this.landedAt = this.elapsed;
     this.rounds = 0;
     this.buildIsland();
     const sp = spawn === 'boat' || arrived ? { col: isle.boat.col, row: isle.boat.row - 1.6 } : isle.spawn;
@@ -318,8 +324,7 @@ export class IslandMode {
 
   /** Draw the island at the current hour of the day. */
   render(): void {
-    const h = this.hero.root.position;
-    this.dayNight.apply(this.camera, new THREE.Vector3(h.x, h.y + 2.4, h.z));
+    this.dayNight.apply(this.camera, this.lamp.lightAt, false, this.lamp.power);
     post(this.renderer).setMood(0, 1 - daylight().day);
     post(this.renderer).render(this.scene, this.camera);
     this.dayNight.restore();
@@ -2371,6 +2376,11 @@ export class IslandMode {
     this.hero.root.position.set(hx, this.groundY(hx, hz), hz);
     this.hero.root.rotation.y += Math.atan2(Math.sin(this.heroFacing - this.hero.root.rotation.y), Math.cos(this.heroFacing - this.hero.root.rotation.y)) * Math.min(1, dt * 12);
     this.dog.follow(dt, t, hx, hz, this.hero.root.rotation.y, (x, z) => this.groundY(x, z), (x, z) => this.canStand(x, z));
+
+    const wasLit = this.lamp.lit;
+    this.lamp.update(dt, t, moving, !!this.shift && !moving, this.hero.handsFull && !moving, (x, z) => (this.canStand(x, z) ? this.groundY(x, z) : null));
+    // Dusk falls while you're ashore (landing in the dark goes without saying).
+    if (this.lamp.lit && !wasLit && t - this.landedAt > 6 && !busy && !this.shift && !digging) this.say.say('It grows dark. You light your oil lantern.', 2600);
 
     // NPCs idle and turn to face you when you come close.
     for (const { person } of this.npcs) {
