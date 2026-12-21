@@ -444,9 +444,8 @@ const RANGE_SCALE = 0.9;
 const CHASE_CREEP = 40;
 /** A chaser this close (px) may go for a ram. */
 const RAM_START = 320;
-/** Seconds a ram run lasts, and her speed then as a share of your best. */
+/** Seconds a ram run lasts. She rams at her usual chasing speed, no faster (stefanos). */
 const RAM_TIME = 3.5;
-const RAM_SHARE = 1.1;
 /** Seconds between chances to ram. */
 const RAM_REST = 7;
 /**
@@ -828,7 +827,7 @@ export class SeaLife {
         // In a pack each takes her own station round you: off either beam, and astern.
         const side = s.slot === 0 ? Math.sign(s.x - bp.x) || 1 : Math.sign(s.slot);
         // Within striking distance, now and then she puts her helm over and comes straight
-        // for you to ram (stefanos: rams must land): a short lunge faster than you can row.
+        // for you to ram, at her usual speed: turn away and she misses.
         const gap = Math.hypot(s.x - bp.x, s.y - bp.y);
         if (s.ram < 0) {
           s.ram += dt;
@@ -845,7 +844,7 @@ export class SeaLife {
         const dx = tx - s.x;
         const dy = ty - s.y;
         const dd = Math.hypot(dx, dy) || 1;
-        const sp = ramming ? Math.max(chaseSpeed, this.topPace * RAM_SHARE, 60) : chaseSpeed * Math.min(1, dd / 60);
+        const sp = ramming ? chaseSpeed : chaseSpeed * Math.min(1, dd / 60);
         const steer = ramming ? 2.2 : 0.7;
         s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-steer * dt));
         s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-steer * dt));
