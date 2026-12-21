@@ -16,8 +16,12 @@ export function moraleOf(save: SaveData, id: string): number {
   return save.morale[id] ?? START_MORALE;
 }
 
+/** Every knock to morale lands at half strength, so the crew sour twice as slowly (stefanos). */
+const LOSS_RATE = 0.5;
+
 export function adjustMorale(save: SaveData, id: string, by: number): void {
-  save.morale[id] = Math.max(0, Math.min(100, moraleOf(save, id) + by));
+  const d = by < 0 ? by * LOSS_RATE : by;
+  save.morale[id] = Math.max(0, Math.min(100, moraleOf(save, id) + d));
 }
 
 export function adjustAll(save: SaveData, by: number): void {
