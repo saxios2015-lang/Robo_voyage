@@ -25,6 +25,9 @@ export const WEATHER_WISE: Record<number, string> = {
   8: 'Old Cormac',
   9: 'Mother Inês',
   10: 'Old Ragna',
+  11: 'Old Ulf',
+  12: 'Mother Ailbhe',
+  13: 'Old Zubiri',
 };
 
 /** Chance of a sea serpent on a crossing (legs 3 and on). */

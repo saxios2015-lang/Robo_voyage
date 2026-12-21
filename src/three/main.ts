@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GORGE_WALL, LEGS, currentFlow, gorgeCave, gorgeCentre, gorgeHalf, type Gorge, currentOffset, type Cliff, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
+import { GORGE_WALL, LEGS, currentFlow, gorgeCave, gorgeCentre, gorgeHalf, type Gorge, currentOffset, type Cliff, type CurrentBand, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger, type Whirlpool } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
 import { installCloud } from '../systems/cloud';
 import { clearSave, earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData, type SeaSpot } from '../systems/save';
@@ -40,7 +40,7 @@ import { checkPlayer, installPlayer, playerOpen, playerReady, playerRow } from '
 import { Menu } from './ui';
 import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
+import { HORIZON, SeaState, Water, ZENITH, waveHeight, type BandSpec, type Swell, type WhirlSpec } from './water';
 import { ISLE_TILE, S, adrift, cliffWall, gorgeWalls, cloudLayer, clouds, flotsam, giantClam, island, islet, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
 // King Ben's Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
@@ -182,6 +182,9 @@ class Game {
   private legObjects: THREE.Object3D[] = [];
   /** Squid patches on this leg; `rest` is seconds until a squid can grab again. */
   private squids: { h: Squid; patch: THREE.Mesh; rest: number }[] = [];
+  /** Whirlpools that wander east-west (their home x), and tide races that turn (their first run). */
+  private wanders: { h: Whirlpool; x: number; spec: WhirlSpec }[] = [];
+  private tides: { h: CurrentBand; dx: number; dy: number; strength: number; spec: BandSpec; sign: number }[] = [];
   /** A squid has hold of the boat: strokes rowed so far to break free. */
   private grab: { sq: { h: Squid; patch: THREE.Mesh; rest: number }; strokes: number; t: number } | null = null;
   private tentacles = squidTentacles();
@@ -440,6 +443,11 @@ class Game {
     for (const o of this.legObjects) this.scene.remove(o);
     this.legObjects = [];
     this.squids = [];
+    // Wandering whirlpools and turning tides move their own hazard data: put it back first.
+    for (const w of this.wanders) w.h.x = w.x;
+    for (const t of this.tides) Object.assign(t.h, { dx: t.dx, dy: t.dy, strength: t.strength });
+    this.wanders = [];
+    this.tides = [];
     this.cliffLoot = [];
     this.adrift = [];
     this.fogAmt = 0;
@@ -499,9 +507,13 @@ class Game {
           this.tripPrize = prize;
         }
       } else if (h.kind === 'whirlpool') {
-        this.sea.whirls.push({ x: h.x * S, z: h.y * S, radius: h.radius * S * 0.95, depth: 3.2 });
+        const spec = { x: h.x * S, z: h.y * S, radius: h.radius * S * 0.95, depth: 3.2 };
+        this.sea.whirls.push(spec);
+        if (h.wander) this.wanders.push({ h, x: h.x, spec });
       } else if (h.kind === 'current') {
-        this.sea.bands.push({ z0: h.y * S, z1: (h.y + h.height) * S, x0: (h.x0 ?? -1e5) * S, x1: (h.x1 ?? 1e5) * S, dx: h.dx, dz: h.dy, bend: h.bend ? { amp: h.bend.amp * S, len: h.bend.len * S, phase: h.bend.phase ?? 0 } : undefined });
+        const spec: BandSpec = { z0: h.y * S, z1: (h.y + h.height) * S, x0: (h.x0 ?? -1e5) * S, x1: (h.x1 ?? 1e5) * S, dx: h.dx, dz: h.dy, bend: h.bend ? { amp: h.bend.amp * S, len: h.bend.len * S, phase: h.bend.phase ?? 0 } : undefined };
+        this.sea.bands.push(spec);
+        if (h.tide) this.tides.push({ h, dx: h.dx, dy: h.dy, strength: h.strength, spec, sign: 1 });
       } else if (h.kind === 'stormcell') {
         // On the later legs every crossing brings its storm somewhere else, bigger or smaller.
         if (leg.randomStorms) {
@@ -1275,6 +1287,7 @@ class Game {
 
   private simulate(dt: number): void {
     const leg = this.leg;
+    this.moveTidesAndWhirls();
     const fwdX = Math.sin(this.heading);
     const fwdY = -Math.cos(this.heading);
 
@@ -2781,6 +2794,10 @@ class Game {
       }
       this.renderer.toneMappingExposure = 0.42 + this.flash * 0.9;
     }
+    // The sea surface only draws the few nearest whirlpools and currents: put those first.
+    this.sea.whirls.sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z));
+    const bandGap = (q: BandSpec) => (b.z < q.z0 ? q.z0 - b.z : b.z > q.z1 ? b.z - q.z1 : 0);
+    this.sea.bands.sort((p, q) => bandGap(p) - bandGap(q));
     this.water.update(this.elapsed, b, this.sea);
     {
       const bp = this.boat.root.position;
@@ -2796,6 +2813,40 @@ class Game {
       f.getWorldPosition(w);
       f.position.y = waveHeight(w.x, w.z, this.elapsed, this.sea) + 0.35;
       (f as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = 0.3 + 0.2 * Math.sin(this.elapsed * 2 + w.x);
+    }
+  }
+
+  /**
+   * Wandering whirlpools swing east and west (their gusts aim at the eye wherever it is),
+   * and tide races slacken and turn. Both move the leg's own hazard data, so the physics,
+   * the chart and the sea surface all follow; loadLeg puts it back.
+   */
+  private moveTidesAndWhirls(): void {
+    const t = this.elapsed;
+    for (const w of this.wanders) {
+      const wd = w.h.wander!;
+      w.h.x = Math.min(this.leg.width - w.h.radius * 0.4, Math.max(w.h.radius * 0.4, w.x + wd.range * Math.sin((t / wd.period) * Math.PI * 2 + (wd.phase ?? 0))));
+      w.spec.x = w.h.x * S;
+    }
+    for (const td of this.tides) {
+      const tide = td.h.tide!;
+      const f = Math.sin((t / tide.period) * Math.PI * 2 + (tide.phase ?? 0));
+      // Slack water for a few seconds round each turn, then the race builds again.
+      const k = Math.min(1, Math.max(0, (Math.abs(f) - 0.12) / 0.5));
+      const sign = f >= 0 ? 1 : -1;
+      td.h.dx = td.dx * sign;
+      td.h.dy = td.dy * sign;
+      td.h.strength = td.strength * k;
+      td.spec.dx = td.h.dx;
+      td.spec.dz = td.h.dy;
+      if (sign !== td.sign) {
+        td.sign = sign;
+        const near = this.pos.y > td.h.y - 700 && this.pos.y < td.h.y + td.h.height + 700;
+        if (near && this.state === 'sailing') {
+          const way = Math.abs(td.h.dy) > Math.abs(td.h.dx) ? (td.h.dy > 0 ? 'south, against you' : 'north, with you') : td.h.dx > 0 ? 'east' : 'west';
+          this.hud.showBanner(`The tide has turned! The race runs ${way} now.`, 2800);
+        }
+      }
     }
   }
 
