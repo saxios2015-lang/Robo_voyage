@@ -75,6 +75,7 @@ html.touch .tbtn { display: flex; }
 #hud .tbtn.harpb { right: calc(24px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 66px; height: 66px; font-size: 10px; background: rgba(40,90,60,0.85); }
 #hud .tbtn.haulb { left: calc(100px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: rgba(170,40,25,0.85); }
 .isle-hud .tbtn.throwb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
+.isle-hud .tbtn.ballb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); background: rgba(176,102,46,0.8); }
 .isle-hud .tbtn.menub { right: calc(14px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
 .fish .tbtn { width: 62px; height: 62px; right: 10px; bottom: 10px; z-index: 2; }
 .fish .tbtn.closeb { width: 30px; height: 30px; top: 6px; right: 6px; bottom: auto; font-size: 14px; letter-spacing: 0; }
@@ -93,6 +94,7 @@ html.touch .fish .title { padding: 0 36px; }
   html.compact #hud .tbtn.harpb { right: calc(118px + env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
   /* On the island: LOG sits above MENU in the bottom-right corner. */
   html.compact .isle-hud .tbtn.logb { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
+  html.compact .isle-hud .tbtn.ballb { left: calc(84px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
   html.compact .isle-hud .tbtn.crewb { top: auto; bottom: calc(134px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
   html.compact #hud .warn { bottom: calc(110px + env(safe-area-inset-bottom)); }
   html.compact #chart { width: 100px; height: 116px; }

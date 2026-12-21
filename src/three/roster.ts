@@ -77,6 +77,8 @@ export function openRoster(save: SaveData, overboard?: string): void {
     <p class="sub">${esc(ship.name)} · ${crew.length} of ${ship.seats - 1} berths filled · wages ${wages} coin a landing</p>
     <h2>Aboard</h2>
     ${crew.length ? `<table><tr><th>Name</th><th>Role</th><th>Mood</th><th>Wage</th><th>Status</th></tr>${rows}</table>` : '<p class="dim">Nobody but you. Hire hands in any tavern.</p>'}
+    <h2>Ship's dog</h2>
+    <p><b>Penny</b>, Lab and shepherd. Goes everywhere with you. Mood: <span class="ok">Always happy</span></p>
     <h2>What she needs</h2>
     ${needs.length ? `<div class="needs">${needRows}</div><p>${missing ? `Short ${missing} hand${missing > 1 ? 's' : ''}: ${Math.round((1 - 0.9 ** missing) * 100)}% slower and slow to answer the helm. Hire in a tavern.` : 'Fully crewed. She sails as she should.'}</p>` : '<p class="dim">A small boat: she needs nobody but you.</p>'}
     <button class="close">Close (C)</button>
