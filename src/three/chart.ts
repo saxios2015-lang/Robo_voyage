@@ -5,6 +5,7 @@ import type { NorthMarks } from './northsea';
 import type { FireMarks } from './firesea';
 import type { WindMarks } from './windsea';
 import type { WarmMarks } from './warmsea';
+import type { DolphinMarks } from './dolphins';
 
 // The sea chart in the top-right corner: a round parchment map drawn heading-up
 // around the boat, in the style of a 1400s portolan chart. A dial ring round the
@@ -43,6 +44,8 @@ export interface ChartState {
   wind?: WindMarks;
   /** Swordfish charging right now. */
   warm?: WarmMarks;
+  /** The dolphin pod, while it is gathering or running. */
+  dolphins?: DolphinMarks;
   /** Pods of gulls over a big fish. */
   gulls?: { x: number; y: number }[];
   /** A hand thrown overboard, waiting to be hauled in. */
@@ -457,6 +460,24 @@ export class Chart {
       ctx.lineTo(f.x + 7 * u, f.y + 4 * u);
       ctx.closePath();
       ctx.fill();
+    }
+    // The dolphin pod: a grey crowd of little fins.
+    const pod = s.dolphins?.pod;
+    if (pod) {
+      const u = 1 / k;
+      ctx.fillStyle = 'rgba(70,85,100,0.95)';
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4;
+        const r = Math.sqrt((i + 0.5) / 7) * pod.r * 0.8;
+        const fx = pod.x + Math.cos(a) * r;
+        const fy = pod.y + Math.sin(a) * r;
+        ctx.beginPath();
+        ctx.moveTo(fx - 5 * u, fy + 3 * u);
+        ctx.quadraticCurveTo(fx - u, fy - 2 * u, fx + 2 * u, fy - 8 * u);
+        ctx.lineTo(fx + 5 * u, fy + 3 * u);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     // Where burning rock is about to land: a red target.
     for (const b of s.fire?.targets ?? []) {

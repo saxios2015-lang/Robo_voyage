@@ -31,6 +31,7 @@ import { WindSea } from './windsea';
 import { HailSea } from './hail';
 import { excursionById, type Excursion } from '../data/excursions';
 import { WarmSea } from './warmsea';
+import { Dolphins } from './dolphins';
 import { Gulls } from './gulls';
 import { DayNight, daylight, setTimeOfDay } from './daynight';
 import { gameMenu } from './gamemenu';
@@ -200,6 +201,7 @@ class Game {
   private hail = new HailSea();
   /** Swordfish that charge the boat (leg 9). */
   private warm = new WarmSea();
+  private dolphins = new Dolphins();
   private enc!: Encounters;
   private encHost!: EncounterHost;
   private harpoonBtn: HTMLElement | null = null;
@@ -558,6 +560,7 @@ class Game {
     this.wind.load(leg, add);
     this.hail.load(leg, add, this.scene);
     this.warm.load(leg, add);
+    this.dolphins.load(leg, add);
     this.gulls.load(leg.width, add);
     this.setWeather(leg.weather ?? 'clear', leg.cold ?? false);
     this.islandGroup = island(isle);
@@ -846,6 +849,7 @@ class Game {
     this.wind.reset();
     this.hail.reset();
     this.warm.reset();
+    this.dolphins.reset();
     this.gulls.reset();
     this.rough = null;
     for (const q of this.squids) q.rest = 0;
@@ -1246,6 +1250,7 @@ class Game {
           fire: this.fire.marks(),
           wind: this.wind.marks(),
           warm: this.warm.marks(),
+          dolphins: this.dolphins.marks(),
           gulls: this.gulls.marks(),
           swimmer: this.overboard ? { x: this.overboard.x, y: this.overboard.y } : undefined,
           omens: this.enc.marks(),
@@ -2746,6 +2751,7 @@ class Game {
     this.wind.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.hail.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.warm.tick(dt, this.elapsed, this.sea, this.lifeHost);
+    this.dolphins.tick(dt, this.elapsed, this.sea, this.lifeHost);
     this.gulls.tick(dt, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
     this.tickEncounters(dt);
     for (const q of this.squids) {
@@ -2826,6 +2832,7 @@ class Game {
       this.wind.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.hail.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.warm.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
+      this.dolphins.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
       this.gulls.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.isleCentre());
       this.tickEncounters(1 / 30);
       this.syncBoat(1 / 30);

@@ -353,7 +353,20 @@ export interface HailStorm {
   every: [number, number];
 }
 
-export type Hazard = Islet | HailStorm | Swordfish | Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+/**
+ * A pod of dolphins (leg 10): while you are between y0 and y1, one pod gathers off your
+ * beam, then streams across your bow at where you'll be. Hold course and speed and the
+ * pod slams into the hull for a plank; check, sprint or turn to let it by. It comes
+ * round again from the other side, `passes` times (default 3).
+ */
+export interface DolphinPod {
+  kind: 'dolphins';
+  y0: number;
+  y1: number;
+  passes?: number;
+}
+
+export type Hazard = DolphinPod | Islet | HailStorm | Swordfish | Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -1101,7 +1114,7 @@ export const LEGS: LegData[] = [
     islandId: 10,
     island: { x: 540, y: 160 },
     from: 'Antillia',
-    brief: 'North-east to Frisland, 6600 fathoms of cold sea: small whirlpools with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, and the great pirate ships.',
+    brief: 'North-east to Frisland, 6600 fathoms of cold sea: small whirlpools with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, a wild pod of dolphins, and the great pirate ships.',
     cold: true,
     // Only the three set-piece rogues (stefanos): the random swells never come as rogues here.
     waves: { height: 3.4, damage: 2, bigShare: 0.78, rogueShare: 0, setShare: 0.35, setSize: [2, 3] },
@@ -1156,6 +1169,8 @@ export const LEGS: LegData[] = [
       { kind: 'ice', y0: 11850, y1: 13150, count: 7, drift: 6, seed: 1011, glacier: true, size: 1.2, x0: 420, x1: 1750 },
       // 5. Heavy seas: only a carrack or bigger rides them.
       { kind: 'roughsea', y0: 13300, y1: 13700, every: [2.8, 4.2], rating: 8 },
+      // A single pod of dolphins (stefanos), after the hail and before the fog.
+      { kind: 'dolphins', y0: 9200, y1: 11000, passes: 3 },
       // 6. Fog with sharks in it, and whales after.
       { kind: 'sharks', x: 1200, y: 8600, radius: 360, count: 6 },
       { kind: 'whale', x: 800, y: 7000, radius: 420, every: [5, 8] },
