@@ -4,6 +4,7 @@
 // ashore; the game pauses while it's open. Reads the save; writes nothing.
 import { crewById, temperOf, type CrewStat } from '../data/crew';
 import { shipByGrade, STAT_NAME } from '../data/ships';
+import { breaksOff, escortHull } from '../data/escorts';
 import { isSulking, moodWord, moraleOf } from '../systems/crewlife';
 import type { SaveData } from '../systems/save';
 import { audio } from './audio';
@@ -80,6 +81,14 @@ export function openRoster(save: SaveData, overboard?: string): void {
     ${crew.length ? `<table><tr><th>Name</th><th>Role</th><th>Temper</th><th>Mood</th><th>Wage</th><th>Status</th></tr>${rows}</table>` : '<p class="dim">Nobody but you. Hire hands in any tavern.</p>'}
     <h2>Ship's dog</h2>
     <p><b>Penny</b>, Lab and shepherd. Goes everywhere with you. Mood: <span class="ok">Always happy</span></p>
+    ${save.escorts?.length ? `<h2>Escort ships</h2><div class="needs">${save.escorts
+      .map((e) => {
+        const s = shipByGrade(e.grade);
+        const hull = escortHull(e);
+        const hurt = breaksOff(hull, s.hull);
+        return `<span><b>${esc(e.name)}</b>, ${s.name}, ${s.guns} guns a side: hull ${hull} of ${s.hull}</span><span class="${hurt ? 'bad' : 'ok'}">${hurt ? 'Patching up' : 'Ready to fight'}</span>`;
+      })
+      .join('')}</div>` : ''}
     <h2>What she needs</h2>
     ${needs.length ? `<div class="needs">${needRows}</div><p>${missing ? `Short ${missing} hand${missing > 1 ? 's' : ''}: ${Math.round((1 - 0.9 ** missing) * 100)}% slower and slow to answer the helm. Hire in a tavern.` : 'Fully crewed. She sails as she should.'}</p>` : '<p class="dim">A small boat: she needs nobody but you.</p>'}
     <button class="close">Close (C)</button>

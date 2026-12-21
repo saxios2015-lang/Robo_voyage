@@ -31,7 +31,8 @@ export interface LifeHost {
   banner(text: string, ms: number): void;
   splash(at: THREE.Vector3, k: number): void;
   /** Your guns sent a pirate to the bottom. */
-  sunk?(big: boolean): void;
+  /** `by`: the escort ship whose guns did it, if not yours. */
+  sunk?(big: boolean, by?: string): void;
   shake(k: number): void;
   /** Sheltered from wind and side seas (between the crevice cliffs). */
   sheltered?(): boolean;
@@ -340,7 +341,32 @@ interface Ball {
   m: THREE.Mesh;
 }
 
-interface Sloop {
+/** A pirate as your escort ships see her. */
+export interface Raider {
+  h: Pirate;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Seconds left chasing the player; 0 when she isn't after you. */
+  chase: number;
+  /** -1 while afloat. */
+  sink: number;
+}
+
+/** An escort ship as the pirates see her (see fleet.ts). */
+export interface Consort {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** The pirate she is fighting. */
+  foe: Raider | null;
+  /** A cannonball came aboard. */
+  struck(): void;
+}
+
+interface Sloop extends Raider {
   h: Pirate;
   x: number;
   /** Where she is north-south (map px): on her beat, h.y, unless she has given chase. */
@@ -374,6 +400,8 @@ interface Shot {
   ty: number;
   t: number;
   m: THREE.Mesh;
+  /** The escort ship that fired it, if it wasn't you. */
+  by?: string;
 }
 
 interface Shark {
@@ -477,6 +505,13 @@ const RAM_CHANCE = 0.22;
 const CHASE_FAR = 1.6;
 /** Her speed then, as a share of yours: she still gains nothing on a boat rowing flat out, but never drops out of sight. */
 const CHASE_CATCHUP = 0.97;
+/** An escort ship this close (px) that is fighting a pirate keeps that pirate off you. */
+const FOE_RANGE = 420;
+/** Slowest a pirate goes while she fights an escort (px/s), and how far off her beam she lies. */
+const FOE_PACE = 45;
+const FOE_BERTH = 130;
+/** A ball that lands this close (px) to an escort ship hits her. */
+const CONSORT_HIT = 26;
 /** Seconds a cannonball is in the air. */
 const FLIGHT = 1.5;
 /** Your own guns: how far they carry (px), and seconds their shot is in the air. */
@@ -507,6 +542,8 @@ export class SeaLife {
   /** The distant pirate battle on this leg, if any. Scenery: it can't touch the boat. */
   private duel: { x: number; y: number; t: number; ships: Duellist[]; shots: DuelShot[]; next: number; turn: number; volley: number; warned: boolean } | null = null;
   private puffs: Puff[] = [];
+  /** Your escort ships, if any are with you (set by fleet.ts). */
+  consorts: Consort[] = [];
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -657,13 +694,18 @@ export class SeaLife {
     return best;
   }
 
-  /** Fire a broadside from these muzzles (world space) at a target. A steadier crew (`aim` below 1) scatters less. */
-  broadside(muzzles: THREE.Vector3[], at: { x: number; y: number; vx: number; vy: number; d: number }, aim: number): void {
+  /** Pirates that have seen you and are after you, still afloat. */
+  raiders(): Raider[] {
+    return this.sloops.filter((s) => s.sink < 0 && s.chase > 0);
+  }
+
+  /** Fire a broadside from these muzzles (world space) at a target. A steadier crew (`aim` below 1) scatters less. `by`: the escort firing. */
+  broadside(muzzles: THREE.Vector3[], at: { x: number; y: number; vx: number; vy: number; d: number }, aim: number, by?: string): void {
     const spread = (18 + 40 * (at.d / GUN_RANGE)) * aim;
     // Each gun is laid for where she'll be when its shot comes down.
     muzzles.forEach((from, i) => {
       const lead = SHOT_FLIGHT + i * GUN_GAP;
-      this.shoot(from, i, at.x + at.vx * lead, at.y + at.vy * lead, spread);
+      this.shoot(from, i, at.x + at.vx * lead, at.y + at.vy * lead, spread, by);
     });
   }
 
@@ -674,7 +716,7 @@ export class SeaLife {
   }
 
   /** The i-th gun of a side goes off: a ball bound for about (x, y) in map px, a flash and smoke. */
-  private shoot(from: THREE.Vector3, i: number, x: number, y: number, spread: number): void {
+  private shoot(from: THREE.Vector3, i: number, x: number, y: number, spread: number, by?: string): void {
     const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
     m.position.copy(from);
@@ -682,7 +724,7 @@ export class SeaLife {
     this.scene.add(m);
     // The guns go off one after another down the side.
     const wait = i * GUN_GAP;
-    this.shots.push({ from, tx: x + g(), ty: y + g(), t: -wait, m });
+    this.shots.push({ from, tx: x + g(), ty: y + g(), t: -wait, m, by });
     const out = new THREE.Vector3(x * S - from.x, 0, y * S - from.z).normalize();
     window.setTimeout(() => {
       this.puff(from.x + out.x * 0.5, from.y, from.z + out.z * 0.5, 0xffc070, 2.6, 0.16, 0, 0, 1, true);
@@ -715,7 +757,7 @@ export class SeaLife {
       s.hp -= 1;
       if (s.hp <= 0) {
         s.sink = 0;
-        host.sunk?.(!!s.h.big);
+        host.sunk?.(!!s.h.big, b.by);
       }
     }
     this.shots = this.shots.filter((b) => b.t < SHOT_FLIGHT);
@@ -984,7 +1026,20 @@ export class SeaLife {
         host.banner(h.big ? 'The great pirate ship has seen you and is coming about. Row!' : pack.length > 1 ? 'The pirates have seen you! The whole pack is coming about. Row!' : 'The pirates have seen you! They are coming about to give chase. Row!', 3000);
         audio.sfx('cannon', { strength: 0.5 });
       }
-      if (s.chase > 0) {
+      // An escort ship that has taken her on holds her attention: she fights that ship, not you.
+      const foe = s.chase > 0 ? this.consorts.find((c) => c.foe === s && Math.hypot(c.x - s.x, c.y - s.y) < FOE_RANGE) : undefined;
+      if (foe) {
+        s.chase -= dt;
+        s.ram = -RAM_REST;
+        const side = Math.sign(s.x - foe.x) || 1;
+        const dx = foe.x + side * FOE_BERTH - s.x;
+        const dy = foe.y - s.y;
+        const dd = Math.hypot(dx, dy) || 1;
+        const sp = Math.max(chaseSpeed, FOE_PACE) * Math.min(1, dd / 60) * PIRATE_PACE;
+        s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-0.7 * dt));
+        s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-0.7 * dt));
+        if (!on) s.chase = 0;
+      } else if (s.chase > 0) {
         s.chase -= dt;
         // Steer for a point off the boat's beam, close enough for a sure shot.
         // In a pack each takes her own station round you: off either beam, and astern.
@@ -1070,18 +1125,21 @@ export class SeaLife {
         host.hit(h.big ? 'Run down by the pirate ship!' : 'Run down by the pirate sloop!', 30, true);
       }
       s.reload -= dt;
-      if (d < h.range * RANGE_SCALE && s.reload <= 0) {
+      const at = foe ?? bp;
+      const dAt = foe ? Math.hypot(s.x - foe.x, s.y - foe.y) : d;
+      if (dAt < h.range * RANGE_SCALE && s.reload <= 0) {
         // The big ship fires a broadside of three: a wider spread, a little slower to reload.
         // Slower to reload than before (stefanos: they hit too often).
         s.reload = h.big ? 10 : 8;
         const shots = h.big ? 3 : 1;
         // The gunner aims where the boat is now: keep rowing and the shot falls astern.
-        const spread = (16 + 22 * (d / (h.range * RANGE_SCALE))) * (h.big ? 1.6 : 1);
+        const spread = (16 + 22 * (dAt / (h.range * RANGE_SCALE))) * (h.big ? 1.6 : 1);
         const gx = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
-        const side = Math.sign(bp.y - s.y) || 1;
+        const side = Math.sign(at.y - s.y) || 1;
         for (let k = 0; k < shots; k++) {
-          const tx = bp.x + gx();
-          const ty = bp.y + gx();
+          // A big escort is easier to lay a gun on: they allow for her speed.
+          const tx = at.x + (foe ? foe.vx * FLIGHT : 0) + gx();
+          const ty = at.y + (foe ? foe.vy * FLIGHT : 0) + gx();
           const from = new THREE.Vector3(wx + (k - 1) * 3 * (h.big ? 1 : 0), h.big ? 3 : 1.4, wz + side * (h.big ? 4.5 : 2));
           const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
           m.position.copy(from);
@@ -1109,6 +1167,13 @@ export class SeaLife {
       if (k >= 1) {
         this.scene.remove(b.m);
         const sy = waveHeight(tx, tz, t, sea);
+        const struck = this.consorts.find((c) => Math.hypot(b.tx - c.x, b.ty - c.y) < CONSORT_HIT);
+        if (struck) {
+          this.puff(tx, sy + 3, tz, 0xffa040, 3, 0.35, 1, 0.5, 1, true);
+          this.puff(tx, sy + 3.6, tz, 0x4a4038, 3, 2.4, 1.6, 0.3, 0.7);
+          struck.struck();
+          continue;
+        }
         this.plume(tx, sy, tz, 2.2, 1.1);
         if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT) host.hit('A cannonball smashed into the boat!', 20, true);
         else if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT * 3) {
