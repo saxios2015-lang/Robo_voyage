@@ -147,6 +147,50 @@ for (const [isle, stat, n, fee, wage] of EXTRA_HANDS) {
 const DECK_NAMES = ['Henner', 'Chris', 'Peter', 'Bryan', 'Tatyana', 'Deino', 'Iran', 'Salvador', 'Carlos', 'Enrique', 'Sergio', 'Juan', 'Rayon', 'James', 'Mateo', 'Khedrup', 'Sevin', 'Irvin', 'Dino'];
 CREW.forEach((c, i) => (c.name = DECK_NAMES[i % DECK_NAMES.length]));
 
+/** How a hand takes the rough and the smooth (see systems/crewlife.ts). */
+export interface Temper {
+  /** One or two words for the crew page and the tavern. */
+  word: string;
+  /** How much of each knock to their mood they feel. */
+  loss: number;
+  /** How much of each lift to their mood they feel. */
+  gain: number;
+  /** Below this mood they stop working. */
+  sulk: number;
+}
+
+/**
+ * Every sailor has their own temper, by name (stefanos). Before this everyone felt half of
+ * each knock and downed tools below 30. Now they all sour more slowly than that and work on
+ * for at least as long, except Iran: the quickest to take offence and the first to stop work.
+ */
+const TEMPERS: Record<string, Temper> = {
+  Iran: { word: 'Touchy', loss: 0.8, gain: 0.7, sulk: 45 },
+  Salvador: { word: 'Hot-blooded', loss: 0.45, gain: 1.4, sulk: 28 },
+  Bryan: { word: 'Restless', loss: 0.44, gain: 1.1, sulk: 30 },
+  Sevin: { word: 'Proud', loss: 0.43, gain: 0.9, sulk: 28 },
+  Dino: { word: 'Big-hearted', loss: 0.42, gain: 1.4, sulk: 25 },
+  Rayon: { word: 'Dreamy', loss: 0.4, gain: 1.1, sulk: 30 },
+  Tatyana: { word: 'Strong-willed', loss: 0.4, gain: 0.9, sulk: 22 },
+  Enrique: { word: 'Lively', loss: 0.4, gain: 1.3, sulk: 27 },
+  Chris: { word: 'Easy-going', loss: 0.38, gain: 1, sulk: 28 },
+  Carlos: { word: 'Joker', loss: 0.38, gain: 1.3, sulk: 25 },
+  Irvin: { word: 'Dry-witted', loss: 0.36, gain: 0.9, sulk: 25 },
+  Juan: { word: 'Cheery', loss: 0.35, gain: 1.3, sulk: 24 },
+  Deino: { word: 'Stubborn', loss: 0.34, gain: 0.8, sulk: 18 },
+  Mateo: { word: 'Hopeful', loss: 0.34, gain: 1.2, sulk: 24 },
+  Peter: { word: 'Patient', loss: 0.32, gain: 1, sulk: 22 },
+  Sergio: { word: 'Hard-working', loss: 0.32, gain: 1, sulk: 15 },
+  James: { word: 'Loyal', loss: 0.3, gain: 1.1, sulk: 18 },
+  Henner: { word: 'Steady', loss: 0.28, gain: 0.9, sulk: 20 },
+  Khedrup: { word: 'Serene', loss: 0.25, gain: 1, sulk: 18 },
+};
+const EVEN: Temper = { word: 'Even-tempered', loss: 0.38, gain: 1, sulk: 25 };
+
+export function temperOf(id: string): Temper {
+  return TEMPERS[crewById(id)?.name ?? ''] ?? EVEN;
+}
+
 export function crewById(id: string): CrewData | undefined {
   return CREW.find((c) => c.id === id);
 }
