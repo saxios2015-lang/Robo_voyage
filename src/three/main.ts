@@ -384,7 +384,10 @@ class Game {
     // Rocks that would sit on the islet's beach are cleared away.
     const clearOf = (hs: LegData['hazards']) =>
       hs.map((h) => (ex && h.kind === 'rocks' ? { ...h, rocks: h.rocks.filter((r) => Math.hypot(r.x - ex.target.x, r.y - ex.target.y) > r.r + ex.target.r + 60) } : h));
-    const leg: LegData = ex ? { ...base, hazards: [...clearOf(base.hazards), { kind: 'islet', ...ex.target }, ...clearOf(ex.hazards)] } : base;
+    // The excursion brings its own pirates and swordfish; the leg's own packs by the island stay
+    // away, or they pile on top of the trip's (stefanos: the Admiral's Wreck was swarming).
+    const ownLife = (h: LegData['hazards'][number]) => h.kind !== 'pirate' && h.kind !== 'swordfish';
+    const leg: LegData = ex ? { ...base, hazards: [...clearOf(base.hazards.filter(ownLife)), { kind: 'islet', ...ex.target }, ...clearOf(ex.hazards)] } : base;
     this.leg = leg;
     this.tripPrize = null;
     const isle = ISLANDS.find((i) => i.id === leg.islandId);
