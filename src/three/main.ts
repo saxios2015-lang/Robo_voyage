@@ -122,7 +122,6 @@ function softDot(): THREE.CanvasTexture {
   dot = new THREE.CanvasTexture(c);
   return dot;
 }
-const WAKE_GEO = new THREE.PlaneGeometry(1, 1);
 const SPRAY_GEO = new THREE.PlaneGeometry(0.8, 0.8);
 
 class Game {
@@ -246,7 +245,6 @@ class Game {
   private roll = 0;
   private capsizeT = 0;
   private foam: { mesh: THREE.Mesh; life: number }[] = [];
-  private foamTimer = 0;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private shake = 0;
@@ -2145,22 +2143,7 @@ class Game {
     this.boat.update(dt, t, false);
     this.drawSwimmer(dt);
 
-    // Foam trail from the stern while moving.
-    this.foamTimer -= dt;
-    if (this.state === 'sailing' && this.vel.length() > 10 * PACE && this.foamTimer <= 0) {
-      this.foamTimer = 0.035;
-      const m = new THREE.Mesh(WAKE_GEO, new THREE.MeshBasicMaterial({ map: softDot(), color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
-      m.rotation.x = -Math.PI / 2;
-      m.rotation.z = Math.random() * Math.PI;
-      m.scale.setScalar(0.5 + Math.random() * 0.4);
-      // Alternate sides of the stern so the wake spreads into a V.
-      const sideSgn = Math.random() < 0.5 ? -1 : 1;
-      m.position.set(x - fx * 2.0 - fz * sideSgn * 0.55, y + 0.25, z - fz * 2.0 + fx * sideSgn * 0.55);
-      m.userData.drift = new THREE.Vector2(-fz * sideSgn * 0.8, fx * sideSgn * 0.8);
-      m.userData.trail = true;
-      this.scene.add(m);
-      this.foam.push({ mesh: m, life: 1 });
-    }
+    // The wake (hull foam, bow wave, V and churned trail) is drawn by the sea shader: see Water.setBoat.
     for (const f of this.foam) {
       f.life -= dt * (f.mesh.userData.trail ? 0.55 : 1.2);
       const mat = f.mesh.material as THREE.MeshBasicMaterial;
@@ -2313,6 +2296,8 @@ class Game {
     (wu.uShallow.value as THREE.Color).set(warm ? 0x169a98 : 0x0f6a78);
     wu.uFogNear.value = fog.near;
     wu.uFogFar.value = fog.far;
+    // Breaking whitecaps: a gale whips the sea white, warm trade-wind seas stay calmer.
+    this.water.setWhitecaps(this.storm ? 0.9 : chill ? 0.5 : warm ? 0.22 : 0.32);
     this.fogBase = { near: fog.near, far: fog.far, colour: fog.color.clone() };
     this.rain.visible = this.storm;
     this.cloudRing.visible = !this.storm;
@@ -2421,6 +2406,11 @@ class Game {
       this.renderer.toneMappingExposure = 0.42 + this.flash * 0.9;
     }
     this.water.update(this.elapsed, b, this.sea);
+    {
+      const bp = this.boat.root.position;
+      const spd = this.state === 'sailing' ? THREE.MathUtils.clamp((this.vel.length() * S) / 6, 0, 1) : 0;
+      this.water.setBoat(bp.x, bp.z, Math.sin(this.heading), -Math.cos(this.heading), this.boat.length / 2, this.boat.beam / 2, spd, dt);
+    }
     this.cloudRing.position.set(b.x, 0, b.z);
     this.sun.position.copy(b).addScaledVector(this.sunDir, 120);
     this.sun.target.position.copy(b);
@@ -2570,20 +2560,107 @@ function rainDrops(): THREE.LineSegments {
   return r;
 }
 
-/** A storm cell's art: a dark cloud mass, a curtain of rain under it, and a bolt line. */
+let puffTex: THREE.CanvasTexture | null = null;
+/** A cauliflower cloud puff: many soft lumps, so a cloud reads as billows, not blobs. */
+function cloudPuff(): THREE.CanvasTexture {
+  if (puffTex) return puffTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 60; i++) {
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd()) * 38;
+    const x = 64 + Math.cos(a) * d;
+    const y = 70 + Math.sin(a) * d * 0.75 - (34 - d) * 0.4;
+    const r = 14 + rnd() * 18;
+    const g = ctx.createRadialGradient(x, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.32)');
+    g.addColorStop(0.55, 'rgba(225,228,232,0.2)');
+    g.addColorStop(1, 'rgba(200,205,210,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  // Shaded underside on every puff.
+  ctx.globalCompositeOperation = 'source-atop';
+  const under = ctx.createLinearGradient(0, 50, 0, 110);
+  under.addColorStop(0, 'rgba(0,0,0,0)');
+  under.addColorStop(1, 'rgba(40,45,55,0.55)');
+  ctx.fillStyle = under;
+  ctx.fillRect(0, 0, 128, 128);
+  puffTex = new THREE.CanvasTexture(c);
+  puffTex.colorSpace = THREE.SRGBColorSpace;
+  return puffTex;
+}
+
+let curtainTex: THREE.CanvasTexture | null = null;
+/** A falling-rain curtain: streaky grey, thick under the cloud and thinning to the sea. */
+function rainCurtain(): THREE.CanvasTexture {
+  if (curtainTex) return curtainTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  let seed = 5;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * 256;
+    const w = 1 + rnd() * 5;
+    const a = 0.06 + rnd() * 0.14;
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, `rgba(200,208,216,${a * 1.6})`);
+    g.addColorStop(0.7, `rgba(200,208,216,${a})`);
+    g.addColorStop(1, 'rgba(200,208,216,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, w, 128);
+    ctx.fillRect(x - 256, 0, w, 128);
+  }
+  curtainTex = new THREE.CanvasTexture(c);
+  curtainTex.wrapS = THREE.RepeatWrapping;
+  curtainTex.colorSpace = THREE.SRGBColorSpace;
+  return curtainTex;
+}
+
+/** A storm cell's art: a towering, sunlit thunderhead over a dark base, a grey rain shaft under it, and a bolt line. */
 function stormCellArt(r: number): { g: THREE.Group; rain: THREE.LineSegments; bolt: THREE.Line } {
   const g = new THREE.Group();
   const tex = softDot();
-  for (let i = 0; i < 140; i++) {
+  const puff = cloudPuff();
+  // Dark, flat base.
+  for (let i = 0; i < 70; i++) {
     const a = Math.random() * Math.PI * 2;
     const rr = Math.sqrt(Math.random()) * r * 0.95;
-    const shade = 0.16 + Math.random() * 0.14;
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(shade, shade * 1.05, shade * 1.15), transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
-    m.position.set(Math.cos(a) * rr, 44 + Math.random() * 14, Math.sin(a) * rr);
-    m.scale.set(r * (0.22 + Math.random() * 0.18), r * (0.1 + Math.random() * 0.07), 1);
+    const shade = 0.22 + Math.random() * 0.06;
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, color: new THREE.Color(shade, shade * 1.04, shade * 1.12), transparent: true, opacity: 1, depthWrite: false, fog: false }));
+    m.userData.base = m.material.color.clone();
+    m.position.set(Math.cos(a) * rr, 42 + Math.random() * 6, Math.sin(a) * rr);
+    m.scale.set(r * (0.45 + Math.random() * 0.25), r * (0.22 + Math.random() * 0.1), 1);
     g.add(m);
   }
-  const n = 9000;
+  // Billowing towers above, lit by the sun from the top.
+  for (let i = 0; i < 80; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rr = Math.sqrt(Math.random()) * r * 0.7;
+    const h = Math.random();
+    const shade = 0.36 + h * 0.34 + Math.random() * 0.04;
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, color: new THREE.Color(shade, shade * 1.02, shade * 1.06), transparent: true, opacity: 1, depthWrite: false, fog: false }));
+    m.userData.base = m.material.color.clone();
+    m.position.set(Math.cos(a) * rr, 48 + h * r * 0.5, Math.sin(a) * rr);
+    const sc = r * (0.5 + Math.random() * 0.3) * (1 - h * 0.35);
+    m.scale.set(sc, sc * 0.8, 1);
+    g.add(m);
+  }
+  // The rain shaft: a streaky grey curtain hanging from the base to the sea.
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(r * 0.72, r * 0.85, 44, 40, 1, true),
+    new THREE.MeshBasicMaterial({ map: rainCurtain(), color: 0x8c98a6, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+  );
+  (shaft.material as THREE.MeshBasicMaterial).map!.repeat.set(4, 1);
+  shaft.position.y = 21;
+  shaft.userData.base = new THREE.Color(0x8c98a6);
+  g.add(shaft);
+  const n = isTouch ? 2500 : 5000;
   const pts = new Float32Array(n * 6);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
@@ -2595,7 +2672,7 @@ function stormCellArt(r: number): { g: THREE.Group; rain: THREE.LineSegments; bo
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-  const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaab8c4, transparent: true, opacity: 0.45, fog: false }));
+  const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaab8c4, transparent: true, opacity: 0.22, fog: false }));
   rain.frustumCulled = false;
   g.add(rain);
   // A soft dark shadow on the water under the cloud.

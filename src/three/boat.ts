@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COLOURS, inked, paintedTexture, toon, woodTexture } from './toon';
+import { COLOURS, inked, paintedTexture, sailCloth, toon, woodTexture } from './toon';
 import { HERO_LOOK, Person, SIT_HIP, type Look } from './people';
 import { Dog } from './dog';
 
@@ -231,6 +231,8 @@ export class BoatModel {
   private lean = 0;
   /** Overall length in world units: longer boats push the chase camera back. */
   readonly length: number;
+  /** Overall beam in world units. */
+  readonly beam: number;
   private sails: { mesh: THREE.Mesh; base: Float32Array }[] = [];
   private banners: { mesh: THREE.Mesh; base: Float32Array }[] = [];
   private sailFull = false;
@@ -246,6 +248,7 @@ export class BoatModel {
     const plan = hullPlan(grade);
     const stretch = plan.stretch;
     this.length = LEN * stretch;
+    this.beam = BEAM * plan.widen;
     // The hull, its ribs and thwarts are stretched along the keel for longer boats.
     const hull = new THREE.Group();
     hull.scale.set(plan.widen, 1, stretch);
@@ -419,16 +422,8 @@ export class BoatModel {
     const drop = m.h * dropShare;
     const geo = new THREE.PlaneGeometry(m.yard, drop, 10, 8);
     geo.translate(0, -drop / 2 - 0.05, 0);
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#d8c7a2';
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = 'rgba(120,70,40,0.35)';
-    for (let x = 0; x < 128; x += 21) ctx.fillRect(x, 0, 2, 128);
-    ctx.fillStyle = stripe;
-    ctx.fillRect(0, 40, 128, 14);
-    const sail = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 1, side: THREE.DoubleSide }));
+    const cloth = sailCloth(stripe);
+    const sail = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: cloth, bumpMap: cloth, bumpScale: 0.6, roughness: 0.95, side: THREE.DoubleSide }));
     sail.castShadow = true;
     yardG.add(sail);
     this.sails.push({ mesh: sail, base: Float32Array.from(geo.attributes.position.array as Float32Array) });

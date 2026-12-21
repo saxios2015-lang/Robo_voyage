@@ -20,6 +20,10 @@ const WAVES = [
 export const MAX_SWELLS = 4;
 export const MAX_WHIRLS = 2;
 export const MAX_BANDS = 3;
+/** Wake trail: stern positions over the last few seconds, newest first. */
+const TRAIL = 20;
+const TRAIL_STEP = 0.2;
+const TRAIL_SECONDS = TRAIL * TRAIL_STEP;
 
 /** A travelling wall of water: crest line perpendicular to (dx, dz) at distance `pos` along it. */
 export interface Swell {
@@ -86,7 +90,7 @@ function swellProfile(d: number, amp = 0): number {
   return Math.exp(-(d * d) / (w * w));
 }
 
-export const HORIZON = new THREE.Color(0xb9d4e6);
+export const HORIZON = new THREE.Color(0xa6c4dc);
 export const ZENITH = new THREE.Color(0x3d7fc4);
 
 export class Water {
@@ -122,6 +126,12 @@ export class Water {
       uBandDirs: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Vector2()) },
       uBandBends: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Vector3()) },
       uBandCount: { value: 0 },
+      // The player's boat: position + forward, half length / half beam / speed 0..1.
+      uBoat: { value: new THREE.Vector4(0, 0, 0, -1) },
+      uBoatDim: { value: new THREE.Vector3(2.1, 0.8, 0) },
+      uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4()) },
+      // How much the open sea breaks into whitecaps (0 glassy .. 1 a gale).
+      uWhitecaps: { value: 0.3 },
     };
 
     const sum = WAVES.map(([dx, dz, len, amp, spd]) => {
@@ -206,6 +216,10 @@ export class Water {
         uniform vec2 uBandDirs[${MAX_BANDS}];
         uniform vec3 uBandBends[${MAX_BANDS}];
         uniform int uBandCount;
+        uniform vec4 uBoat;
+        uniform vec3 uBoatDim;
+        uniform vec4 uTrail[${TRAIL}];
+        uniform float uWhitecaps;
         varying vec3 vWorld;
         varying vec2 vGrad;
         varying float vH;
@@ -224,7 +238,11 @@ export class Water {
           vec3 r1 = ripple(p, 22.0, vec2(0.010, 0.006));
           vec3 r2 = ripple(p, 9.0, vec2(-0.012, 0.015));
           vec3 r3 = ripple(p, 61.0, vec2(0.004, -0.003));
-          vec2 rip = (r1.xy + r2.xy * 0.6) * near * 0.22 + r3.xy * 0.12;
+          vec3 r4 = ripple(p, 170.0, vec2(-0.002, 0.0015));
+          // Wind slicks: broad patches of calmer and rougher water, as on any real sea.
+          float slick = texture2D(uNormals, p / 520.0 + vec2(uTime * 0.0008, 0.0)).r;
+          float rough = mix(0.5, 1.35, smoothstep(0.32, 0.68, slick));
+          vec2 rip = ((r1.xy + r2.xy * 0.6) * near * 0.22 + r3.xy * 0.12) * rough + r4.xy * 0.08;
           vec3 n = normalize(vec3(-vGrad.x - rip.x, 1.0, -vGrad.y - rip.y));
 
           vec3 v = normalize(cameraPosition - vWorld);
@@ -257,8 +275,10 @@ export class Water {
           // Sun glitter: a sharp core from the rippled normal and a broad path that
           // widens with distance, the way a real glitter path does.
           float sd = max(dot(rdir, uSun), 0.0);
-          float rough = mix(1400.0, 120.0, smoothstep(30.0, 600.0, dist));
-          col += uSunColour * (pow(sd, rough) * 9.0 + pow(sd, 70.0) * 0.35) * smoothstep(-0.02, 0.1, uSun.y);
+          float shine = mix(1400.0, 120.0, smoothstep(30.0, 600.0, dist)) / rough;
+          col += uSunColour * (pow(sd, shine) * 9.0 + pow(sd, 70.0) * 0.35) * smoothstep(-0.02, 0.1, uSun.y);
+          // Slicks read as slightly darker, glassier water.
+          col *= mix(0.94, 1.03, smoothstep(0.32, 0.68, slick));
 
           // Foam: lacy, on the steep tops of the highest waves only, heavy on big swells,
           // streaks in whirlpools and currents.
@@ -270,6 +290,55 @@ export class Water {
           float cap = smoothstep(1.45, 1.85, vH + (noise - 0.5) * 0.7) * smoothstep(0.08, 0.2, steep + noise2 * 0.1);
           float foam = cap * smoothstep(0.35, 0.65, lace) * 0.75;
           foam = max(foam, smoothstep(0.35, 0.8, vCrest * (0.4 + noise2 * 1.0)) * (0.65 + lace * 0.35));
+          // Whitecaps: scattered crests breaking and fading all over the open sea.
+          {
+            float capN = texture2D(uNormals, p / 41.0 + vec2(uTime * 0.011, uTime * 0.007)).g;
+            float life = 0.5 + 0.5 * sin(uTime * 0.7 + capN * 14.0 + p.x * 0.01);
+            float wc = smoothstep(0.74 - uWhitecaps * 0.2, 0.92, capN) * smoothstep(-0.2, 1.0, vH) * life;
+            wc *= smoothstep(0.35, 0.7, lace + noise * 0.3) * (0.6 + rough * 0.4);
+            foam = max(foam, wc * uWhitecaps * 1.6 * (1.0 - smoothstep(250.0, 800.0, dist) * 0.6));
+          }
+          // The boat: a ring of foam where the hull meets the water, a bow wave, the V of
+          // its Kelvin wake and a churned trail of white water behind it.
+          vec2 bd = p - uBoat.xy;
+          if (dot(bd, bd) < 9000.0) {
+            vec2 fw = uBoat.zw;
+            vec2 rt = vec2(-fw.y, fw.x);
+            float along = dot(bd, fw);
+            float lat = dot(bd, rt);
+            float L = uBoatDim.x;
+            float B = uBoatDim.y;
+            float spd = uBoatDim.z;
+            float e = length(vec2(along / L, lat / B));
+            float ring = smoothstep(0.95, 1.0, e) * (1.0 - smoothstep(1.02, 1.1 + spd * 0.15, e));
+            float bow = smoothstep(0.2, 1.0, along / L);
+            float bubbles = smoothstep(0.42, 0.72, lace * 0.75 + noise2 * 0.45);
+            foam = max(foam, ring * (0.25 + spd * 0.35 + bow * spd * 0.5) * bubbles);
+            float back = -along - L * 0.7;
+            if (back > 0.0) {
+              float arm = abs(abs(lat) - back * 0.36 - B * 0.5);
+              float armF = (1.0 - smoothstep(0.0, 0.25 + back * 0.04, arm)) * (1.0 - smoothstep(6.0, 22.0 + 30.0 * spd, back)) * spd;
+              foam = max(foam, armF * bubbles * 0.6);
+            }
+            float tr = 0.0;
+            for (int i = 0; i < ${TRAIL - 1}; i++) {
+              vec4 a = uTrail[i];
+              vec4 c = uTrail[i + 1];
+              if (c.w <= 0.0) break;
+              vec2 ab = c.xy - a.xy;
+              float h = clamp(dot(p - a.xy, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+              float d = length(p - a.xy - ab * h);
+              float age = mix(a.z, c.z, h);
+              float s = mix(a.w, c.w, h);
+              float w = B * 0.45 + age * 0.55;
+              float fade = 1.0 - age / ${TRAIL_SECONDS.toFixed(1)};
+              tr = max(tr, (1.0 - smoothstep(w * 0.2, w, d)) * s * fade * fade);
+            }
+            // Broken, bubbly white water rather than a painted stripe.
+            foam = max(foam, tr * smoothstep(0.5, 0.85, lace * 0.6 + noise2 * 0.6) * 0.8);
+            // Churned water behind the boat is paler and greener.
+            col += uShallow * tr * 0.3;
+          }
           if (vWhirl > 0.0) {
             for (int i = 0; i < ${MAX_WHIRLS}; i++) {
               if (i >= uWhirlCount) break;
@@ -352,6 +421,44 @@ export class Water {
       dirs[i].set(b.dx, b.dz).normalize();
     });
     u.uBandCount.value = Math.min(MAX_BANDS, sea.bands.length);
+  }
+
+  private trailT = 0;
+  private trailPts: { x: number; z: number; age: number; s: number }[] = [];
+
+  /**
+   * Where the player's boat is: (x, z) its centre, (fx, fz) its forward direction,
+   * halfLen/halfBeam its size and speed 0..1. Drives hull foam, bow wave and wake.
+   */
+  setBoat(x: number, z: number, fx: number, fz: number, halfLen: number, halfBeam: number, speed: number, dt: number): void {
+    const u = this.uniforms;
+    (u.uBoat.value as THREE.Vector4).set(x, z, fx, fz);
+    (u.uBoatDim.value as THREE.Vector3).set(halfLen, halfBeam, speed);
+    // Trail points from the stern; aged every frame, a new one every TRAIL_STEP seconds.
+    const sx = x - fx * halfLen;
+    const sz = z - fz * halfLen;
+    for (const p of this.trailPts) p.age += dt;
+    this.trailPts = this.trailPts.filter((p) => p.age < TRAIL_SECONDS);
+    this.trailT -= dt;
+    // A jump (teleport, new leg) breaks the trail rather than drawing a streak across the sea.
+    const last = this.trailPts[0];
+    if (last && Math.hypot(last.x - sx, last.z - sz) > 30) this.trailPts = [];
+    if (this.trailT <= 0) {
+      this.trailT = TRAIL_STEP;
+      this.trailPts.unshift({ x: sx, z: sz, age: 0, s: speed });
+    }
+    const tr = u.uTrail.value as THREE.Vector4[];
+    // Slot 0 is always the stern right now, so the wake never lags behind the boat.
+    tr[0].set(sx, sz, 0, speed);
+    for (let i = 1; i < TRAIL; i++) {
+      const p = this.trailPts[i - 1];
+      if (p) tr[i].set(p.x, p.z, p.age, Math.max(p.s, 0.0001));
+      else tr[i].set(0, 0, 0, 0);
+    }
+  }
+
+  setWhitecaps(v: number): void {
+    this.uniforms.uWhitecaps.value = v;
   }
 
   setFog(near: number, far: number): void {
