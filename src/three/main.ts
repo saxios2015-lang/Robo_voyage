@@ -2519,8 +2519,6 @@ class Game {
   }
 }
 
-new Game();
-
 /** Four curling tentacles that rise out of the sea around a grabbed boat. */
 function squidTentacles(): THREE.Group {
   const g = new THREE.Group();
@@ -2704,3 +2702,7 @@ function stormCellArt(r: number): { g: THREE.Group; rain: THREE.LineSegments; bo
   g.add(bolt);
   return { g, rain, bolt };
 }
+
+// Last in the file on purpose: starting the game builds leg 1 at once, and that uses the
+// textures and other `let`s declared above. Anything declared below this line would crash it.
+new Game();

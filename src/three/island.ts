@@ -3,8 +3,8 @@ import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
 import { BAIT_POT, GEAR, TREAT_BAG } from '../data/tackle';
-import { SHIPS, needsText, shipByGrade, tradeInValue } from '../data/ships';
-import { crewById, type CrewData } from '../data/crew';
+import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue } from '../data/ships';
+import { crewById, type CrewData, type CrewStat } from '../data/crew';
 import { CHATTER, RUMOURS } from '../data/rumours';
 import { START_MORALE, adjustMorale, crewLanding, moodWord, moraleOf } from '../systems/crewlife';
 import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
@@ -17,7 +17,7 @@ import { grainTexture, inked, masonryTexture, roofTileTexture, toon, woodTexture
 import { controlsPanel } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { quality } from './quality';
-import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
+import { Menu, Prompt, SpeechBox, type MenuItem, type MenuSection, type MenuTab } from './ui';
 import { openJournal } from './journal';
 import { bounty, excursionFor, type Excursion } from '../data/excursions';
 import { RICKY_GRUMBLES, RICKY_RICH_THANKS, RICKY_THANKS, rickyBusiness } from '../data/ricky';
@@ -40,6 +40,22 @@ import { post } from './post';
 // and sells the catch. Landing already saved the game; everything here saves as it happens.
 
 const T = ISLE_TILE;
+
+/** What each kind of hand does, for the tavern's headings. */
+const ROLE_NOTE: Record<CrewStat, string> = {
+  rowing: 'Pull an oar with you: a faster boat and a longer burst.',
+  sailing: 'Set and trim a square sail. Two trim it better.',
+  lookout: 'Call out big waves, whirlpools and squid early.',
+  helm: 'Hold a long boat steady against waves and currents.',
+  carpenter: 'Patch sprung planks at sea, up to two each crossing.',
+  gunner: 'Serve a warship\'s bombards.',
+};
+
+/** A hand's face, from their portrait colours. */
+function portrait(c: CrewData): string {
+  const { skin, hair, shirt } = c.look;
+  return `<svg width="38" height="38" viewBox="0 0 38 38" style="display:block;border-radius:50%;background:#2c3b49"><path d="M4 38c1-9 7-12 15-12s14 3 15 12z" fill="${shirt}"/><rect x="15" y="21" width="8" height="8" rx="3" fill="${skin}"/><ellipse cx="19" cy="17" rx="7.5" ry="8.5" fill="${skin}"/><path d="M11 18c-1-8 3-12 8-12s9 4 8 12c-1-4-3-6-5-6.5-3 1-7 1-8.5 0.5-1.5 1-2 3-2.5 6z" fill="${hair}"/><circle cx="16.2" cy="18" r="1" fill="#1a1410"/><circle cx="21.8" cy="18" r="1" fill="#1a1410"/></svg>`;
+}
 const WALK_SPEED = 5.5;
 const DIG_TIME = 2;
 const SHIFT_SECONDS = 60;
@@ -1225,7 +1241,7 @@ export class IslandMode {
           return `${diceText(r.throws)}. ${r.win ? `<b>You win ${bet} coin.</b>` : `You lose ${bet} coin.`}`;
         },
       })),
-      { title: 'Back to the bar', pick: () => { window.setTimeout(() => this.openTavern(), 30); return 'close'; } },
+      { title: 'Back to the bar', pick: () => { window.setTimeout(() => this.openTavern('bar'), 30); return 'close'; } },
     ]);
   }
 
@@ -1416,7 +1432,7 @@ export class IslandMode {
     ]);
   }
 
-  private openMenu(title: string, sub: string, items: () => MenuItem[]): void {
+  private openMenu(title: string, sub: string, items: (tab: string) => MenuItem[], tabs?: () => MenuTab[], tab?: string): void {
     this.prompt.hide();
     this.keys.clear();
     this.menu = new Menu({
@@ -1424,6 +1440,8 @@ export class IslandMode {
       sub,
       coin: () => this.save.coin,
       items,
+      tabs,
+      tab,
       onClose: () => {
         this.menu = null;
         this.refreshHud();
@@ -1715,94 +1733,184 @@ export class IslandMode {
     });
   }
 
-  private openTavern(): void {
-    const statText: Record<CrewData['stat'], string> = {
-      rowing: 'Rower: pulls an oar with you, so the boat goes faster and your burst lasts longer.',
-      sailing: 'Sailor: sets and trims a square sail (sailing coble and up). Two trim it better.',
-      lookout: 'Lookout: spots big waves, whirlpools and squid early and calls them out.',
-      helm: 'Helmsman: holds a long boat steady. Waves rock her less, currents push her less.',
-      carpenter: 'Carpenter: patches sprung planks at sea, up to two each crossing.',
-      gunner: 'Gunner: serves a warship\'s bombards.',
+  /**
+   * The tavern, in three tabs (stefanos: people were hard to find in one long list): hands for hire
+   * grouped by trade, your own crew, and the bar's games and talk. The round and the provisions
+   * stay pinned above the tabs.
+   */
+  private openTavern(tab: 'hire' | 'crew' | 'bar' = 'hire'): void {
+    const ship = shipByGrade(this.save.shipGrade);
+    const berths = ship.seats - 1;
+    const free = () => berths - this.save.crew.length;
+    const crew = () => this.save.crew.map(crewById).filter((c) => !!c);
+    const have = (stat: CrewStat) => crew().filter((c) => c.stat === stat).length;
+    const short = (stat: CrewStat) => Math.max(0, (ship.needs?.[stat] ?? 0) - have(stat));
+    // Trades the ship is short of come first. Settled on the way in, so rows don't jump about as you hire.
+    const trades = (Object.keys(STAT_NAME) as CrewStat[]).sort((a, b) => Number(short(b) > 0) - Number(short(a) > 0));
+    const section = (stat: CrewStat): MenuSection => {
+      const want = ship.needs?.[stat] ?? 0;
+      const missing = short(stat);
+      const name = STAT_NAME[stat][1];
+      return {
+        title: name[0].toUpperCase() + name.slice(1),
+        note: ROLE_NOTE[stat],
+        badge: missing ? `You need ${missing} more` : want ? `Enough: ${have(stat)} of ${want}` : have(stat) ? `${have(stat)} aboard` : undefined,
+        want: missing > 0,
+      };
     };
-    this.openMenu('The tavern', '“Sailors looking for a berth. Pay the fee now, and wages every time you land.”', () => {
-      const ship = shipByGrade(this.save.shipGrade);
-      const free = ship.seats - 1 - this.save.crew.length;
-      const items: MenuItem[] = [];
-      // The round sits at the top, so you needn't scroll for it every visit (stefanos).
-      const n = this.save.crew.length;
-      if (n > 0) {
-        items.push({
-          title: this.rounds ? 'Buy your crew another round' : 'Buy your crew a round',
-          detail: `Ale and a song. Every hand's morale goes up.${this.rounds ? ` ${this.rounds} round${this.rounds > 1 ? 's' : ''} so far.` : ''}`,
-          price: `${2 * n} coin`,
-          disabled: this.save.coin < 2 * n,
-          pick: () => {
-            this.save.coin -= 2 * n;
-            this.rounds++;
-            for (const id of this.save.crew) adjustMorale(this.save, id, 15);
-            audio.sfx('coin');
-            writeSave(this.save);
-            this.refreshHud();
-            const cheers = ['Cheers go up round the table. Your crew\'s spirits lift.', 'Another round! Someone starts a sea shanty.', 'The crew bang their cups on the table and roar your name.', 'Your crew are singing now, badly. They love you for it.', 'The barkeep rolls out a fresh cask. Your crew cheer.'];
-            return cheers[(this.rounds - 1) % cheers.length];
+    const pages: Record<string, () => MenuItem[]> = {
+      hire: () => this.hireItems(trades, section, free()),
+      crew: () => this.crewItems(trades, section),
+      bar: () => this.barItems(),
+    };
+    this.openMenu(
+      'The tavern',
+      '“Pay a hand\'s fee now, and their wage every time you land.”',
+      (open) => [...this.roundItems(), ...pages[open]()],
+      () => {
+        const n = this.save.crew.length;
+        const missing = shortHanded(ship, crew().map((c) => c.stat));
+        const wages = crew().reduce((sum, c) => sum + c.wage, 0);
+        const room = berths === 0
+          ? `Your ${ship.name} has no berth for a hand. The shipwright sells bigger boats.`
+          : free() <= 0
+            ? `All ${berths} berth${berths > 1 ? 's are' : ' is'} taken. To hire someone new, let a hand go under Your crew.`
+            : `<b>${free()} free berth${free() > 1 ? 's' : ''}</b> on your ${ship.name}.`;
+        return [
+          { id: 'hire', label: 'Hire', note: `${room}${missing ? ` She still needs <b>${missing}</b>.` : ''}` },
+          {
+            id: 'crew',
+            label: `Your crew ${n}/${berths}`,
+            note: n ? `Wages: <b>${wages} coin</b> each landing.` : 'Nobody aboard but you and Penny.',
           },
-        });
-      }
-      if (free <= 0 && this.save.crew.length === 0) {
-        items.push({
-          title: `No seat in your ${ship.name}`,
-          detail: 'The shipwright sells bigger boats with room for a hand.',
-          disabled: true,
-          pick: () => undefined,
-        });
-      }
-      for (const id of this.save.crew) {
-        const c = crewById(id);
-        if (!c) continue;
-        items.push({
-          title: `${c.name} (your crew, ${moodWord(moraleOf(this.save, id))})`,
-          detail: `${statText[c.stat]} Wage ${c.wage} coin a landing. Morale ${Math.round(moraleOf(this.save, id))}/100. Pick to let them go.`,
-          price: 'Let go',
-          pick: () => {
-            this.save.crew = this.save.crew.filter((x) => x !== id);
-            delete this.save.morale[id];
-            writeSave(this.save);
-            this.placeBoat();
-            return `${c.name} shakes your hand and goes back to the bar.`;
-          },
-        });
-      }
-      if (n > 0) {
-        items.push({
-          title: this.save.provisioned ? 'Provisions are aboard' : 'Lay in provisions for the crossing',
-          detail: 'Salt pork, biscuit and a cask of ale. A hungry crew turns sour.',
-          price: `${3 * n} coin`,
-          disabled: this.save.provisioned || this.save.coin < 3 * n,
-          pick: () => {
-            this.save.coin -= 3 * n;
-            this.save.provisioned = true;
-            audio.sfx('coin');
-            writeSave(this.save);
-            this.refreshHud();
-            return 'The barkeep\'s boy carries a sack and a cask down to your boat.';
-          },
-        });
-      }
-      items.push({
+          { id: 'bar', label: 'Games & talk' },
+        ];
+      },
+      tab,
+    );
+  }
+
+  /** Ale and provisions for the crew. The round comes first (stefanos: no scrolling for it every visit). */
+  private roundItems(): MenuItem[] {
+    const n = this.save.crew.length;
+    if (n === 0) return [];
+    return [
+      {
+        quick: true,
+        title: this.rounds ? 'Buy your crew another round' : 'Buy your crew a round',
+        detail: 'Lifts every hand\'s mood.',
+        price: `${2 * n} coin`,
+        disabled: this.save.coin < 2 * n,
+        pick: () => {
+          this.save.coin -= 2 * n;
+          this.rounds++;
+          for (const id of this.save.crew) adjustMorale(this.save, id, 15);
+          audio.sfx('coin');
+          writeSave(this.save);
+          this.refreshHud();
+          const cheers = ['Cheers go up round the table. Your crew\'s spirits lift.', 'Another round! Someone starts a sea shanty.', 'The crew bang their cups on the table and roar your name.', 'Your crew are singing now, badly. They love you for it.', 'The barkeep rolls out a fresh cask. Your crew cheer.'];
+          return cheers[(this.rounds - 1) % cheers.length];
+        },
+      },
+      {
+        quick: true,
+        title: this.save.provisioned ? 'Provisions are aboard' : 'Buy provisions',
+        detail: 'Food and ale for the crossing.',
+        price: this.save.provisioned ? 'Paid' : `${3 * n} coin`,
+        disabled: this.save.provisioned || this.save.coin < 3 * n,
+        pick: () => {
+          this.save.coin -= 3 * n;
+          this.save.provisioned = true;
+          audio.sfx('coin');
+          writeSave(this.save);
+          this.refreshHud();
+          return 'The barkeep\'s boy carries a sack and a cask down to your boat.';
+        },
+      },
+    ];
+  }
+
+  /** Hands waiting for a berth, by trade, cheapest first. */
+  private hireItems(trades: CrewStat[], section: (s: CrewStat) => MenuSection, free: number): MenuItem[] {
+    const hands = this.isle.tavern.filter((id) => !this.save.crew.includes(id)).map(crewById).filter((c) => !!c);
+    return trades.flatMap((stat) =>
+      hands
+        .filter((c) => c.stat === stat)
+        .sort((a, b) => a.fee - b.fee)
+        .map((c): MenuItem => {
+          const lack = c.fee - this.save.coin;
+          return {
+            section: section(stat),
+            icon: portrait(c),
+            title: c.name,
+            detail: `“${c.line}”`,
+            price: `${c.fee} coin`,
+            priceNote: free > 0 && lack > 0 ? `${lack} coin short` : `wage ${c.wage}`,
+            disabled: free <= 0 || lack > 0,
+            pick: () => {
+              this.save.coin -= c.fee;
+              audio.sfx('coin');
+              this.save.crew.push(c.id);
+              this.save.morale[c.id] = START_MORALE;
+              writeSave(this.save);
+              this.placeBoat();
+              this.refreshHud();
+              return `${c.name} grabs their bag and heads for your boat.`;
+            },
+          };
+        }),
+    );
+  }
+
+  /** Your own hands, by trade, with their mood. */
+  private crewItems(trades: CrewStat[], section: (s: CrewStat) => MenuSection): MenuItem[] {
+    const crew = this.save.crew.map(crewById).filter((c) => !!c);
+    return trades.flatMap((stat) =>
+      crew
+        .filter((c) => c.stat === stat)
+        .map((c): MenuItem => {
+          const m = Math.round(moraleOf(this.save, c.id));
+          return {
+            section: section(stat),
+            icon: portrait(c),
+            title: c.name,
+            detail: `Mood: ${moodWord(m)}, ${m} of 100`,
+            price: 'Let go',
+            priceNote: `wage ${c.wage}`,
+            confirm: 'Sure? Pick again',
+            pick: () => {
+              this.save.crew = this.save.crew.filter((x) => x !== c.id);
+              delete this.save.morale[c.id];
+              writeSave(this.save);
+              this.placeBoat();
+              return `${c.name} shakes your hand and goes back to the bar.`;
+            },
+          };
+        }),
+    );
+  }
+
+  /** Dice, arm-wrestling, rumours and the forecast. */
+  private barItems(): MenuItem[] {
+    const games: MenuSection = { title: 'Games' };
+    const talk: MenuSection = { title: 'Talk' };
+    const items: MenuItem[] = [
+      {
+        section: games,
         title: 'Play hazard',
         detail: 'Dice with the sailors at the back table.',
         pick: () => { window.setTimeout(() => this.openHazard(), 30); return 'close'; },
-      });
-      items.push({
+      },
+      {
+        section: games,
         title: 'Arm-wrestle a local',
         detail: `Stake ${WRESTLE_STAKE} coin, win double. Your crew love a winner.`,
         price: `${WRESTLE_STAKE} coin`,
         disabled: this.save.coin < WRESTLE_STAKE,
         pick: () => { window.setTimeout(() => this.startWrestle(), 30); return 'close'; },
-      });
-      const tab = this.rickyTabItem();
-      if (tab) items.push(tab);
-      items.push({
+      },
+      {
+        section: talk,
         title: 'Ask what folk are saying',
         detail: 'Sailors\' talk about the sea ahead.',
         pick: () => {
@@ -1810,55 +1918,35 @@ export class IslandMode {
           const line = lines[this.rumour++ % Math.max(1, lines.length)] ?? 'Nobody says much tonight.';
           return `“${line}”`;
         },
-      });
-      // Weather lore (stefanos): an old sailor sells a forecast of the next crossing.
-      const next = LEGS.find((l) => l.id === this.isle.nextLeg);
-      if (next) {
-        const who = WEATHER_WISE[this.isle.id] ?? 'An old sailor';
-        const told = this.save.omens?.leg === next.id;
-        items.push({
-          title: `${who} reads the sky`,
-          detail: told ? 'You have paid already. Ask again and hear it again.' : 'A forecast of the next crossing: squalls, rogue sets, pirates, and stranger things.',
-          price: told ? 'paid' : `${FORECAST_PRICE} coin`,
-          disabled: !told && this.save.coin < FORECAST_PRICE,
-          pick: () => {
-            if (!told) {
-              this.save.coin -= FORECAST_PRICE;
-              this.save.omens = rollOmens(next);
-              this.save.journal.forecasts += 1;
-              audio.sfx('coin');
-              writeSave(this.save);
-              this.refreshHud();
-            }
-            return `${who}: “${forecast(next, this.save.omens!)}”`;
-          },
-        });
-      }
-      for (const id of this.isle.tavern) {
-        if (this.save.crew.includes(id)) continue;
-        const c = crewById(id);
-        if (!c) continue;
-        const short = this.save.coin < c.fee;
-        items.push({
-          title: `${c.name}: “${c.line}”`,
-          detail: `${statText[c.stat]} Wage ${c.wage} coin a landing.${free <= 0 ? ' No free seat.' : ''}`,
-          price: `${c.fee} coin`,
-          disabled: free <= 0 || short,
-          pick: () => {
-            this.save.coin -= c.fee;
+      },
+    ];
+    // Weather lore (stefanos): an old sailor sells a forecast of the next crossing.
+    const next = LEGS.find((l) => l.id === this.isle.nextLeg);
+    if (next) {
+      const who = WEATHER_WISE[this.isle.id] ?? 'An old sailor';
+      const told = this.save.omens?.leg === next.id;
+      items.push({
+        section: talk,
+        title: `${who} reads the sky`,
+        detail: told ? 'You have paid already. Ask again and hear it again.' : 'A forecast of the next crossing: squalls, rogue sets, pirates, and stranger things.',
+        price: told ? 'paid' : `${FORECAST_PRICE} coin`,
+        disabled: !told && this.save.coin < FORECAST_PRICE,
+        pick: () => {
+          if (!told) {
+            this.save.coin -= FORECAST_PRICE;
+            this.save.omens = rollOmens(next);
+            this.save.journal.forecasts += 1;
             audio.sfx('coin');
-            this.save.crew.push(id);
-            this.save.morale[id] = START_MORALE;
             writeSave(this.save);
-            this.placeBoat();
             this.refreshHud();
-            return `${c.name} grabs their bag and heads for your boat.`;
-          },
-        });
-      }
-      items.push({ title: 'Leave', pick: () => 'close' });
-      return items;
-    });
+          }
+          return `${who}: “${forecast(next, this.save.omens!)}”`;
+        },
+      });
+    }
+    const tab = this.rickyTabItem();
+    if (tab) items.push({ ...tab, section: talk });
+    return items;
   }
 
   private openBoat(): void {
