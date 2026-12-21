@@ -74,6 +74,7 @@ const COIN_GRANTS: { id: string; coin: number }[] = [
   { id: 'gift-500-dec20', coin: 500 },
   // stefanos then asked for 600 in all: the 100 more on top.
   { id: 'gift-100-dec20', coin: 100 },
+  { id: 'gift-500-dec21', coin: 500 },
 ];
 
 export function freshSave(): SaveData {
