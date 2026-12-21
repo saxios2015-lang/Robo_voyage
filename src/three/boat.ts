@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { COLOURS, inked, paintedTexture, sailCloth, toon, woodTexture } from './toon';
 import { HERO_LOOK, Person, SIT_HIP, type Look } from './people';
 import { Dog } from './dog';
+import { ShipModel } from './ship';
+import type { CrewStat } from '../data/crew';
 
 // A wooden rowboat with one rower facing the stern (rowers face backwards),
 // so the chase camera sees them pull. Faces -Z; about 4.2 units long.
@@ -110,7 +112,7 @@ export interface BoatOptions {
   /** Ship grade (data/ships.ts). Grade 2 is a longer two-seat rowboat. */
   grade?: number;
   /** Hired hands, seated aft of the player. Rowers get their own pair of oars. */
-  crew?: { look: Look; rowing: boolean }[];
+  crew?: { look: Look; rowing: boolean; stat?: CrewStat }[];
   /** The hero's dog rides along (the player's boat; not boats moored at the quay). */
   dog?: boolean;
 }
@@ -128,32 +130,6 @@ interface HullPlan {
   mast?: { z: number; h: number; yard: number };
   /** Tarred hides rather than painted planks (the currach). */
   hide?: boolean;
-  /** Big ships: more masts (fore to aft), castles fore and aft, high bulwarks, guns, banners. */
-  ship?: ShipPlan;
-}
-interface Mast {
-  z: number;
-  h: number;
-  yard: number;
-  /** Fighting top (a round platform near the masthead). */
-  top?: boolean;
-}
-interface ShipPlan {
-  masts: Mast[];
-  /** Bulwark height above the gunwale (m). */
-  bulwark: number;
-  /** Stern castle: how far forward it reaches (t, 0 bow .. 1 stern) and its height; tiers stack. */
-  stern: { t: number; h: number; tiers: number };
-  /** Forecastle: how far aft it reaches (t) and its height. */
-  fore: { t: number; h: number };
-  /** Gun ports along each side. */
-  guns: number;
-  /** Sail colour stripe and banner colour. */
-  stripe: string;
-  banner: string;
-  /** Painted shields along the rails. */
-  shields?: boolean;
-  bowsprit?: number;
 }
 const HULLS: Record<number, HullPlan> = {
   1: { stretch: 1, widen: 1, paint: '#2f5d6e', seats: [] },
@@ -161,26 +137,10 @@ const HULLS: Record<number, HullPlan> = {
   3: { stretch: 1.55, widen: 1.06, paint: '#2a221d', seats: [1.15, 2.3], hide: true },
   4: { stretch: 1.75, widen: 1.12, paint: '#4a5d3a', seats: [1.2, 2.45], mast: { z: -1.75, h: 5.2, yard: 3.0 } },
   5: { stretch: 2.15, widen: 1.18, paint: '#5a2f22', seats: [0.75, 1.65, 2.55, 3.4], mast: { z: -2.2, h: 6.6, yard: 3.8 } },
-  // The sailing ships (stefanos: they must look the part). Crew stand in pairs on deck.
-  6: {
-    stretch: 2.7, widen: 1.75, paint: '#4a3020', seats: [0.9, 1.9, 2.9], mast: { z: -2.4, h: 10, yard: 5.6 },
-    ship: { masts: [{ z: -2.4, h: 10, yard: 5.6, top: true }], bulwark: 0.55, stern: { t: 0.8, h: 0.9, tiers: 1 }, fore: { t: 0.16, h: 1.0 }, guns: 0, stripe: 'rgba(30,60,140,0.55)', banner: '#2a4a9a' },
-  },
-  7: {
-    stretch: 3.1, widen: 2.0, paint: '#3a2818', seats: [0.9, 1.9, 2.9, 3.9], mast: { z: -2.6, h: 11.5, yard: 6.4 },
-    ship: { masts: [{ z: -5.0, h: 7, yard: 3.6 }, { z: -1.2, h: 12, yard: 6.6, top: true }], bulwark: 0.65, stern: { t: 0.8, h: 0.9, tiers: 1 }, fore: { t: 0.17, h: 1.2 }, guns: 0, stripe: 'rgba(40,110,60,0.55)', banner: '#2a7a3a' },
-  },
-  8: {
-    stretch: 3.5, widen: 2.2, paint: '#2e1f14', seats: [0.6, 1.5, 2.4, 3.3, 4.2, 5.1], mast: { z: -2.4, h: 13, yard: 7 },
-    ship: { masts: [{ z: -5.6, h: 9, yard: 4.6, top: true }, { z: -1.4, h: 14, yard: 7.4, top: true }, { z: 4.4, h: 7, yard: 3.2 }], bulwark: 0.75, stern: { t: 0.8, h: 0.9, tiers: 2 }, fore: { t: 0.2, h: 1.6 }, guns: 4, stripe: 'rgba(150,30,30,0.6)', banner: '#b8282a', bowsprit: 3.2 },
-  },
-  9: {
-    stretch: 4.0, widen: 2.5, paint: '#1e1a1c', seats: [0.4, 1.3, 2.2, 3.1, 4.0, 4.9, 5.8, 6.7], mast: { z: -2.4, h: 15, yard: 8 },
-    ship: { masts: [{ z: -6.6, h: 11, yard: 5.4, top: true }, { z: -1.6, h: 17, yard: 9, top: true }, { z: 3.6, h: 10, yard: 4.6, top: true }, { z: 6.4, h: 7, yard: 3 }], bulwark: 0.85, stern: { t: 0.8, h: 1.0, tiers: 2 }, fore: { t: 0.22, h: 2.0 }, guns: 7, stripe: 'rgba(170,25,30,0.7)', banner: '#c0202a', shields: true, bowsprit: 4.2 },
-  },
 };
-export function hullPlan(grade: number): HullPlan {
-  return HULLS[Math.min(9, Math.max(1, grade))];
+/** The small boats only: grades 6 and up are ships (ship.ts). */
+function hullPlan(grade: number): HullPlan {
+  return HULLS[Math.min(5, Math.max(1, grade))];
 }
 
 /** A point on the hull skin: t along (0 bow, 1 stern), f down the side (0 gunwale, 1 keel), side -1/1. */
@@ -219,22 +179,28 @@ export class BoatModel {
   private rod = new THREE.Group();
   private rodHands = [new THREE.Object3D(), new THREE.Object3D()];
   private rodTip = new THREE.Object3D();
-  private line: THREE.Line;
-  private bob: THREE.Mesh;
+  private line!: THREE.Line;
+  private bob!: THREE.Mesh;
   private fishingOn = false;
   /** Anchor at the rower's hips on the forward thwart; carries the rod when fishing. */
-  private rower: THREE.Group;
-  private hero: Person;
+  private rower!: THREE.Group;
+  private hero!: Person;
   /** The hero's dog, standing on the floorboards just aft of the rower's feet. */
-  readonly dog: Dog | null = null;
+  dog: Dog | null = null;
+  /** The big sailing ships (grades 6-9); null for the boats you row. */
+  readonly ship: ShipModel | null = null;
+  private idle = 9;
+  /** How she is being sailed this frame (ships only): sail set, how full, wind off the bow, wheel. */
+  readonly trim = { set: 0, fill: 0, wind: 0, wheel: 0 };
   private time = 0;
   private lean = 0;
   /** Overall length in world units: longer boats push the chase camera back. */
   readonly length: number;
   /** Overall beam in world units. */
   readonly beam: number;
+  /** Length that counts when she hits a rock (a big ship is let off a little). */
+  readonly hitLength: number;
   private sails: { mesh: THREE.Mesh; base: Float32Array }[] = [];
-  private banners: { mesh: THREE.Mesh; base: Float32Array }[] = [];
   private sailFull = false;
   private sailBelly = 0;
   private swing: Record<Side, number> = { left: 1, right: 1 };
@@ -245,10 +211,24 @@ export class BoatModel {
   constructor(opts: BoatOptions = {}) {
     this.root.add(this.body);
     const grade = opts.grade ?? 1;
-    const plan = hullPlan(grade);
+    if (grade >= 6) {
+      this.ship = new ShipModel(grade);
+      this.length = this.ship.plan.length;
+      this.beam = this.ship.plan.beam;
+      this.hitLength = this.ship.plan.hitLength;
+      this.body.add(this.ship.group);
+    } else {
+      const plan = hullPlan(grade);
+      this.length = this.hitLength = LEN * plan.stretch;
+      this.beam = BEAM * plan.widen;
+      this.buildBoat(plan, grade, opts);
+    }
+    this.boardHero(opts);
+  }
+
+  /** A rowing or small sailing boat: hull, thwarts, oars, hired hands and a mast. */
+  private buildBoat(plan: HullPlan, grade: number, opts: BoatOptions): void {
     const stretch = plan.stretch;
-    this.length = LEN * stretch;
-    this.beam = BEAM * plan.widen;
     // The hull, its ribs and thwarts are stretched along the keel for longer boats.
     const hull = new THREE.Group();
     hull.scale.set(plan.widen, 1, stretch);
@@ -340,37 +320,56 @@ export class BoatModel {
     mkOarSet(-0.05);
 
     // Hired hands sit on the thwarts aft of the player, also facing the stern.
-    // Big ships seat their hands in pairs, port and starboard.
-    const pairs = !!plan.ship;
-    (opts.crew ?? []).slice(0, plan.seats.length * (pairs ? 2 : 1)).forEach((c, i) => {
-      const seatZ = plan.seats[pairs ? i >> 1 : i];
-      const seatX = pairs ? (i % 2 ? 1 : -1) * 0.42 * plan.widen : 0;
+    (opts.crew ?? []).slice(0, plan.seats.length).forEach((c, i) => {
+      const seatZ = plan.seats[i];
       const p = new Person(c.look);
       p.sit();
-      p.root.position.set(seatX, DEPTH * 0.62 + 0.03 - SIT_HIP.y, seatZ - SIT_HIP.z);
+      p.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, seatZ - SIT_HIP.z);
       this.body.add(p.root);
       this.crew.push(p);
       this.crewOars.push(c.rowing && stretch > 1 ? mkOarSet(seatZ + 0.57) : null);
     });
 
-    if (plan.ship) this.buildShip(plan, plan.ship);
-    else if (plan.mast) this.rig(plan.mast);
+    if (plan.mast) this.rig(plan.mast);
+  }
 
+  /** You, Penny and the fishing rod: at the oars of a boat, or at the wheel of a ship with the hands at their stations. */
+  private boardHero(opts: BoatOptions): void {
+    const ship = this.ship;
     // The rower: sits on the forward thwart facing aft (+Z), hands on the oar grips.
     this.rower = new THREE.Group();
-    this.rower.position.set(0, DEPTH * 0.62 + 0.03, -0.62);
-    this.body.add(this.rower);
     this.hero = new Person(HERO_LOOK);
-    this.hero.sit();
-    this.hero.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, -0.55 - SIT_HIP.z);
-    this.body.add(this.hero.root);
+    if (ship) {
+      this.rower.position.copy(ship.rail).add(new THREE.Vector3(0.1, 0.95, 0));
+      this.hero.root.position.copy(ship.helm);
+      this.hero.root.rotation.y = Math.PI;
+      for (const c of opts.crew ?? []) {
+        const at = ship.station(c.stat ?? 'sailing');
+        const p = new Person(c.look);
+        p.setRest(at.pose);
+        p.root.position.set(at.x, at.y, at.z);
+        p.root.rotation.y = at.face;
+        if (at.rope) {
+          p.reachFor('left', at.rope);
+          p.reachFor('right', at.rope);
+        }
+        this.body.add(p.root);
+        this.crew.push(p);
+      }
+    } else {
+      this.rower.position.set(0, DEPTH * 0.62 + 0.03, -0.62);
+      this.hero.sit();
+      this.hero.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, -0.55 - SIT_HIP.z);
+    }
+    this.body.add(this.rower, this.hero.root);
 
     if (opts.dog) {
       // Stands across the boat between your feet and the next thwart, looking out to
       // starboard with its tail wagging over the port side.
       this.dog = new Dog();
       this.dog.ride();
-      this.dog.root.position.set(0.05, 0.12, DOG_Z);
+      if (ship) this.dog.root.position.copy(ship.dogSpot);
+      else this.dog.root.position.set(0.05, 0.12, DOG_Z);
       this.dog.root.rotation.y = Math.PI / 2;
       this.body.add(this.dog.root);
     }
@@ -398,20 +397,13 @@ export class BoatModel {
   }
 
   /** A mast stepped forward of the rower with a square sail on a yard, braced round to a reach. */
-  private rig(m: { z: number; h: number; yard: number; top?: boolean }, stripe = 'rgba(150,40,30,0.55)', dropShare = 0.58, x = 0): void {
+  private rig(m: { z: number; h: number; yard: number }): void {
     const spar = toon(0xffffff, { map: woodTexture('#8a6238', 3, 'spar'), roughness: 0.6 });
     const mast = inked(new THREE.CylinderGeometry(0.06, 0.1, m.h, 8), spar);
-    mast.position.set(x, m.h / 2 + 0.1, m.z);
-    mast.scale.setScalar(1);
-    if (m.h > 8) (mast.geometry as THREE.CylinderGeometry).scale(m.h / 8, 1, m.h / 8);
+    mast.position.set(0, m.h / 2 + 0.1, m.z);
     this.body.add(mast);
-    if (m.top) {
-      const top = inked(new THREE.CylinderGeometry(0.55, 0.4, 0.45, 12, 1, true), toon(0x5a3a22, { roughness: 0.7, side: THREE.DoubleSide }));
-      top.position.set(x, m.h - 0.9, m.z);
-      this.body.add(top);
-    }
     const yardG = new THREE.Group();
-    yardG.position.set(x, m.h - 0.35 - (m.top ? 1.2 : 0), m.z);
+    yardG.position.set(0, m.h - 0.35, m.z);
     // Braced about 40 degrees off the keel so the sail draws on a reach and the bow stays in view.
     yardG.rotation.y = 0.7;
     this.body.add(yardG);
@@ -419,158 +411,14 @@ export class BoatModel {
     yard.rotation.z = Math.PI / 2;
     yardG.add(yard);
     // The sail: undyed wool canvas with a few seams, bellied forward by the wind.
-    const drop = m.h * dropShare;
+    const drop = m.h * 0.58;
     const geo = new THREE.PlaneGeometry(m.yard, drop, 10, 8);
     geo.translate(0, -drop / 2 - 0.05, 0);
-    const cloth = sailCloth(stripe);
+    const cloth = sailCloth('rgba(150,40,30,0.55)');
     const sail = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: cloth, bumpMap: cloth, bumpScale: 0.6, roughness: 0.95, side: THREE.DoubleSide }));
     sail.castShadow = true;
     yardG.add(sail);
     this.sails.push({ mesh: sail, base: Float32Array.from(geo.attributes.position.array as Float32Array) });
-  }
-
-  /**
-   * A cog, hulk, carrack or great ship of about 1400-1420: high bulwarks, a castle at the
-   * stern (tiered on the big ones) and a forecastle over the bow, masts with fighting tops,
-   * a bowsprit, gun ports and banners at the mastheads.
-   */
-  private buildShip(plan: HullPlan, sp: ShipPlan): void {
-    const { stretch, widen } = plan;
-    const at = (t: number) => {
-      const st = station(t);
-      return { half: st.half * widen, sheer: st.sheer, z: (-LEN / 2 + t * LEN) * stretch };
-    };
-    const planks = toon(0xffffff, { map: paintedTexture(plan.paint), roughness: 0.75, side: THREE.DoubleSide });
-    const castleWood = toon(0xffffff, { map: woodTexture('#7a5234', 5, 'castle'), roughness: 0.7 });
-    const timber = toon(0xffffff, { map: woodTexture('#6b4426', 3, 'rail'), roughness: 0.55 });
-    const trim = toon(0xc9a24a, { roughness: 0.4, metalness: 0.6 });
-    // High bulwarks: a planked wall rising from each gunwale, bow to stern.
-    for (const side of [-1, 1]) {
-      const pos: number[] = [];
-      const idx: number[] = [];
-      const n = 30;
-      for (let i = 0; i <= n; i++) {
-        const t = 0.03 + (i / n) * 0.96;
-        const p = at(t);
-        const rise = sp.bulwark * (1 + 0.5 * (1 - t) ** 3);
-        pos.push(side * p.half, p.sheer - 0.02, p.z, side * p.half * 1.02, p.sheer + rise, p.z);
-        if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.map((_, k) => (k % 3 === 2 ? 0 : 0)).slice(0, (pos.length / 3) * 2), 2));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      this.body.add(inked(g, planks));
-      // A gilded wale along the top, and a timber one at the waterline.
-      const railPts: THREE.Vector3[] = [];
-      const walePts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 20; i++) {
-        const t = 0.03 + (i / 20) * 0.96;
-        const p = at(t);
-        railPts.push(new THREE.Vector3(side * p.half * 1.02, p.sheer + sp.bulwark * (1 + 0.5 * (1 - t) ** 3), p.z));
-        walePts.push(new THREE.Vector3(side * (p.half + 0.03), p.sheer - 0.12, p.z));
-      }
-      this.body.add(inked(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 40, 0.06, 5, false), trim));
-      this.body.add(inked(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(walePts), 40, 0.08, 5, false), timber));
-      // Gun ports: dark squares with a muzzle in each.
-      for (let k = 0; k < sp.guns; k++) {
-        const t = 0.25 + (k + 0.5) * (0.45 / sp.guns);
-        const p = at(t);
-        const port = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.42), toon(0x120c08, { roughness: 1 }));
-        port.position.set(side * (p.half * 1.02 + 0.02), p.sheer + sp.bulwark * 0.45, p.z);
-        const gun = inked(new THREE.CylinderGeometry(0.08, 0.1, 0.55, 8), toon(0x2a2a2e, { roughness: 0.4, metalness: 0.8 }));
-        gun.rotation.z = Math.PI / 2;
-        gun.position.set(side * (p.half * 1.02 + 0.2), p.sheer + sp.bulwark * 0.45, p.z);
-        this.body.add(port, gun);
-      }
-      // Painted shields hung along the waist.
-      if (sp.shields) {
-        const colours = [0xb8282a, 0xe8d8b0, 0x2a3a8a, 0xc9a24a];
-        for (let k = 0; k < 9; k++) {
-          const t = 0.24 + k * 0.055;
-          const p = at(t);
-          const sh = inked(new THREE.CircleGeometry(0.24, 14), toon(colours[k % 4], { roughness: 0.6, side: THREE.DoubleSide }));
-          sh.rotation.y = side * Math.PI / 2;
-          sh.position.set(side * (p.half * 1.02 + 0.04), p.sheer + sp.bulwark * 0.8, p.z);
-          this.body.add(sh);
-        }
-      }
-    }
-    // The stern castle: tiered decks, each a little narrower, with a crenellated rail.
-    const sternEnd = at(0.995);
-    const sternStart = at(sp.stern.t);
-    let base = sternStart.sheer + sp.bulwark * 0.2;
-    for (let tier = 0; tier < sp.stern.tiers; tier++) {
-      const shrink = 1 - tier * 0.12;
-      const len = (sternEnd.z - sternStart.z) * (1 - tier * 0.18);
-      const w = (sternStart.half + sternEnd.half) * shrink;
-      const h = sp.stern.h * (tier ? 0.75 : 1);
-      const box = inked(new THREE.BoxGeometry(w, h, len), castleWood);
-      box.position.set(0, base + h / 2, sternEnd.z - len / 2 + 0.1);
-      this.body.add(box);
-      this.crenellate(w, len, base + h, sternEnd.z - len / 2 + 0.1, timber);
-      // Windows in the stern.
-      for (const wx of [-0.3, 0, 0.3]) {
-        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.22, h * 0.3), new THREE.MeshBasicMaterial({ color: 0xffb860 }));
-        win.position.set(wx * w, base + h * 0.55, sternEnd.z + 0.11);
-        this.body.add(win);
-      }
-      base += h;
-    }
-    // The forecastle: a triangular deck over the bow, on struts.
-    const bow = at(0.02);
-    const foreEnd = at(sp.fore.t);
-    const shape = new THREE.Shape();
-    shape.moveTo(-foreEnd.half * 1.05, 0);
-    shape.lineTo(foreEnd.half * 1.05, 0);
-    shape.lineTo(0.15, -(foreEnd.z - bow.z) - 1.2);
-    shape.lineTo(-0.15, -(foreEnd.z - bow.z) - 1.2);
-    shape.closePath();
-    const foreGeo = new THREE.ExtrudeGeometry(shape, { depth: sp.fore.h, bevelEnabled: false });
-    foreGeo.rotateX(-Math.PI / 2);
-    const fore = inked(foreGeo, castleWood);
-    const foreY = Math.max(bow.sheer, foreEnd.sheer) + sp.bulwark * 0.6;
-    fore.position.set(0, foreY, foreEnd.z);
-    this.body.add(fore);
-    // Bowsprit.
-    if (sp.bowsprit) {
-      const spar = toon(0xffffff, { map: woodTexture('#8a6238', 3, 'spar'), roughness: 0.6 });
-      const bs = inked(new THREE.CylinderGeometry(0.08, 0.14, sp.bowsprit, 8), spar);
-      bs.rotation.x = -Math.PI / 2 + 0.35;
-      bs.position.set(0, foreY + sp.fore.h * 0.6, bow.z - sp.bowsprit * 0.4);
-      this.body.add(bs);
-    }
-    // Masts and sails, set high so the bow stays in view; a banner flies from each masthead.
-    for (const m of sp.masts) {
-      this.rig(m, sp.stripe, 0.42);
-      const bg = new THREE.PlaneGeometry(1.6 + m.h * 0.08, 0.4, 8, 1);
-      bg.translate((1.6 + m.h * 0.08) / 2, 0, 0);
-      const banner = new THREE.Mesh(bg, toon(new THREE.Color(sp.banner).getHex(), { roughness: 0.8, side: THREE.DoubleSide }));
-      banner.position.set(0, m.h + 0.05, m.z);
-      banner.rotation.y = Math.PI / 2;
-      this.body.add(banner);
-      this.banners.push({ mesh: banner, base: Float32Array.from(bg.attributes.position.array as Float32Array) });
-    }
-  }
-
-  /** A battlemented rail round a castle deck. */
-  private crenellate(w: number, len: number, y: number, z: number, mat: THREE.Material): void {
-    const step = 0.36;
-    for (const side of [-1, 1]) {
-      for (let k = 0; k * step < len; k += 2) {
-        const merlon = inked(new THREE.BoxGeometry(0.12, 0.32, step), mat);
-        merlon.position.set(side * (w / 2 - 0.06), y + 0.16, z - len / 2 + k * step + step / 2);
-        this.body.add(merlon);
-      }
-    }
-    for (const end of [-1, 1]) {
-      for (let k = 0; k * step < w; k += 2) {
-        const merlon = inked(new THREE.BoxGeometry(step, 0.32, 0.12), mat);
-        merlon.position.set(-w / 2 + k * step + step / 2, y + 0.16, z + end * (len / 2 - 0.06));
-        this.body.add(merlon);
-      }
-    }
   }
 
   /** Fill the sail (a sailor has it set and the boat is under way), or let it hang and flap. */
@@ -597,19 +445,16 @@ export class BoatModel {
       pos.needsUpdate = true;
       mesh.geometry.computeVertexNormals();
     }
-    // Banners stream and ripple from the mastheads.
-    for (const { mesh, base } of this.banners) {
-      const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i++) {
-        const x = base[i * 3];
-        pos.setZ(i, Math.sin(t * 6 - x * 2.2) * 0.12 * x);
-      }
-      pos.needsUpdate = true;
-    }
   }
 
   private stowRod(): void {
     this.body.add(this.rod);
+    if (this.ship) {
+      // Lashed along the rail of the top deck.
+      this.rod.position.copy(this.ship.rail).add(new THREE.Vector3(0.12, 0.1, 0.4));
+      this.rod.rotation.set(-Math.PI / 2, 0, 0);
+      return;
+    }
     // On the floorboards beside the rower's feet, under the thwarts.
     this.rod.position.set(0.32, 0.22, 1.45);
     this.rod.rotation.set(-Math.PI / 2, 0, 0.03);
@@ -619,10 +464,16 @@ export class BoatModel {
   setFishing(on: boolean): void {
     this.fishingOn = on;
     this.line.visible = this.bob.visible = on;
+    if (this.ship) {
+      // Leave the wheel for the rail to fish over the side.
+      this.hero.root.position.copy(on ? this.ship.rail : this.ship.helm);
+      this.hero.root.rotation.y = on ? Math.PI / 2 : Math.PI;
+    }
     if (!on) return this.stowRod();
     this.rower.add(this.rod);
     // Held in both hands at the chest, tip out over the right side and up.
-    this.rod.position.set(0.12, 0.3, 0.3);
+    if (this.ship) this.rod.position.set(0.28, 0.25, 0);
+    else this.rod.position.set(0.12, 0.3, 0.3);
     this.rod.rotation.set(0.5, 0, -1.05);
   }
 
@@ -639,6 +490,21 @@ export class BoatModel {
 
   stroke(side: Side): void {
     this.swing[side] = 0;
+    this.idle = 0;
+  }
+
+  /** A broadside: the guns on that side leap back. Returns where each one's muzzle is, in the world. */
+  fire(side: Side): THREE.Vector3[] {
+    if (!this.ship) return [];
+    this.body.updateMatrixWorld(true);
+    const at = this.ship.muzzles[side].map((m) => m.getWorldPosition(new THREE.Vector3()));
+    this.ship.recoil(side);
+    return at;
+  }
+
+  /** Where her lantern hangs, in the world. */
+  lampAt(): THREE.Vector3 {
+    return this.ship ? this.body.localToWorld(this.ship.lampAt.clone()) : this.root.position.clone().add(new THREE.Vector3(0, 2.2, 0));
   }
 
   /** Animate oars, body lean and arms. `exhausted` slows the rower's motion. */
@@ -651,14 +517,20 @@ export class BoatModel {
       // Blades bite into the water at the catch and come out at the release.
       const prev = this.lastSwing[side];
       if (this.onDip && ((prev < 0.06 && s >= 0.06) || (prev < 0.7 && s >= 0.7))) {
-        for (const set of this.oarSets) this.onDip(set.blades[side].getWorldPosition(new THREE.Vector3()), s >= 0.7 ? 0.6 : 1);
+        for (const b of this.ship ? this.ship.blades[side] : this.oarSets.map((o) => o.blades[side])) this.onDip(b.getWorldPosition(new THREE.Vector3()), s >= 0.7 ? 0.6 : 1);
       }
       this.lastSwing[side] = s;
     }
-    this.animateBody(dt, exhausted);
+    this.idle += dt;
     this.time += dt;
+    if (this.ship) {
+      this.ship.update(dt, t, { swing: this.swing, idle: this.idle, ...this.trim });
+      this.animateShip(dt);
+    } else {
+      this.animateBody(dt, exhausted);
+      this.updateSail(dt, t);
+    }
     this.dog?.update(dt, this.time);
-    this.updateSail(dt, t);
     if (this.fishingOn) this.updateLine(t);
   }
 
@@ -677,6 +549,18 @@ export class BoatModel {
         pivot.rotation.z = sgn * -0.2 + Math.sin(t * 1.5 + sgn) * 0.015;
       }
     }
+  }
+
+  /** You at the wheel (or the rail, fishing), and the hands at their work. */
+  private animateShip(dt: number): void {
+    this.body.updateMatrixWorld(true);
+    const grips = this.ship!.grips;
+    this.hero.setRest(this.fishingOn ? 'rail' : 'idle');
+    // Facing forward, the hero's left hand is to port.
+    this.hero.reachFor('left', this.fishingOn ? this.rodHands[0] : grips.left);
+    this.hero.reachFor('right', this.fishingOn ? this.rodHands[1] : grips.right);
+    this.hero.update(dt, false);
+    for (const c of this.crew) c.update(dt, false);
   }
 
   private animateBody(dt: number, exhausted: boolean): void {

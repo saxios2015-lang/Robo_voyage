@@ -26,7 +26,17 @@ const CSS = `
 #hud .dist .label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 6px; opacity: 0.9; }
 #hud .banner { position: absolute; left: 50%; top: 28%; width: 90vw; transform: translate(-50%, -50%); font-family: Georgia, "Times New Roman", serif; font-size: clamp(20px, 3.4vw, 36px); font-weight: 400; font-style: italic; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.5s; text-align: center; }
 #hud .banner.show { opacity: 1; }
+#hud .ship-only { display: none; }
+#hud.ship .ship-only { display: flex; }
+#hud.ship:not(.armed) .guns-only { display: none; }
+#hud .wind-a { display: inline-block; width: 14px; text-align: center; font-size: 15px; line-height: 12px; color: #bfe3f5; }
+#hud .wind-t { font-size: 12px; letter-spacing: 0; text-transform: none; }
+#hud .wind-t.bad { color: #ffd58a; }
+#hud .guns i { background: linear-gradient(90deg, #8a8f98, #d6dbe2); }
+#hud .guns.ready i { background: linear-gradient(90deg, #d9822b, #ffc46b); }
+#hud .planks { flex-wrap: wrap; }
 #hud .controls { top: 168px; }
+#hud.ship .controls { top: 236px; }
 #hud .hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); text-align: center; font-size: 13px; line-height: 1.5; transition: opacity 1s; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); padding: 8px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); }
 #hud .warn { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); font-weight: 600; font-size: 15px; color: #ffd58a; text-shadow: 0 1px 6px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.25s; }
 #hud .warn.show { opacity: 1; }
@@ -66,6 +76,36 @@ export function controlsPanel(rows: [string, string, string][]): string {
   return `<div class="controls"><div class="h">Controls</div>${body}</div>`;
 }
 
+const HINT = isTouch
+  ? 'Tap <b>LEFT</b> and <b>RIGHT</b> in turn to row.<br/>Tap one side only to turn that way.'
+  : 'Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Tap <b>Shift</b> for a burst.';
+const SHIP_HINT = isTouch
+  ? '<b>Hold</b> LEFT or RIGHT to turn the wheel.<br/><b>Tap</b> in turn to pull the oars.'
+  : '<b>Hold A</b> or <b>D</b> to turn the wheel. The wind does the rest.<br/><b>Tap</b> them in turn to pull the oars: more speed, tighter turns, and the only way on in a calm.';
+
+type Keys = [string, string, string][];
+const MORE_KEYS: Keys = [
+  ['J', '', 'Fish when stopped'],
+  ['X', '', 'Throw back cheapest catch, or stop fishing'],
+  ['F', '', 'Hold 2 s: patch hull (hammer)'],
+  ['S', '', 'Hold 3 s: haul a man overboard back in'],
+  ['H', '', 'Throw the harpoon (sea serpent)'],
+  ['L', '', "Captain's log"],
+  ['C', '', 'Crew roster'],
+  ['T', '', 'Give Penny a treat'],
+  ['M', '', 'Sound on / off'],
+  ['V', '', 'Frame rate'],
+];
+const BOAT_KEYS: Keys = [['A', '&larr;', 'Left oar'], ['D', '&rarr;', 'Right oar'], ['Shift', '', 'Tap to burst (2x)'], ...MORE_KEYS];
+const shipKeys = (guns: boolean): Keys => [
+  ['A', '&larr;', 'Hold: wheel to port. Tap: oars'],
+  ['D', '&rarr;', 'Hold: wheel to starboard. Tap: oars'],
+  ['W', '&uarr;', 'Set or furl the sails'],
+  ...((guns ? [['G', '', 'Fire a broadside']] : []) as Keys),
+  ['Shift', '', 'All hands to the oars (2x)'],
+  ...MORE_KEYS,
+];
+
 export class Hud {
   readonly root: HTMLDivElement;
   private stamina: HTMLElement;
@@ -99,34 +139,18 @@ export class Hud {
         <div class="row"><span class="name">Hull</span><div class="planks"></div></div>
         <div class="row"><span class="name">Coin</span><span class="coin"></span><span class="coin-n">0</span></div>
         <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span class="extra" style="opacity:.6;font-weight:500">fish &middot; J to cast</span></div>
+        <div class="row ship-only"><span class="name">Wind</span><span class="wind-a">&#8593;</span><span class="wind-t"></span></div>
+        <div class="row ship-only guns-only"><span class="name">Guns</span><div class="bar guns"><i></i></div></div>
       </div>
       <div class="panel dist"><div class="label"><span class="from-t">The wreck</span><span class="dist-t"></span><span class="to-t">Landfall</span></div><div class="track"><div class="fill"></div></div></div>
       <div class="banner"></div>
       <div class="warn"></div>
-      <div class="hint">${
-        isTouch
-          ? 'Tap <b>LEFT</b> and <b>RIGHT</b> in turn to row.<br/>Tap one side only to turn that way.'
-          : 'Tap <b>A</b> and <b>D</b> (or <b>&larr;</b> and <b>&rarr;</b>) in turn to row.<br/>Tap one side only to turn that way. Tap <b>Shift</b> for a burst.'
-      }</div>
-      ${controlsPanel([
-        ['A', '&larr;', 'Left oar'],
-        ['D', '&rarr;', 'Right oar'],
-        ['Shift', '', 'Tap to burst (2x)'],
-        ['J', '', 'Fish when stopped'],
-        ['X', '', 'Throw back cheapest catch, or stop fishing'],
-        ['F', '', 'Hold 2 s: patch hull (hammer)'],
-        ['S', '', 'Hold 3 s: haul a man overboard back in'],
-        ['H', '', 'Throw the harpoon (sea serpent)'],
-        ['L', '', "Captain's log"],
-        ['C', '', 'Crew roster'],
-        ['T', '', 'Give Penny a treat'],
-        ['M', '', 'Sound on / off'],
-        ['V', '', 'Frame rate'],
-      ])}
+      <div class="hint">${HINT}</div>
+      ${controlsPanel(BOAT_KEYS)}
       <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div><div class="oar b">BURST</div>
     `;
     // Fishing and throwing back are keys on a keyboard; on a phone they get buttons.
-    this.root.append(keyButton('KeyJ', 'FISH', 'fishb'), keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyT', 'TREAT', 'treatb'));
+    this.root.append(keyButton('KeyJ', 'FISH', 'fishb'), keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyT', 'TREAT', 'treatb'), keyButton('KeyW', 'SAILS', 'sailb'), keyButton('KeyG', 'FIRE', 'fireb'));
     document.body.append(this.root);
     installMobile();
     const q = (s: string) => this.root.querySelector(s) as HTMLElement;
@@ -154,6 +178,33 @@ export class Hud {
       p.className = 'plank';
       this.planks.append(p);
     }
+  }
+
+  /** Big ships are sailed, not rowed: other keys, other buttons, and wind and gun gauges. */
+  setShip(guns: number | null): void {
+    const ship = guns !== null;
+    document.documentElement.classList.toggle('on-ship', ship);
+    this.root.classList.toggle('ship', ship);
+    this.root.classList.toggle('armed', !!guns);
+    this.hint.innerHTML = ship ? SHIP_HINT : HINT;
+    this.root.querySelector('.controls')!.outerHTML = controlsPanel(ship ? shipKeys(!!guns) : BOAT_KEYS);
+    this.oarLeft.innerHTML = ship ? '&#9664; WHEEL<br/>tap: oars' : 'LEFT<br/>OAR';
+    this.oarRight.innerHTML = ship ? 'WHEEL &#9654;<br/>tap: oars' : 'RIGHT<br/>OAR';
+  }
+
+  /** The wind arrow (degrees off the bow) and a word on it; the guns' reload, 0..1; is a pirate in range? */
+  setSailing(s: { deg: number; word: string; bad: boolean; loaded: number; inRange: boolean }): void {
+    const q = (c: string) => this.root.querySelector(c) as HTMLElement;
+    q('.wind-a').style.transform = `rotate(${s.deg.toFixed(0)}deg)`;
+    const w = q('.wind-t');
+    if (w.textContent !== s.word) w.textContent = s.word;
+    w.classList.toggle('bad', s.bad);
+    const g = q('.guns');
+    (g.firstElementChild as HTMLElement).style.width = `${s.loaded * 100}%`;
+    g.classList.toggle('ready', s.loaded >= 1);
+    const f = q('.fireb');
+    f.classList.toggle('on', s.inRange);
+    f.classList.toggle('loading', s.loaded < 1);
   }
 
   setVisible(v: boolean): void {

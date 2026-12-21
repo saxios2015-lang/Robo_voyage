@@ -74,6 +74,21 @@ html.touch .tbtn { display: flex; }
 #hud .tbtn.crewb, .isle-hud .tbtn.crewb { right: calc(14px + env(safe-area-inset-right)); top: calc(300px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 10px; }
 #hud .tbtn.harpb { right: calc(24px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 66px; height: 66px; font-size: 10px; background: rgba(40,90,60,0.85); }
 #hud .tbtn.haulb { left: calc(100px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: rgba(170,40,25,0.85); }
+/* Big ships: set or furl the sails, and fire the guns when a pirate is in range. */
+html.touch #hud .tbtn.sailb, html.touch #hud .tbtn.fireb { display: none; }
+html.touch #hud.ship .tbtn.sailb { display: flex; }
+html.touch #hud.ship.armed .tbtn.fireb.on { display: flex; }
+#hud .tbtn.sailb { right: calc(30px + env(safe-area-inset-right)); bottom: calc(190px + env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 9px; }
+#hud .tbtn.fireb { left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); width: 78px; height: 78px; font-size: 13px; background: rgba(176,60,20,0.88); }
+#hud .tbtn.fireb.loading { background: rgba(60,60,66,0.7); opacity: 0.65; }
+#hud.ship .oar { font-size: 10px; }
+html.compact #hud.ship .plank { width: 8px; height: 5px; }
+html.compact #hud.ship .planks { gap: 2px; }
+@media (orientation: portrait) {
+  html.compact.on-ship .audio-toggle { top: calc(222px + env(safe-area-inset-top)); }
+  html.compact #hud.ship .hint { top: calc(262px + env(safe-area-inset-top)); width: min(290px, 66vw); left: 42%; }
+}
+html.compact #hud .wind-t { font-size: 10px; }
 .isle-hud .tbtn.throwb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
 .isle-hud .tbtn.ballb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); background: rgba(176,102,46,0.8); }
 .isle-hud .tbtn.treatb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(154px + env(safe-area-inset-bottom)); background: rgba(150,80,40,0.8); }
@@ -88,22 +103,24 @@ html.touch .fish .title { padding: 0 36px; }
   #hud .tbtn.fishb { left: calc(108px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
   #hud .tbtn.throwb { left: calc(172px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
   #hud .oar.b { right: calc(108px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
+  #hud .tbtn.sailb { right: calc(172px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
   html.compact #hud .hint { top: calc(50px + env(safe-area-inset-top)); }
+  html.compact #hud.ship .tbtn.logb, html.compact #hud.ship .tbtn.crewb, html.compact #hud.ship .tbtn.treatb { top: calc(186px + env(safe-area-inset-top)); }
   /* Log under the stats, haul above FISH, harpoon above BURST: clear of the oars and the chart. */
   html.compact #hud:not(.cave-hud) .tbtn.logb { left: calc(10px + env(safe-area-inset-left)); right: auto; top: calc(178px + env(safe-area-inset-top)); width: 42px; height: 42px; }
-  html.compact #hud:not(.cave-hud) .tbtn.crewb { left: calc(10px + env(safe-area-inset-left)); right: auto; top: calc(226px + env(safe-area-inset-top)); width: 42px; height: 42px; }
+  html.compact #hud:not(.cave-hud) .tbtn.crewb { left: calc(58px + env(safe-area-inset-left)); right: auto; top: calc(178px + env(safe-area-inset-top)); width: 42px; height: 42px; }
   html.compact #hud .tbtn.haulb { left: calc(124px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; font-size: 11px; }
   html.compact #hud .tbtn.harpb { right: calc(118px + env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
   /* On the island: LOG sits above MENU in the bottom-right corner. */
   html.compact .isle-hud .tbtn.logb { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
   html.compact .isle-hud .tbtn.ballb { left: calc(84px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
   html.compact .isle-hud .tbtn.treatb { left: calc(154px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
-  html.compact #hud:not(.cave-hud) .tbtn.treatb { left: calc(10px + env(safe-area-inset-left)); right: auto; top: calc(274px + env(safe-area-inset-top)); width: 42px; height: 42px; }
+  html.compact #hud:not(.cave-hud) .tbtn.treatb { left: calc(106px + env(safe-area-inset-left)); right: auto; top: calc(178px + env(safe-area-inset-top)); width: 42px; height: 42px; }
   html.compact .isle-hud .tbtn.crewb { top: auto; bottom: calc(134px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
   html.compact #hud .warn { bottom: calc(110px + env(safe-area-inset-bottom)); }
   html.compact #chart { width: 100px; height: 116px; }
   html.compact #chart canvas { width: 100px; height: 100px; }
-  html.compact .audio-toggle { top: calc(54px + env(safe-area-inset-top)); left: calc(154px + env(safe-area-inset-left)); }
+  html.compact .audio-toggle { top: calc(54px + env(safe-area-inset-top)); left: calc(164px + env(safe-area-inset-left)); }
   html.compact .fish { bottom: 8px; }
   html.compact .say { bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
