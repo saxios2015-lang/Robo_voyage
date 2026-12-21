@@ -446,9 +446,14 @@ const CHASE_CREEP = 40;
 const RAM_START = 320;
 /** Seconds a ram run lasts, and her speed then as a share of your best. */
 const RAM_TIME = 3.5;
-const RAM_SHARE = 1.25;
-/** Seconds between ram runs. */
+const RAM_SHARE = 1.1;
+/** Seconds between chances to ram. */
 const RAM_REST = 7;
+/**
+ * Odds she takes a chance to ram. stefanos: 10% ram, 90% cannon, so a run of 3.5 s
+ * comes about once in 35 s of close chase (3.5p / (3.5p + 7) = 0.1 gives p = 0.22).
+ */
+const RAM_CHANCE = 0.22;
 /** Further off than this many cannon ranges, a chaser crowds on sail to catch up. */
 const CHASE_FAR = 1.6;
 /** Her speed then, as a share of yours: she still gains nothing on a boat rowing flat out, but never drops out of sight. */
@@ -827,7 +832,7 @@ export class SeaLife {
         const gap = Math.hypot(s.x - bp.x, s.y - bp.y);
         if (s.ram < 0) {
           s.ram += dt;
-          if (s.ram >= 0) s.ram = gap < RAM_START ? RAM_TIME : -1;
+          if (s.ram >= 0) s.ram = gap >= RAM_START ? -1 : Math.random() < RAM_CHANCE ? RAM_TIME : -RAM_REST;
           if (s.ram > 0) host.banner(h.big ? 'The pirate ship is coming about to ram you! Turn hard!' : 'A pirate sloop is bearing down to ram! Turn hard!', 2200);
         } else if (s.ram > 0) {
           s.ram -= dt;
