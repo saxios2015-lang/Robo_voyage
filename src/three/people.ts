@@ -415,6 +415,8 @@ export class Person {
   private rest: Pose = 'idle';
   private lean = 0;
   private reach: Partial<Record<'left' | 'right', THREE.Vector3 | THREE.Object3D>> = {};
+  /** How far each arm follows its reach rather than the clip, 0..1. */
+  private reachWeight = { left: 1, right: 1 };
   private spade: THREE.Group | null = null;
   private rod: THREE.Group | null = null;
   private holding: 'spade' | 'rod' | null = null;
@@ -575,10 +577,25 @@ export class Person {
   /**
    * Keep a hand on a point: a world position, or an object whose world position is read
    * each frame after the animation runs (an oar grip). null lets the clip drive the arm.
+   * `weight` below 1 blends between the two, to raise or lower the arm smoothly.
    */
-  reachFor(side: 'left' | 'right', target: THREE.Vector3 | THREE.Object3D | null): void {
+  reachFor(side: 'left' | 'right', target: THREE.Vector3 | THREE.Object3D | null, weight = 1): void {
+    this.reachWeight[side] = weight;
     if (target) this.reach[side] = target;
     else delete this.reach[side];
+  }
+
+  /** Where a hand's grip is now, in the world (roughly there while the model loads). */
+  handAt(side: 'left' | 'right', out: THREE.Vector3): THREE.Vector3 {
+    this.root.updateMatrixWorld(true);
+    const s = side === 'left' ? 'l' : 'r';
+    const palm = this.bones.get(`middle_01_${s}`) ?? this.bones.get(`hand_${s}`);
+    return palm ? palm.getWorldPosition(out) : this.root.localToWorld(out.set(side === 'left' ? 0.3 : -0.3, 0.9, 0.1));
+  }
+
+  /** Is a job under way that takes both hands? */
+  get handsFull(): boolean {
+    return this.holding === 'rod' || this.current === 'dig' || (this.current === 'chest' && !!this.actions.get('chest')?.isRunning());
   }
 
   /** Cast and hold a rod (island fishing), or put it away. */
@@ -676,6 +693,8 @@ export class Person {
       const lower = this.bones.get(`lowerarm_${s}`);
       const hand = this.bones.get(`hand_${s}`);
       if (!upper || !lower || !hand) continue;
+      const clipUpper = upper.quaternion.clone();
+      const clipLower = lower.quaternion.clone();
       const S = upper.getWorldPosition(new THREE.Vector3());
       const E = lower.getWorldPosition(new THREE.Vector3());
       const H = hand.getWorldPosition(new THREE.Vector3());
@@ -697,6 +716,12 @@ export class Person {
       const E2 = lower.getWorldPosition(new THREE.Vector3());
       const H2 = hand.getWorldPosition(new THREE.Vector3());
       this.aimBone(lower, H2, S.clone().addScaledVector(dir, d), E2);
+      const w = this.reachWeight[side];
+      if (w < 1) {
+        upper.quaternion.copy(clipUpper.slerp(upper.quaternion, w));
+        lower.quaternion.copy(clipLower.slerp(lower.quaternion, w));
+        upper.updateMatrixWorld(true);
+      }
       lower.updateMatrixWorld(true);
     }
   }

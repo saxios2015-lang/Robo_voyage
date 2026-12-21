@@ -102,8 +102,11 @@ export class DayNight {
     scene.add(this.stars, this.moon, this.lantern);
   }
 
-  /** Tint the scene for the hour. Call right before rendering; call restore() right after. */
-  apply(camera: THREE.Camera, lanternAt: THREE.Vector3 | null, storm = false): void {
+  /**
+   * Tint the scene for the hour. Call right before rendering; call restore() right after.
+   * `lanternPower`: how brightly the lantern shines, if it isn't simply on by night.
+   */
+  apply(camera: THREE.Camera, lanternAt: THREE.Vector3 | null, storm = false, lanternPower?: number): void {
     const { sinE, day, warm } = daylight();
     const s = this.saved;
     const fog = this.scene.fog as THREE.Fog | null;
@@ -160,7 +163,7 @@ export class DayNight {
     (this.moon.material as THREE.SpriteMaterial).opacity = storm ? 0 : night;
     this.moon.visible = night > 0.02;
     // A lantern hung near the player once it gets dark.
-    this.lantern.intensity = night * 9;
+    this.lantern.intensity = lanternPower ?? night * 9;
     if (lanternAt) this.lantern.position.copy(lanternAt);
   }
 
