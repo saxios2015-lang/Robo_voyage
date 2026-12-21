@@ -35,7 +35,7 @@ import type { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
 import { ISLE_TILE, S, adrift, cliffWall, gorgeWalls, cloudLayer, clouds, flotsam, giantClam, island, islet, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
-// Rowboat Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
+// Ben's Voyage in 3D: a chase camera behind the boat, cartoon toon shading.
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
 // the renderer maps them to the 3D world with S.
 
@@ -571,7 +571,7 @@ class Game {
     this.save = loadSave() ?? freshSave();
     const reached = ISLANDS.find((i) => i.id === this.save.islandReached);
     this.overlay = screen(`
-      <div class="top"><h1>Rowboat Voyage</h1></div>
+      <div class="top"><h1>Ben's Voyage</h1></div>
       <div class="bottom">
         <button class="go">${reached ? `Continue at ${reached.name}` : 'Take up the oars'}</button>
         ${reached ? '<button class="new">New voyage</button>' : ''}
