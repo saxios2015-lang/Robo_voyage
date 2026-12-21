@@ -534,6 +534,7 @@ class Game {
       else if (e.code === 'KeyX' && this.state === 'sailing' && !this.fishing) this.throwBack();
       else if (e.code === 'KeyF' && this.state === 'sailing' && !this.fishing) this.startHammer();
       else if (e.code === 'KeyS' && this.state === 'sailing' && this.overboard) this.startHaul();
+      else if (e.code === 'KeyT' && this.state === 'sailing') this.treatPenny();
       else if (e.code === 'KeyH' && this.state === 'sailing' && !this.fishing) {
         const msg = this.enc.throwHarpoon(this.encHost, this.boat.root.position);
         if (msg) this.hud.showBanner(msg, 1800);
@@ -2486,6 +2487,19 @@ class Game {
     clearSave();
     this.save = freshSave();
     writeSave(this.save);
+  }
+
+  /** A treat for Penny in the boat: she sits up, gulps it and wags (stefanos). */
+  private treatPenny(): void {
+    const treats = this.save.treats ?? 3;
+    if (treats <= 0) {
+      this.hud.showBanner('No treats left: the tackle & bait shop sells them', 2000);
+      return;
+    }
+    this.save.treats = treats - 1;
+    writeSave(this.save);
+    this.boat.dog?.treat();
+    this.hud.showBanner(`Penny sits up, gulps it down and wags. ${this.save.treats} left`, 2200);
   }
 
   /** The island scene, for testing from the console. */

@@ -13,6 +13,9 @@ export interface GearData {
 /** Bait comes by the pot: each baited cast that comes up empty gets a second roll. */
 export const BAIT_POT = { casts: 5, price: 4 };
 
+/** Dog treats for Penny come by the bag (stefanos). */
+export const TREAT_BAG = { treats: 6, price: 3 };
+
 export const GEAR: GearData[] = [
   { id: 'hooks', name: 'Iron hooks', price: 12, blurb: 'Barbed, so fewer bites slip off: some empty casts get another chance at a fish.' },
   { id: 'line', name: 'Tarred hemp line', price: 20, blurb: 'Strong line: more time before a fish breaks it, and you reel in faster.' },

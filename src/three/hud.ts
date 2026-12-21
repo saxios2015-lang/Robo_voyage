@@ -119,12 +119,13 @@ export class Hud {
         ['H', '', 'Throw the harpoon (sea serpent)'],
         ['L', '', "Captain's log"],
         ['C', '', 'Crew roster'],
+        ['T', '', 'Give Penny a treat'],
         ['M', '', 'Sound on / off'],
       ])}
       <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div><div class="oar b">BURST</div>
     `;
     // Fishing and throwing back are keys on a keyboard; on a phone they get buttons.
-    this.root.append(keyButton('KeyJ', 'FISH', 'fishb'), keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'));
+    this.root.append(keyButton('KeyJ', 'FISH', 'fishb'), keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyT', 'TREAT', 'treatb'));
     document.body.append(this.root);
     installMobile();
     const q = (s: string) => this.root.querySelector(s) as HTMLElement;
