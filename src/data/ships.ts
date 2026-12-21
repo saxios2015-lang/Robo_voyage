@@ -17,6 +17,11 @@ export interface ShipData {
   hold: number;
   oars: boolean;
   sail: boolean;
+  /**
+   * Top speed under sail alone (map px/s) with every sailor she needs. It never depends on
+   * the wind: sails down always push her the way she points (stefanos).
+   */
+  sailSpeed?: number;
   /** Texture key used at sea and on the beach. */
   texture: string;
   blurb: string;
@@ -32,15 +37,15 @@ export const SHIPS: ShipData[] = [
   // With a hired rower (+22%) she goes 1.3x the cock-boat (stefanos); alone, about 1.07x.
   { grade: 2, name: 'Two-seat rowboat', seats: 2, minCrew: 0, speed: 1.13, hull: 5, price: 120, hold: 6, oars: true, sail: false, texture: 'ship-2', blurb: 'Clinker-built, room for one hired rower.' },
   { grade: 3, name: 'Currach', seats: 3, minCrew: 0, speed: 2.0, hull: 6, price: 260, hold: 10, oars: true, sail: false, texture: 'ship-3', blurb: 'Tarred hides on a wicker frame. Light and quick, but she wants a second rower.', needs: { rowing: 1 } },
-  { grade: 4, name: 'Sailing coble', seats: 3, minCrew: 0, speed: 2.2, hull: 7, price: 450, hold: 12, oars: true, sail: true, texture: 'ship-4', blurb: 'A clinker fishing boat with a square sail. She needs a sailor to set it.', needs: { sailing: 1 } },
-  { grade: 5, name: 'Balinger', seats: 5, minCrew: 0, speed: 2.6, hull: 8, price: 900, hold: 16, oars: true, sail: true, texture: 'ship-5', blurb: 'A long oared coaster with a square sail. Two rowers and a sailor at least; a helmsman holds her steady.', needs: { rowing: 2, sailing: 1 } },
+  { grade: 4, name: 'Sailing coble', seats: 3, minCrew: 0, speed: 2.2, hull: 7, price: 450, hold: 12, oars: true, sail: true, sailSpeed: 34, texture: 'ship-4', blurb: 'A clinker fishing boat with a square sail. She needs a sailor to set it.', needs: { sailing: 1 } },
+  { grade: 5, name: 'Balinger', seats: 5, minCrew: 0, speed: 2.6, hull: 8, price: 900, hold: 16, oars: true, sail: true, sailSpeed: 41, texture: 'ship-5', blurb: 'A long oared coaster with a square sail. Two rowers and a sailor at least; a helmsman holds her steady.', needs: { rowing: 2, sailing: 1 } },
   // Ships for later islands (no model yet, so no shipwright sells them).
-  { grade: 6, name: 'Cog', seats: 7, minCrew: 3, speed: 2.8, hull: 12, price: 1800, hold: 28, oars: false, sail: true, texture: 'ship-6', blurb: 'Your first real ship: one great sail, a wheel, and castles fore and aft. Shrugs off waves.', needs: { sailing: 2, helm: 1 } },
-  { grade: 7, name: 'Hulk', seats: 9, minCrew: 4, speed: 3.3, hull: 15, price: 3000, hold: 38, oars: false, sail: true, texture: 'ship-7', blurb: 'A great round-bellied trader with a cavernous hold and two guns a side.', guns: 2, needs: { sailing: 3, helm: 1, carpenter: 1 } },
-  { grade: 8, name: 'Carrack', seats: 12, minCrew: 6, speed: 4.0, hull: 20, price: 5500, hold: 50, oars: false, sail: true, texture: 'ship-8', blurb: 'The newest kind of ship: three masts, high castles, a gilded stern and four guns a side.', guns: 4, needs: { sailing: 4, helm: 1, carpenter: 1 } },
+  { grade: 6, name: 'Cog', seats: 7, minCrew: 3, speed: 2.8, hull: 12, price: 1800, hold: 28, oars: false, sail: true, sailSpeed: 62, texture: 'ship-6', blurb: 'Your first real ship: one great sail, a wheel, and castles fore and aft. Shrugs off waves.', needs: { sailing: 2, helm: 1 } },
+  { grade: 7, name: 'Hulk', seats: 9, minCrew: 4, speed: 3.3, hull: 15, price: 3000, hold: 38, oars: false, sail: true, sailSpeed: 70, texture: 'ship-7', blurb: 'A great round-bellied trader with a cavernous hold and two guns a side.', guns: 2, needs: { sailing: 3, helm: 1, carpenter: 1 } },
+  { grade: 8, name: 'Carrack', seats: 12, minCrew: 6, speed: 4.0, hull: 20, price: 5500, hold: 50, oars: false, sail: true, sailSpeed: 82, texture: 'ship-8', blurb: 'The newest kind of ship: three masts, high castles, a gilded stern and four guns a side.', guns: 4, needs: { sailing: 4, helm: 1, carpenter: 1 } },
   // The top of the ladder: a royal "great ship" like Henry V's Grace Dieu (1418), about 66 m,
   // clinker-built, towering castles, three masts, bombards and swivel guns, a crew of hundreds.
-  { grade: 9, name: 'Great ship', seats: 16, minCrew: 10, speed: 4.7, hull: 30, price: 12000, hold: 70, oars: false, sail: true, texture: 'ship-9', blurb: 'A king\'s warship: four masts, a golden lion at the bow and eight bombards a side.', guns: 8, needs: { sailing: 6, helm: 1, carpenter: 2, gunner: 3 } },
+  { grade: 9, name: 'Great ship', seats: 16, minCrew: 10, speed: 4.7, hull: 30, price: 12000, hold: 70, oars: false, sail: true, sailSpeed: 94, texture: 'ship-9', blurb: 'A king\'s warship: four masts, a golden lion at the bow and eight bombards a side.', guns: 8, needs: { sailing: 6, helm: 1, carpenter: 2, gunner: 3 } },
 ];
 
 export function shipByGrade(grade: number): ShipData {

@@ -482,6 +482,8 @@ const FLIGHT = 1.5;
 /** Your own guns: how far they carry (px), and seconds their shot is in the air. */
 export const GUN_RANGE = 340;
 const SHOT_FLIGHT = 1.1;
+/** Seconds between one gun and the next down a side. */
+const GUN_GAP = 0.09;
 /** Shot it takes to sink a sloop, and a great pirate ship. */
 const SLOOP_HP = 4;
 const BIG_HP = 10;
@@ -658,23 +660,34 @@ export class SeaLife {
   /** Fire a broadside from these muzzles (world space) at a target. A steadier crew (`aim` below 1) scatters less. */
   broadside(muzzles: THREE.Vector3[], at: { x: number; y: number; vx: number; vy: number; d: number }, aim: number): void {
     const spread = (18 + 40 * (at.d / GUN_RANGE)) * aim;
-    const toward = new THREE.Vector3(at.x * S, 0, at.y * S);
+    // Each gun is laid for where she'll be when its shot comes down.
     muzzles.forEach((from, i) => {
-      const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
-      m.position.copy(from);
-      m.visible = false;
-      this.scene.add(m);
-      // The guns go off one after another down the side; each is laid for where she'll be.
-      const wait = i * 0.09;
-      const lead = SHOT_FLIGHT + wait;
-      this.shots.push({ from, tx: at.x + at.vx * lead + g(), ty: at.y + at.vy * lead + g(), t: -wait, m });
-      const out = toward.clone().sub(from).setY(0).normalize();
-      window.setTimeout(() => {
-        this.puff(from.x + out.x * 0.5, from.y, from.z + out.z * 0.5, 0xffc070, 2.6, 0.16, 0, 0, 1, true);
-        for (let k = 0; k < 2; k++) this.puff(from.x + out.x * (1 + k * 1.3), from.y + 0.1 + k * 0.2, from.z + out.z * (1 + k * 1.3), 0xe4dfd6, 1.7 + k * 0.8, 2.6 + k * 0.5, 0.5, 0.45, 0.75);
-      }, wait * 1000);
+      const lead = SHOT_FLIGHT + i * GUN_GAP;
+      this.shoot(from, i, at.x + at.vx * lead, at.y + at.vy * lead, spread);
     });
+  }
+
+  /** Fire these guns straight out along (dx, dy) with nothing to aim at. They still hit a pirate they happen to land on. */
+  volley(muzzles: THREE.Vector3[], dx: number, dy: number, aim: number): void {
+    const reach = GUN_RANGE * 0.7;
+    muzzles.forEach((from, i) => this.shoot(from, i, from.x / S + dx * reach, from.z / S + dy * reach, 30 * aim));
+  }
+
+  /** The i-th gun of a side goes off: a ball bound for about (x, y) in map px, a flash and smoke. */
+  private shoot(from: THREE.Vector3, i: number, x: number, y: number, spread: number): void {
+    const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
+    m.position.copy(from);
+    m.visible = false;
+    this.scene.add(m);
+    // The guns go off one after another down the side.
+    const wait = i * GUN_GAP;
+    this.shots.push({ from, tx: x + g(), ty: y + g(), t: -wait, m });
+    const out = new THREE.Vector3(x * S - from.x, 0, y * S - from.z).normalize();
+    window.setTimeout(() => {
+      this.puff(from.x + out.x * 0.5, from.y, from.z + out.z * 0.5, 0xffc070, 2.6, 0.16, 0, 0, 1, true);
+      for (let k = 0; k < 2; k++) this.puff(from.x + out.x * (1 + k * 1.3), from.y + 0.1 + k * 0.2, from.z + out.z * (1 + k * 1.3), 0xe4dfd6, 1.7 + k * 0.8, 2.6 + k * 0.5, 0.5, 0.45, 0.75);
+    }, wait * 1000);
   }
 
   private tickShots(dt: number, t: number, sea: SeaState, host: LifeHost): void {
