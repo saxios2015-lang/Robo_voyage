@@ -19,7 +19,7 @@ export const TREAT_BAG = { treats: 6, price: 3 };
 export const GEAR: GearData[] = [
   { id: 'hooks', name: 'Iron hooks', price: 12, blurb: 'Barbed, so fewer bites slip off: some empty casts get another chance at a fish.' },
   { id: 'line', name: 'Tarred hemp line', price: 20, blurb: 'Strong line: more time before a fish breaks it, and you reel in faster.' },
-  { id: 'hammer', name: 'Hammer and nails', price: 15, blurb: 'Mend the hull yourself at sea: stop rowing and hold F for 2 seconds to patch a plank. As often as you need.' },
+  { id: 'hammer', name: 'Hammer and nails', price: 15, blurb: 'Mend the hull yourself at sea: stop rowing and hold F (or PATCH) for 2 seconds to patch a plank. As often as you need.' },
   { id: 'fishbox', name: 'Fish box', price: 30, blurb: 'A stout lidded box lashed under the thwart: your catch stays aboard when the boat takes a hit at sea.' },
   { id: 'lure', name: 'Feathered lure', price: 35, blurb: 'Out on open water, the big fish come to it: more bass and tuna instead of small fry.' },
   { id: 'harpoon', name: 'Whaler\'s harpoon', price: 40, blurb: 'A barbed iron on a stout line. If a sea serpent rises, row within a long throw and press H to strike it. Three good strikes and the bounty is yours.' },

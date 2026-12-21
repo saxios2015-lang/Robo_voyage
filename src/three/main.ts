@@ -70,6 +70,8 @@ const HOARD_ID = 'crevice-hoard';
 /** A hand in the water can be hauled in from this close (px), holding S for HAUL_TIME seconds. */
 const HAUL_REACH = 55;
 const HAUL_TIME = 3;
+/** What to hold to hammer a patch on. */
+const PATCH_KEY = isTouch ? 'PATCH' : 'F';
 
 /**
  * The big ships (grade 6 and up) sail: the wind drives them, a wheel steers them, and the
@@ -199,6 +201,9 @@ class Game {
   private enc!: Encounters;
   private encHost!: EncounterHost;
   private harpoonBtn: HTMLElement | null = null;
+  private patchBtn: HTMLElement | null = null;
+  /** The weather's own exposure, that a lightning flash fades back to. */
+  private exposure = 0.62;
   /** Pods of gulls over a big fish feeding at the surface. */
   private gulls = new Gulls();
   private rain = rainDrops();
@@ -750,7 +755,7 @@ class Game {
     this.state = 'sailing';
     const ship = shipByGrade(this.save.shipGrade);
     if (this.hull < this.maxHull) {
-      const fix = this.save.gear.includes('hammer') ? 'Hold F to hammer a patch on' : 'A hammer from the tackle shop would mend it';
+      const fix = this.save.gear.includes('hammer') ? `Hold ${PATCH_KEY} to hammer a patch on` : 'A hammer from the tackle shop would mend it';
       window.setTimeout(() => this.state === 'sailing' && this.hud.showBanner(`Your hull is still damaged (${this.hull}/${this.maxHull}). ${fix}`, 3200), this.leg.wreck ? 4000 : 600);
     }
     if (this.sulkers.length) {
@@ -892,13 +897,13 @@ class Game {
     this.hammering = true;
     this.hammerT = 0;
     this.hammerTick = 0;
-    this.hud.showBanner('Hammering... hold F for 2 seconds', 1600);
+    this.hud.showBanner(`Hammering... hold ${PATCH_KEY} for 2 seconds`, 1600);
   }
 
   private stopHammer(done: boolean): void {
     if (!this.hammering) return;
     this.hammering = false;
-    if (!done && this.hammerT > 0.5) this.hud.showBanner('Patch not finished. Hold F for the full 2 seconds', 1800);
+    if (!done && this.hammerT > 0.5) this.hud.showBanner(`Patch not finished. Hold ${PATCH_KEY} for the full 2 seconds`, 1800);
     this.hammerT = 0;
   }
 
@@ -915,7 +920,7 @@ class Game {
     }
     if (this.hammerT >= 2) {
       this.hull = Math.min(this.maxHull, this.hull + 1);
-      this.hud.showBanner(`Plank patched! Hull ${this.hull}/${this.maxHull}${this.hull < this.maxHull ? '. Keep holding F for another' : ''}`, 2200);
+      this.hud.showBanner(`Plank patched! Hull ${this.hull}/${this.maxHull}${this.hull < this.maxHull ? `. Keep holding ${PATCH_KEY} for another` : ''}`, 2200);
       this.hammerT = 0;
       if (this.hull >= this.maxHull) this.stopHammer(true);
     }
@@ -2018,6 +2023,8 @@ class Game {
     const bz = (this.pos.y - Math.cos(this.heading) * 10) * S - this.leg.island.y * S;
     const ch = this.isle.map[Math.floor(bz / ISLE_TILE)]?.[Math.floor(bx / ISLE_TILE)];
     if (!ch || ch === '~') return;
+    // A line still out would follow you ashore.
+    this.fishing?.packUp();
     this.state = 'landing';
     this.vel.multiplyScalar(0.3);
     this.save = loadSave() ?? this.save;
@@ -2365,6 +2372,7 @@ class Game {
   }
 
   private tickEncounters(dt: number): void {
+    this.tickPatchButton();
     this.tickTrip();
     this.enc.tick(dt, this.elapsed, this.sea, this.encHost, 1 - daylight().day, this.fogAmt);
     // A HARPOON button on touch screens while a serpent is up.
@@ -2375,6 +2383,19 @@ class Game {
     } else if (!want && this.harpoonBtn) {
       this.harpoonBtn.remove();
       this.harpoonBtn = null;
+    }
+  }
+
+  /** A PATCH button on touch screens (F on a keyboard) while the hull is hurt and you own the hammer. */
+  private tickPatchButton(): void {
+    const want = isTouch && this.state === 'sailing' && !this.fishing && this.hull < this.maxHull && this.save.gear.includes('hammer');
+    if (want && !this.patchBtn) {
+      this.patchBtn = keyButton('KeyF', 'PATCH', 'patchb');
+      document.getElementById('hud')?.append(this.patchBtn);
+    } else if (!want && this.patchBtn) {
+      this.patchBtn.remove();
+      this.patchBtn = null;
+      this.stopHammer(true);
     }
   }
 
@@ -2626,7 +2647,8 @@ class Game {
     const ashy = !!this.leg?.ash && !this.storm && !chill;
     // Warm southern water: a hot white sun and a bright blue-green sea.
     const warm = !!this.leg?.warm && !this.storm && !chill && !ashy;
-    this.renderer.toneMappingExposure = this.storm ? 0.42 : chill ? 0.58 : ashy ? 0.56 : warm ? 0.66 : 0.62;
+    this.exposure = this.storm ? 0.42 : chill ? 0.58 : ashy ? 0.56 : warm ? 0.66 : 0.62;
+    this.renderer.toneMappingExposure = this.exposure;
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(this.storm ? 0x5d6b78 : chill ? 0xb8c6cf : ashy ? 0x9a8068 : HORIZON);
     fog.near = this.storm ? 90 : chill ? 140 : ashy ? 130 : 180;
@@ -2710,7 +2732,7 @@ class Game {
     }
     if (!this.storm && this.flash > 0) {
       this.flash = Math.max(0, this.flash - dt * 3);
-      this.renderer.toneMappingExposure = 0.62 + this.flash * 0.6;
+      this.renderer.toneMappingExposure = this.exposure + this.flash * 0.6;
     }
     // Squid tentacles curl up around the boat while it holds on.
     if (this.grab) {

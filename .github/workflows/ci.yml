@@ -16,3 +16,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # Start the game in a browser: a crash on load passes the type check and the build.
+      - run: npm run smoke

@@ -3,7 +3,7 @@ import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
 import { BAIT_POT, GEAR, TREAT_BAG } from '../data/tackle';
-import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue } from '../data/ships';
+import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue, type ShipData } from '../data/ships';
 import { crewById, type CrewData, type CrewStat } from '../data/crew';
 import { CHATTER, RUMOURS } from '../data/rumours';
 import { START_MORALE, adjustMorale, crewLanding, moodWord, moraleOf } from '../systems/crewlife';
@@ -164,6 +164,8 @@ export class IslandMode {
   private camYaw = 0;
   private hud: HTMLDivElement;
   private active = false;
+  /** Messages still to come after landing, dropped if you leave first. */
+  private landingTimers: number[] = [];
   private raycaster = new THREE.Raycaster();
   private pops: { el: HTMLDivElement; pos: THREE.Vector3; life: number }[] = [];
   private chest: { mesh: THREE.Group; life: number } | null = null;
@@ -292,22 +294,24 @@ export class IslandMode {
       if (wages) {
         this.placeBoat();
         this.refreshHud();
-        window.setTimeout(() => this.say.say(wages, 4200), 1200);
+        this.landingTimers.push(window.setTimeout(() => this.say.say(wages, 4200), 1200));
       }
       const a = this.q('.arrive');
       a.textContent = `You reached ${isle.name}`;
       a.classList.add('show');
       window.setTimeout(() => a.classList.remove('show'), 3200);
       const mapped = this.spots().find((sp) => sp.needsMap && !this.save.dug.includes(sp.id));
-      window.setTimeout(
-        () =>
-          this.say.say(
-            mapped
-              ? 'Your torn map marks an <b>X</b> on this island. Find it in the sand and hold <b>E</b> to dig.'
-              : 'Look for a cracked <b>X</b> in the sand and hold <b>E</b> to dig. People here have work and wares too.',
-            5200,
-          ),
-        3600,
+      this.landingTimers.push(
+        window.setTimeout(
+          () =>
+            this.say.say(
+              mapped
+                ? 'Your torn map marks an <b>X</b> on this island. Find it in the sand and hold <b>E</b> to dig.'
+                : 'Look for a cracked <b>X</b> in the sand and hold <b>E</b> to dig. People here have work and wares too.',
+              5200,
+            ),
+          3600,
+        ),
       );
     }
   }
@@ -323,6 +327,8 @@ export class IslandMode {
 
   leave(): void {
     this.active = false;
+    for (const t of this.landingTimers) clearTimeout(t);
+    this.landingTimers = [];
     this.hud.style.display = 'none';
     this.prompt.hide();
     this.say.hide();
@@ -1008,7 +1014,7 @@ export class IslandMode {
       if (hit) this.moveTarget = new THREE.Vector2(hit.point.x - this.world!.position.x, hit.point.z - this.world!.position.z);
     });
     this.prompt.onClick = () => {
-      const it = this.nearest('E') ?? this.nearest('J');
+      const it = this.nearestAny();
       if (!it) return;
       if (it.hold) this.holdingPointer = true;
       else it.act();
@@ -1107,9 +1113,24 @@ export class IslandMode {
     return true;
   }
 
-  /** The closest thing to use with this key. People and the boat win over digging. */
+  /**
+   * What the prompt offers. Any sand can be dug, so plain digging gives way to fishing at
+   * the water's edge (on a phone the prompt is the only way to cast from the beach).
+   */
+  private nearestAny(): Interactable | null {
+    const e = this.nearest('E');
+    if (e && (!e.hold || this.onDigSpot())) return e;
+    return this.nearest('J') ?? e;
+  }
+
+  /**
+   * The closest thing to use with this key. People and the boat win over digging, except
+   * right on a treasure spot: townsfolk who stop to look at you mustn't block the dig.
+   */
   private nearest(key: 'E' | 'J'): Interactable | null {
     const list = this.interactables().filter((it) => it.key === key);
+    const dig = list.find((it) => it.hold);
+    if (dig && this.onDigSpot()) return dig;
     let best: Interactable | null = null;
     let bestD = 4.2;
     for (const it of list) {
@@ -1120,7 +1141,7 @@ export class IslandMode {
         best = it;
       }
     }
-    return best ?? list.find((it) => it.hold) ?? null;
+    return best ?? dig ?? null;
   }
 
   private onDigSpot(): boolean {
@@ -1475,7 +1496,7 @@ export class IslandMode {
       {
         title: 'Ask about fishing',
         detail: 'Where are the fish?',
-        pick: () => 'Stand on the dock or at the water’s edge and press J. At sea, stop rowing and press J. Rarer fish live out in open water.',
+        pick: () => 'Stand on the dock or at the water’s edge and press J (or tap the prompt). At sea, stop rowing and press J (or FISH). Rarer fish live out in open water.',
       },
       ...this.clamQuest(),
       ...this.contestItems(),
@@ -1661,11 +1682,12 @@ export class IslandMode {
             this.save.coin -= ship.price;
             audio.sfx('coin');
             this.save.owned = [...owned, ship.grade];
-            this.layUp(ship.grade);
-            this.save.shipPaid = ship.price;
+            const why = this.tooSmall(ship);
+            if (!why) this.layUp(ship.grade);
             writeSave(this.save);
             this.placeBoat();
             this.refreshHud();
+            if (why) return `She's yours, and waits on the beach. You still sail the ${cur.name}.${why}`;
             return `She's yours. The ${ship.name} is on the beach, and your old boat is drawn up beside her. The barkeep knows sailors who want a seat.`;
           },
         });
@@ -1709,6 +1731,14 @@ export class IslandMode {
     this.save.hulls = hulls;
   }
 
+  /** Why this boat can't take your crew and catch as they are, or '' if she can. */
+  private tooSmall(ship: ShipData): string {
+    const berths = ship.seats - 1;
+    if (this.save.crew.length > berths) return ` Only ${berths} seat${berths === 1 ? '' : 's'} for crew: let some go at the tavern first.`;
+    if (this.save.hold.length > ship.hold) return ` Her hold takes ${ship.hold} fish: sell some first.`;
+    return '';
+  }
+
   /** Choose which of your boats to sail (stefanos). */
   private openFleet(): void {
     this.openMenu('Your boats', this.owned().length > 1 ? 'Pick the one to sail. The others wait on the beach.' : 'You own one boat. Buy another at the shipwright and keep both.', () => {
@@ -1719,17 +1749,11 @@ export class IslandMode {
           const ship = shipByGrade(grade);
           const sailing = grade === this.save.shipGrade;
           const planks = sailing ? (this.save.hull ?? ship.hull) : (this.save.hulls?.[grade] ?? ship.hull);
-          const tooFewSeats = this.save.crew.length > ship.seats - 1;
-          const tooSmallHold = this.save.hold.length > ship.hold;
-          const why = tooFewSeats
-            ? ` Only ${ship.seats - 1} seat${ship.seats - 1 === 1 ? '' : 's'} for crew: let some go at the tavern first.`
-            : tooSmallHold
-              ? ` Her hold takes ${ship.hold} fish: sell some first.`
-              : '';
+          const why = this.tooSmall(ship);
           return {
             title: sailing ? `${ship.name} (sailing her)` : `Sail the ${ship.name}`,
             detail: `${ship.seats} seat${ship.seats > 1 ? 's' : ''} · hold ${ship.hold} fish · hull ${planks}/${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}.${why}`,
-            disabled: sailing || tooFewSeats || tooSmallHold,
+            disabled: sailing || !!why,
             pick: () => {
               this.layUp(grade);
               audio.sfx('select');
@@ -2318,10 +2342,11 @@ export class IslandMode {
     this.tickPastimes(t);
 
     // Digging: hold E (or hold the prompt) on sand or grass.
-    const near = busy ? null : this.nearest('E') ?? this.nearest('J');
+    const near = busy ? null : this.nearestAny();
+    const dig = busy ? null : this.nearest('E');
     const holding = this.keys.has('KeyE') || this.holdingPointer;
     let digging = false;
-    if (!busy && near?.hold && holding) {
+    if (!busy && dig?.hold && holding) {
       const key = `${Math.floor(this.heroPos.x / T)},${Math.floor(this.heroPos.y / T)}`;
       if (key !== this.digKey) this.digT = 0;
       this.digKey = key;
@@ -2331,7 +2356,7 @@ export class IslandMode {
       if (this.digT >= DIG_TIME) {
         this.digT = 0;
         this.holdingPointer = false;
-        near.act();
+        dig.act();
       }
     } else this.digT = 0;
 
