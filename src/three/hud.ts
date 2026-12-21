@@ -49,7 +49,7 @@ const CSS = `
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9vh 0 10vh; box-sizing: border-box; gap: 14px; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #fff; text-align: center; background: linear-gradient(rgba(5,15,25,0.45), rgba(5,15,25,0) 35%, rgba(5,15,25,0) 65%, rgba(5,15,25,0.45)); }
 .screen .top, .screen .bottom { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .screen h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 7vw, 76px); font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; color: #fbf6ea; text-shadow: 0 3px 20px rgba(0,0,0,0.5); }
-.screen p { margin: 0; font-size: 16px; font-family: Georgia, serif; font-style: italic; text-shadow: 0 1px 8px rgba(0,0,0,0.6); }
+.screen p { margin: 0; padding: 0 16px; font-size: 16px; font-family: Georgia, serif; font-style: italic; text-shadow: 0 1px 8px rgba(0,0,0,0.6); }
 .screen button { pointer-events: auto; font: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: #fff; background: rgba(12,20,30,0.45); border: 1px solid rgba(255,255,255,0.55); border-radius: 4px; padding: 12px 34px; cursor: pointer; backdrop-filter: blur(6px); transition: background 0.2s; }
 .screen button:hover { background: rgba(255,255,255,0.18); }
 .screen .story { max-width: 620px; padding: 0 24px; font-size: 17px; line-height: 1.55; }
@@ -101,6 +101,7 @@ const MORE_KEYS: Keys = [
   ['T', '', 'Give Penny a treat'],
   ['M', '', 'Sound on / off'],
   ['V', '', 'Frame rate'],
+  ['Esc', '', 'Menu: save, exit'],
 ];
 const BOAT_KEYS: Keys = [['A', '&larr;', 'Left oar'], ['D', '&rarr;', 'Right oar'], ['Shift', '', 'Tap to burst (2x)'], ...MORE_KEYS];
 const shipKeys = (guns: boolean): Keys => [
@@ -156,7 +157,7 @@ export class Hud {
       <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div><div class="oar b">BURST</div>
     `;
     // Fishing and throwing back are keys on a keyboard; on a phone they get buttons.
-    this.root.append(keyButton('KeyJ', 'FISH', 'fishb'), keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyT', 'TREAT', 'treatb'), keyButton('KeyW', 'SAILS', 'sailb'), keyButton('KeyG', 'FIRE', 'fireb'));
+    this.root.append(keyButton('KeyJ', 'FISH', 'fishb'), keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyT', 'TREAT', 'treatb'), keyButton('KeyW', 'SAILS', 'sailb'), keyButton('KeyG', 'FIRE', 'fireb'), keyButton('Escape', 'MENU', 'menub'));
     document.body.append(this.root);
     installMobile();
     const q = (s: string) => this.root.querySelector(s) as HTMLElement;

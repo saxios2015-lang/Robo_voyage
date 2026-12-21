@@ -19,7 +19,7 @@ Then open the address Vite prints (usually http://localhost:5173).
 | --- | --- |
 | A / D or Left / Right | Pull the left or right oar. Alternate at a steady beat to row fast. Tap one side only to turn that way. Mashing is slow. |
 | Tap the left or right half of the screen | Same, on touch screens |
-| Esc | Back to the title |
+| Esc (MENU on a phone) | Menu: save, save online, exit to the title |
 
 | On an island | |
 | --- | --- |
@@ -33,8 +33,8 @@ Then open the address Vite prints (usually http://localhost:5173).
 - **Hazards** from the spec's leg 1: a side current, a big wave (turn the bow into it, side-on capsizes you), a whirlpool ringed by rocks, a current pushing back, and random swells.
 - **Hull** (planks, top left) and **tilt** (yellow bar). Capsizing or sinking washes you back to the start and costs 20 percent of your coin.
 - **Gull Rock**: landing saves silently. Walk the island, dig at the cracked X and find two more hidden spots (watch for a glint). Treasure totals 150 coin. The fisher and the shipwright are there but their shops are for the next build.
-- **Save**: progress is kept in the browser's localStorage. The title screen offers Continue.
-- **Online save**: **Save online** on the title screen takes a name and hands out a 4-digit number. Typing both under **Load my game** on another device carries the voyage on there. No password or email.
+- **Save**: progress is kept in the browser's localStorage. Landing saves by itself, and **Save game** or **Save and exit** in the Esc menu also keeps your place at sea. The title screen offers Continue.
+- **Online save**: **Save online** in the Esc menu takes a name and hands out a 4-digit number. Typing both under **Load my game** on another device's title screen carries the voyage on there. No password or email.
 
 ## Online saves
 

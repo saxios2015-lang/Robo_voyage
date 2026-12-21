@@ -11,6 +11,25 @@ import { freshJournal, type Journal } from './journal';
 
 const KEY = 'rowboat-voyage-save-v1';
 
+/** Where a save made on the water puts you back. */
+export interface SeaSpot {
+  leg: number;
+  x: number;
+  y: number;
+  heading: number;
+  sails: boolean;
+  /** Rowed out from the leg's island rather than crossing to it: to fish, on the treasure quest, or on an excursion. */
+  outing?: 'fish' | 'quest' | 'trip';
+  /** The excursion's id. */
+  trip?: string;
+  /** Quest or excursion: heading home again. */
+  home?: boolean;
+  /** Chance encounters still to come on this crossing. */
+  omens?: Omens;
+  /** A letter in a bottle still adrift. */
+  letter?: { x: number; y: number };
+}
+
 export interface SaveData {
   /** Last island reached; 0 means still at the starting harbour. */
   islandReached: number;
@@ -65,6 +84,8 @@ export interface SaveData {
   rickyTab?: boolean;
   /** Coin given to Ricky the beggar, for his complaints to keep count. */
   rickyGiven?: number;
+  /** Saved at sea: Continue goes back here instead of to the island. Gone once you land or sink. */
+  sea?: SeaSpot;
   /** Set once the hands lost to the old morale walk-offs have been given back (see restoreLostCrew). */
   crewRestored?: boolean;
   /** One-time coin gifts already paid into this save (see COIN_GRANTS). */

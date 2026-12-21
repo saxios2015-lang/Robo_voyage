@@ -9,6 +9,7 @@ import { CHATTER, RUMOURS } from '../data/rumours';
 import { START_MORALE, adjustMorale, crewLanding, moodWord, moraleOf } from '../systems/crewlife';
 import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
+import { gameMenu } from './gamemenu';
 import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
@@ -256,7 +257,7 @@ export class IslandMode {
         ['T', '', 'Give Penny a treat: she sniffs out buried things'],
         ['M', '', 'Sound on / off'],
         ['V', '', 'Frame rate'],
-        ['Esc', '', 'Menu'],
+        ['Esc', '', 'Menu: save, exit'],
       ])}
       <div class="arrive"></div>`;
     this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyP', 'BALL', 'ballb'), keyButton('KeyT', 'TREAT', 'treatb'));
@@ -2051,25 +2052,18 @@ export class IslandMode {
   }
 
   private openPause(): void {
-    this.openMenu('Paused', this.isle.name, () => [
-      { title: 'Back to the island', pick: () => 'close' },
-      {
-        title: "Captain's log",
-        detail: 'Your catches, close calls, letters and the islands you have found. L at any time.',
-        pick: () => {
-          window.setTimeout(() => openJournal(loadSave() ?? this.save), 50);
-          return 'close';
+    this.openMenu('Paused', this.isle.name,
+      gameMenu({
+        back: 'Back to the island',
+        keeps: `Keeps everything you have, here at ${this.isle.name}.`,
+        save: () => {
+          writeSave(this.save);
+          return null;
         },
-      },
-      {
-        title: 'Title screen',
-        detail: 'Your progress is saved.',
-        pick: () => {
-          window.setTimeout(() => this.hooks.title(), 50);
-          return 'close';
-        },
-      },
-    ]);
+        log: () => openJournal(loadSave() ?? this.save),
+        exit: () => this.hooks.title(),
+      }),
+    );
   }
 
   // ---------------------------------------------------------------- digging
