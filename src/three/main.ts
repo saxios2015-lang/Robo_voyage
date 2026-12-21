@@ -89,7 +89,7 @@ const SAIL = {
   tapTurn: 0.45,
   /** Holding a side longer than this (s) puts the wheel over. */
   hold: 0.16,
-  turn: { 6: 0.72, 7: 0.64, 8: 0.6, 9: 0.52 } as Record<number, number>,
+  turn: { 6: 0.72, 7: 0.64, 8: 0.6, 9: 0.52, 10: 0.46 } as Record<number, number>,
   /** Seconds to load a broadside; every gunner saves GUNNER of them, down to the floor. */
   reload: 9.5,
   gunner: 1.3,

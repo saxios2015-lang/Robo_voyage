@@ -5,11 +5,14 @@ import type { Pose } from './people';
 import type { CrewStat } from '../data/crew';
 import type { Side } from './boat';
 
-// The four big sailing ships (grades 6-9), each with her own shape and colours:
-//   Cog         honey oak, one great blue-and-white sail, open fighting castles.
-//   Hulk        round and green, curling up at both ends, cargo on deck, a pair of guns a side.
+// The five big sailing ships (grades 6-10), each with her own shape and colours:
+//   Hulk        round and green, two masts, curling up at both ends, cargo on deck.
+//   Cog         bigger, honey oak, one towering blue-and-white sail, open fighting castles, two guns a side.
+//               (stefanos had these two swap places.)
 //   Carrack     red and gold, three masts, a lateen mizzen, high castles, a carved stern.
-//   Great ship  black, crimson and gold: four masts, three-tier stern, eight guns a side, lion at the bow.
+//   Royal carrack  black, crimson and gold: four masts, three-tier stern, eight guns a side, lion at the bow.
+//   Great ship  ivory, purple and gold: a floating castle. Four-tier stern, three-tier forecastle, turrets
+//               at the corners, three sails on the mainmast, twelve guns a side.
 // All of them are steered from a wheel on the sterncastle and carry long sweeps (big oars)
 // worked from ports in the hull. Faces -Z like the small boats; the sea lies at y = WL.
 
@@ -24,6 +27,8 @@ interface MastPlan {
   drop?: number;
   /** A second, smaller sail above the first. */
   topsail?: boolean;
+  /** A third, topmost sail above the topsail. */
+  topgallant?: boolean;
   /** Triangular sail on a slanting yard. */
   lateen?: number;
   top?: boolean;
@@ -56,12 +61,16 @@ interface ShipPlan {
   guns: number;
   sweeps: number;
   lanterns: number;
-  sail: 'cog' | 'hulk' | 'carrack' | 'great';
+  sail: 'striped' | 'sun' | 'carrack' | 'royal' | 'great';
   flag: string;
   trim: 'iron' | 'gold';
   cargo?: boolean;
   shields?: boolean;
   lion?: boolean;
+  /** Castle walls painted with a row of gilt arches. */
+  arcade?: boolean;
+  /** Round gilded turrets with pointed roofs at the corners of both castles. */
+  turrets?: boolean;
   /** Chase camera: back, up, off to starboard, and how far ahead and how high it looks. */
   camera: { back: number; up: number; side: number; ahead: number; lookUp: number };
   /** Half-length used for hitting rocks: kinder than her true size. */
@@ -70,21 +79,21 @@ interface ShipPlan {
 
 const PLANS: Record<number, ShipPlan> = {
   6: {
-    length: 12.4, beam: 4.0, freeboard: 1.05, draft: 0.9, bulwark: 0.75, bowRise: 0.75, sternRise: 0.35, rake: 1.1, transom: 0.62,
-    paint: '#8a5a30', castle: '#96683c',
-    frieze: (c) => { band(c, '#2f56a0'); stripes(c, '#e9dfc6', 8, 0.5); },
-    stern: [{ t: 0.74, h: 1.7, over: 0.5 }], fore: { t: 0.17, lift: 1.25, h: 0.35, over: 0.5, tiers: 1 }, crenels: true,
-    masts: [{ z: -0.9, h: 12.5, yard: 7.8, drop: 0.6, top: true }], bowsprit: 2.4,
-    guns: 0, sweeps: 3, lanterns: 1, sail: 'cog', flag: '#2f56a0', trim: 'iron',
+    length: 12.4, beam: 4.4, freeboard: 1.1, draft: 0.9, bulwark: 0.8, bowRise: 1.4, sternRise: 0.75, rake: 2, transom: 0.55,
+    paint: '#3d4a2c', castle: '#7a5734',
+    frieze: (c) => { band(c, '#2c6b3c'); diamonds(c, '#e2b84a'); },
+    stern: [{ t: 0.76, h: 1.95, over: 0.55 }], fore: { t: 0.16, lift: 0.15, h: 1.2, over: 0.5, tiers: 1 }, crenels: false,
+    masts: [{ z: -3.35, h: 8, yard: 3.9, drop: 0.5 }, { z: 0.25, h: 11.8, yard: 7, drop: 0.58, top: true }], bowsprit: 2.6,
+    guns: 0, sweeps: 3, lanterns: 1, sail: 'sun', flag: '#2c6b3c', trim: 'iron', cargo: true,
     camera: { back: 20.5, up: 11, side: 6.5, ahead: 9, lookUp: 3.2 }, hitLength: 11.3,
   },
   7: {
-    length: 14.8, beam: 5.2, freeboard: 1.3, draft: 1.05, bulwark: 0.95, bowRise: 1.7, sternRise: 0.9, rake: 2.4, transom: 0.55,
-    paint: '#3d4a2c', castle: '#7a5734',
-    frieze: (c) => { band(c, '#2c6b3c'); diamonds(c, '#e2b84a'); },
-    stern: [{ t: 0.76, h: 2.3, over: 0.7 }], fore: { t: 0.16, lift: 0.2, h: 1.5, over: 0.6, tiers: 1 }, crenels: false,
-    masts: [{ z: -4.0, h: 9.5, yard: 4.6, drop: 0.5 }, { z: 0.3, h: 14, yard: 8.4, drop: 0.58, top: true }], bowsprit: 3.2,
-    guns: 2, sweeps: 4, lanterns: 2, sail: 'hulk', flag: '#2c6b3c', trim: 'iron', cargo: true,
+    length: 14.8, beam: 5.2, freeboard: 1.4, draft: 1.05, bulwark: 0.95, bowRise: 0.95, sternRise: 0.45, rake: 1.3, transom: 0.64,
+    paint: '#8a5a30', castle: '#96683c',
+    frieze: (c) => { band(c, '#2f56a0'); stripes(c, '#e9dfc6', 8, 0.5); },
+    stern: [{ t: 0.72, h: 2.2, over: 0.7 }], fore: { t: 0.18, lift: 1.55, h: 0.4, over: 0.7, tiers: 1 }, crenels: true,
+    masts: [{ z: -1, h: 15.6, yard: 9.8, drop: 0.6, top: true }], bowsprit: 3,
+    guns: 2, sweeps: 4, lanterns: 2, sail: 'striped', flag: '#2f56a0', trim: 'iron',
     camera: { back: 24, up: 12.8, side: 7.5, ahead: 10, lookUp: 3.8 }, hitLength: 13,
   },
   8: {
@@ -102,8 +111,23 @@ const PLANS: Record<number, ShipPlan> = {
     frieze: (c) => { band(c, '#8e1a22'); crowns(c, '#f0c456'); },
     stern: [{ t: 0.62, h: 2.2, over: 0.5 }, { t: 0.74, h: 1.9, over: 0.9 }, { t: 0.86, h: 1.6, over: 1.4 }], fore: { t: 0.2, lift: 0.1, h: 2.1, over: 2.0, tiers: 2 }, crenels: false,
     masts: [{ z: -7.4, h: 15, yard: 7.4, drop: 0.45, topsail: true, top: true }, { z: -1.4, h: 21.5, yard: 11.5, drop: 0.42, topsail: true, top: true }, { z: 4.6, h: 15.5, lateen: 9.5, top: true }, { z: 8.6, h: 12.5, lateen: 6.5 }], bowsprit: 6.5,
-    guns: 8, sweeps: 6, lanterns: 3, sail: 'great', flag: '#a01a26', trim: 'gold', shields: true, lion: true,
+    guns: 8, sweeps: 6, lanterns: 3, sail: 'royal', flag: '#a01a26', trim: 'gold', shields: true, lion: true,
     camera: { back: 40, up: 20.5, side: 13.5, ahead: 13, lookUp: 5.4 }, hitLength: 16.8,
+  },
+  10: {
+    length: 32, beam: 9.4, freeboard: 2.7, draft: 1.7, bulwark: 1.25, bowRise: 1.6, sternRise: 0.8, rake: 3.4, transom: 0.74,
+    paint: '#3a2417', castle: '#d2c19a',
+    frieze: (c) => { band(c, '#4d2468'); crowns(c, '#f4cb5c'); },
+    stern: [{ t: 0.64, h: 2.5, over: 0.6 }, { t: 0.74, h: 2.2, over: 1.1 }, { t: 0.83, h: 1.9, over: 1.6 }, { t: 0.9, h: 1.7, over: 2.1 }],
+    fore: { t: 0.2, lift: 0.15, h: 2.5, over: 2.4, tiers: 3 }, crenels: false,
+    masts: [
+      { z: -10, h: 24, yard: 10.5, drop: 0.31, topsail: true, top: true },
+      { z: -2, h: 31, yard: 15.5, drop: 0.4, topsail: true, topgallant: true, top: true },
+      { z: 5.4, h: 21.5, yard: 9.6, drop: 0.36, topsail: true, top: true },
+      { z: 10.6, h: 17, lateen: 9, top: true },
+    ], bowsprit: 8.5,
+    guns: 12, sweeps: 8, lanterns: 3, sail: 'great', flag: '#4d2468', trim: 'gold', shields: true, lion: true, turrets: true, arcade: true,
+    camera: { back: 53, up: 27, side: 17.5, ahead: 17, lookUp: 7.4 }, hitLength: 19.5,
   },
 };
 
@@ -197,16 +221,49 @@ function friezeTexture(p: ShipPlan): THREE.CanvasTexture {
   });
 }
 
+/** Castle walls painted like a palace: pointed gilt arches over the planks, in her own colour. */
+function arcadeTexture(p: ShipPlan): THREE.CanvasTexture {
+  return painted(`arcade-${p.sail}`, 512, 512, (c) => {
+    c.drawImage(paintedTexture(p.castle).image as HTMLCanvasElement, 0, 0, 512, 512);
+    const arch = (x: number, w: number, top: number, foot: number) => {
+      c.beginPath();
+      c.moveTo(x - w, foot);
+      c.lineTo(x - w, top + 90);
+      c.quadraticCurveTo(x - w, top + 30, x, top);
+      c.quadraticCurveTo(x + w, top + 30, x + w, top + 90);
+      c.lineTo(x + w, foot);
+      c.closePath();
+      c.fill();
+    };
+    for (let i = 0; i < 4; i++) {
+      const x = 64 + i * 128;
+      c.fillStyle = '#c99a3a';
+      arch(x, 48, 138, 432);
+      c.fillStyle = i % 2 ? '#20160f' : p.flag;
+      arch(x, 36, 162, 420);
+      c.fillStyle = '#d9ae4c';
+      if (i % 2) {
+        c.fillRect(x - 3, 170, 6, 250);
+        c.fillRect(x - 36, 300, 72, 6);
+      } else crown(c, x, 318, 46);
+    }
+    c.fillStyle = p.flag;
+    c.fillRect(0, 456, 512, 56);
+    c.fillStyle = '#c99a3a';
+    c.fillRect(0, 446, 512, 10);
+  });
+}
+
 /** Each ship's own painted sailcloth. */
 function sailTexture(kind: ShipPlan['sail'], topsail = false): THREE.CanvasTexture {
   return painted(`sail-${kind}-${topsail}`, 512, 512, (c) => {
     c.drawImage(sailCloth('', 'ship').image as HTMLCanvasElement, 0, 0, 512, 512);
     // Paint soaks into the cloth: multiply keeps the weave and seams.
     c.globalCompositeOperation = 'multiply';
-    if (kind === 'cog') {
+    if (kind === 'striped') {
       c.fillStyle = '#5f83c8';
       for (let i = 0; i < 7; i += 2) c.fillRect((i * 512) / 7, 0, 512 / 7, 512);
-    } else if (kind === 'hulk') {
+    } else if (kind === 'sun') {
       c.fillStyle = '#78a870';
       c.fillRect(0, 0, 256, 256);
       c.fillRect(256, 256, 256, 256);
@@ -238,6 +295,10 @@ function sailTexture(kind: ShipPlan['sail'], topsail = false): THREE.CanvasTextu
         c.fill();
         c.restore();
       }
+    } else if (kind === 'great') {
+      // Royal purple.
+      c.fillStyle = '#7d4aa6';
+      c.fillRect(0, 0, 512, 512);
     } else {
       // Quartered crimson and royal blue.
       for (const [x, y, col] of [[0, 0, '#b8323a'], [256, 0, '#4460ac'], [0, 256, '#4460ac'], [256, 256, '#b8323a']] as [number, number, string][]) {
@@ -247,6 +308,25 @@ function sailTexture(kind: ShipPlan['sail'], topsail = false): THREE.CanvasTextu
     }
     c.globalCompositeOperation = 'source-over';
     if (kind === 'great') {
+      // A golden sunburst behind a crown, with a broad gold border.
+      c.strokeStyle = '#e8b848';
+      c.lineWidth = 16;
+      c.strokeRect(26, 26, 460, 460);
+      c.fillStyle = '#e8b848';
+      c.beginPath();
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const r = i % 2 ? 118 : i % 4 ? 168 : 200;
+        c.lineTo(256 + Math.cos(a) * r, 256 + Math.sin(a) * r);
+      }
+      c.fill();
+      c.fillStyle = '#5a2f7c';
+      c.beginPath();
+      c.arc(256, 256, 104, 0, 7);
+      c.fill();
+      c.fillStyle = '#e8b848';
+      crown(c, 256, 262, 124);
+    } else if (kind === 'royal') {
       c.fillStyle = '#e8b848';
       c.fillRect(250, 0, 12, 512);
       c.fillRect(0, 250, 512, 12);
@@ -277,7 +357,7 @@ function galleryTexture(p: ShipPlan, tier: number, glow: boolean): THREE.CanvasT
     } else {
       c.drawImage(paintedTexture(p.castle).image as HTMLCanvasElement, 0, 0, 512, 192);
     }
-    const n = p.sail === 'cog' ? 2 : p.sail === 'hulk' ? 3 : p.sail === 'carrack' ? 5 : 6;
+    const n = p.sail === 'striped' ? 2 : p.sail === 'sun' ? 3 : p.sail === 'carrack' ? 5 : p.sail === 'royal' ? 6 : 7;
     const step = 512 / n;
     const ww = step * (gold ? 0.56 : 0.34);
     const trim = gold ? '#dcae45' : '#4a3018';
@@ -340,13 +420,13 @@ function flagTexture(p: ShipPlan): THREE.CanvasTexture {
   return painted(`flag-${p.sail}`, 256, 160, (c) => {
     c.fillStyle = p.flag;
     c.fillRect(0, 0, 256, 160);
-    c.fillStyle = p.sail === 'cog' ? '#efe6d0' : '#edbd4c';
-    if (p.sail === 'great' || p.sail === 'carrack') crown(c, 118, 84, 96);
+    c.fillStyle = p.sail === 'striped' ? '#efe6d0' : '#edbd4c';
+    if (p.trim === 'gold') crown(c, 118, 84, 96);
     else {
       c.fillRect(0, 64, 256, 32);
       c.fillRect(74, 0, 32, 160);
     }
-    if (p.sail !== 'cog') {
+    if (p.sail !== 'striped') {
       c.fillRect(0, 0, 256, 8);
       c.fillRect(0, 152, 256, 8);
     }
@@ -468,7 +548,7 @@ export class ShipModel {
   private spare: Station[] = [];
 
   constructor(readonly grade: number) {
-    const p = (this.plan = PLANS[Math.min(9, Math.max(6, grade))]);
+    const p = (this.plan = PLANS[Math.min(10, Math.max(6, grade))]);
     const parts = new Parts();
     const L = p.length;
     const B = p.beam / 2;
@@ -485,7 +565,7 @@ export class ShipModel {
     const gold = p.trim === 'gold';
     const hullMat = toon(0xffffff, { map: paintedTexture(p.paint), roughness: 0.72, side: THREE.DoubleSide });
     const friezeMat = toon(0xffffff, { map: friezeTexture(p), roughness: 0.62, side: THREE.DoubleSide });
-    const castleMat = toon(0xffffff, { map: paintedTexture(p.castle), roughness: 0.68, side: THREE.DoubleSide });
+    const castleMat = toon(0xffffff, { map: p.arcade ? arcadeTexture(p) : paintedTexture(p.castle), roughness: 0.68, side: THREE.DoubleSide });
     const deckMat = toon(0xffffff, { map: woodTexture('#b08a5a', 12, 'deck'), roughness: 0.75, side: THREE.DoubleSide });
     const timber = toon(0xffffff, { map: woodTexture('#6b4426', 3, 'rail'), roughness: 0.55 });
     const spar = toon(0xffffff, { map: woodTexture('#8a6238', 3, 'spar'), roughness: 0.6 });
@@ -652,9 +732,22 @@ export class ShipModel {
       for (const s of [-1, 1]) parts.add(new THREE.TorusGeometry(topHalf * 0.42, 0.1, 7, 20, Math.PI), trim, [s * topHalf * 0.48, topY + 0.7, topBack + 0.02]);
       parts.add(new THREE.SphereGeometry(0.24, 12, 10), trim, [0, topY + 1.15, topBack + 0.02]);
     }
-    // Lanterns on the taffrail.
     const glass = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa040, emissiveIntensity: 0.7, roughness: 0.3 });
     this.glow.push(glass);
+    // A round turret corbelled out from a castle's corner, with a pointed roof and a gilt ball.
+    const roof = p.turrets ? toon(new THREE.Color(p.flag).getHex(), { roughness: 0.55 }) : trim;
+    const turret = (x: number, z: number, y0: number, y1: number, r: number) => {
+      parts.add(new THREE.ConeGeometry(r, r * 1.6, 14), trim, [x, y0 - r * 0.8, z], [Math.PI, 0, 0]);
+      parts.add(new THREE.CylinderGeometry(r, r, y1 - y0, 14), timber, [x, (y0 + y1) / 2, z]);
+      for (const yy of [y0, (y0 + y1) / 2, y1]) parts.add(new THREE.CylinderGeometry(r * 1.1, r * 1.1, 0.14, 14), trim, [x, yy, z]);
+      parts.add(new THREE.ConeGeometry(r * 1.3, r * 3, 14), roof, [x, y1 + r * 1.5 + 0.07, z]);
+      parts.add(new THREE.SphereGeometry(r * 0.24, 10, 8), trim, [x, y1 + r * 3.1, z]);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        parts.add(new THREE.BoxGeometry(r * 0.3, 0.6, r * 0.3), glass, [x + Math.sin(a) * r * 0.88, y1 - 0.6, z + Math.cos(a) * r * 0.88], [0, a, 0]);
+      }
+    };
+    // Lanterns on the taffrail.
     for (let i = 0; i < p.lanterns; i++) {
       const x = p.lanterns === 1 ? 0 : -topHalf * 0.86 + (i * topHalf * 1.72) / (p.lanterns - 1);
       const big = p.lanterns === 3 && i === 1 ? 1.45 : 1;
@@ -669,6 +762,7 @@ export class ShipModel {
       }
     }
     this.lamp = new THREE.Vector3(0, topY + 2, topBack - 0.6);
+    if (p.turrets) for (const s of [-1, 1]) turret(s * (topHalf + 0.25), topBack - 0.2, topY - 3.2, topY + 1.5, 0.62);
 
     // The forecastle, jutting over the bow.
     {
@@ -690,6 +784,7 @@ export class ShipModel {
           castle(ring(f.over * (i ? 1 : 0.35), 1.02).map(([x, z]) => [x, z + i * 0.6]), ring(f.over * (1 + i * 0.25), 1.05).map(([x, z]) => [x, z + i * 0.6]), fy - (i ? 0 : 0.12), fy + h, false, true);
           fy += h;
         }
+        if (p.turrets) for (const s of [-1, 1]) turret(s * (half(f.t) * 1.05 + 0.1), zAt(f.t) + (f.tiers - 1) * 0.6 - 0.1, fy - 2.6, fy + 1.3, 0.55);
       }
       const bowTop = base + f.lift + f.h;
       const bz = zAt(0) - f.over * 0.6;
@@ -818,7 +913,11 @@ export class ShipModel {
         const drop = m.h * (m.drop ?? 0.5);
         const top = m.topsail ? topY2 - 0.45 : topY2 - 0.5;
         this.square(m.z, top, m.yard, drop, false, spar);
-        if (m.topsail) this.square(m.z, head - 0.5, m.yard * 0.62, head - topY2 - 1.5, true, spar);
+        if (m.topgallant) {
+          const mid = topY2 + (head - topY2) * 0.62;
+          this.square(m.z, mid, m.yard * 0.66, mid - topY2 - 1.3, true, spar);
+          this.square(m.z, head - 0.4, m.yard * 0.42, head - mid - 0.9, true, spar);
+        } else if (m.topsail) this.square(m.z, head - 0.5, m.yard * 0.62, head - topY2 - 1.5, true, spar);
       }
       if (m.lateen) this.lateen(m.z, foot + m.h * 0.62, m.lateen, spar);
       this.streamer([0, head + 0.05, m.z], 2.2 + m.h * 0.16, 0.5 + m.h * 0.012);
@@ -963,7 +1062,7 @@ export class ShipModel {
       (u, v) => lo.clone().lerp(hi, u).multiplyScalar(1 - v).add(lo.clone().lerp(clew, u).multiplyScalar(v)),
       new THREE.Vector3(1, 0, 0),
       len * 0.12,
-      sailCloth(this.plan.sail === 'great' ? 'rgba(150,26,34,0.75)' : 'rgba(170,40,30,0.7)', 'lateen'),
+      sailCloth(this.plan.sail === 'great' ? 'rgba(96,48,140,0.8)' : this.plan.sail === 'royal' ? 'rgba(150,26,34,0.75)' : 'rgba(170,40,30,0.7)', 'lateen'),
     );
   }
 
@@ -991,7 +1090,7 @@ export class ShipModel {
     this.addFlag(at, sheet(rows, (i, j) => [i / n, 1 - j / 2]), toon(0xffffff, { map: painted(`streamer-${this.plan.sail}`, 128, 32, (c) => {
       c.fillStyle = this.plan.flag;
       c.fillRect(0, 0, 128, 32);
-      c.fillStyle = this.plan.sail === 'cog' ? '#efe6d0' : '#edbd4c';
+      c.fillStyle = this.plan.sail === 'striped' ? '#efe6d0' : '#edbd4c';
       c.fillRect(0, 12, 128, 8);
     }), roughness: 0.8, side: THREE.DoubleSide }));
   }

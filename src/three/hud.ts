@@ -36,6 +36,8 @@ const CSS = `
 #hud .guns i { background: linear-gradient(90deg, #8a8f98, #d6dbe2); }
 #hud .guns.ready i { background: linear-gradient(90deg, #d9822b, #ffc46b); }
 #hud .planks { flex-wrap: wrap; }
+#hud .planks.many { gap: 3px; }
+#hud .planks.many .plank { width: 13px; height: 7px; }
 #hud .controls { top: 168px; }
 #hud.ship .controls { top: 236px; }
 #hud .hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); text-align: center; font-size: 13px; line-height: 1.5; transition: opacity 1s; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); padding: 8px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); }
@@ -182,6 +184,7 @@ export class Hud {
 
   setMaxHull(n: number): void {
     this.planks.replaceChildren();
+    this.planks.classList.toggle('many', n > 30);
     for (let i = 0; i < n; i++) {
       const p = document.createElement('div');
       p.className = 'plank';

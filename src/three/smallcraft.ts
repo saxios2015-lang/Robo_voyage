@@ -358,7 +358,7 @@ const BALINGER: Craft = {
   },
 };
 
-/** By ship grade. The cock-boat, two-seat rowboat and currach share boat.ts's plain hull. */
+/** By ship grade. The cock-boat and two-seat rowboat share boat.ts's plain hull. */
 export const SMALL_CRAFT: Record<number, Craft | undefined> = { 4: COBLE, 5: BALINGER };
 
 export function fitOut(craft: Craft, rail: Rail): Fitted {

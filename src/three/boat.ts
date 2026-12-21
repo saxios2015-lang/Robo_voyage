@@ -29,7 +29,7 @@ export interface Lines {
   rake: number;
 }
 
-/** The plain rowing boat (cock-boat, two-seat rowboat, currach). */
+/** The plain rowing boat (cock-boat, two-seat rowboat). */
 const PLAIN: Lines = {
   at: (t) => {
     const w = t < 0.45 ? Math.sin((t / 0.45) * Math.PI * 0.5) ** 0.75 : 1 - (t - 0.45) * 0.38;
@@ -144,19 +144,16 @@ interface HullPlan {
   widen: number;
   paint: string;
   seats: number[];
-  /** Tarred hides rather than painted planks (the currach). */
-  hide?: boolean;
 }
 const HULLS: Record<number, HullPlan> = {
   1: { stretch: 1, widen: 1, paint: '#2f5d6e', seats: [] },
   2: { stretch: 1.3, widen: 1, paint: '#7a3428', seats: [1.1, 2.08] },
-  3: { stretch: 1.55, widen: 1.06, paint: '#2a221d', seats: [1.15, 2.3], hide: true },
   4: { stretch: 1.75, widen: 1.12, paint: '#4a5d3a', seats: [1.2, 2.45] },
   5: { stretch: 2.15, widen: 1.18, paint: '#5a2f22', seats: [0.75, 1.65, 2.55, 3.4] },
 };
 /** The small boats only: grades 6 and up are ships (ship.ts). */
 function hullPlan(grade: number): HullPlan {
-  return HULLS[Math.min(5, Math.max(1, grade))];
+  return HULLS[Math.min(5, Math.max(1, grade))] ?? HULLS[2];
 }
 
 /** A point on the hull skin: t along (0 bow, 1 stern), f down the side (0 gunwale, 1 keel), side -1/1. */
@@ -256,7 +253,7 @@ export class BoatModel {
     this.body.add(hull);
 
     const paint = craft ? craft.paint() : paintedTexture(plan.paint);
-    const outer = inked(hullGeometry(0, lines), toon(0xffffff, { map: paint, roughness: plan.hide ? 0.45 : 0.75 }));
+    const outer = inked(hullGeometry(0, lines), toon(0xffffff, { map: paint, roughness: 0.75 }));
     const innerTex = woodTexture('#9a6a3e', 7, 'inner');
     const inner = inked(hullGeometry(0.05, lines), toon(0xffffff, { map: innerTex, roughness: 0.6, side: THREE.BackSide }));
     // Transom board.
@@ -273,9 +270,9 @@ export class BoatModel {
 
     const rail = toon(0xffffff, { map: woodTexture('#6b4426', 3, 'rail'), roughness: 0.5 });
     hull.add(inked(gunwale(-1, lines), rail), inked(gunwale(1, lines), rail));
-    // Clinker planking: each strake overlaps the one below. A currach shows lashed hide seams instead.
-    const lap = toon(plan.hide ? 0x14100d : COLOURS.woodDark, { roughness: 0.7 });
-    for (const f of plan.hide ? [0.3, 0.62] : [0.18, 0.36, 0.54, 0.72]) for (const side of [-1, 1]) hull.add(inked(strake(side, f, lines), lap));
+    // Clinker planking: each strake overlaps the one below.
+    const lap = toon(COLOURS.woodDark, { roughness: 0.7 });
+    for (const f of [0.18, 0.36, 0.54, 0.72]) for (const side of [-1, 1]) hull.add(inked(strake(side, f, lines), lap));
 
     // Floorboards, ribs and thwarts.
     const plank = toon(0xffffff, { map: woodTexture('#b0804c', 4, 'floor'), roughness: 0.65 });
