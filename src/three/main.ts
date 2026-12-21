@@ -126,7 +126,7 @@ class Game {
   private sunDir = new THREE.Vector3(0.42, 0.33, -0.84).normalize();
   private water = new Water(this.sunDir);
   private sea = new SeaState();
-  private boat = new BoatModel();
+  private boat = new BoatModel({ dog: true });
   private hud = new Hud(TUNE.maxHull);
   private clock = new THREE.Timer();
   private cloudRing = clouds();
@@ -589,7 +589,7 @@ class Game {
     const key = `${ship.grade}|${aboard.join(',')}`;
     if (key !== this.outfit.key) {
       const old = this.boat;
-      this.boat = new BoatModel({ grade: ship.grade, crew: crew.map((c) => ({ look: crewLook(c), rowing: c.stat === 'rowing' })) });
+      this.boat = new BoatModel({ grade: ship.grade, crew: crew.map((c) => ({ look: crewLook(c), rowing: c.stat === 'rowing' })), dog: true });
       this.scene.remove(old.root);
       this.scene.add(this.boat.root);
       this.boat.onDip = (p, k) => this.bladeSplash(p, k);

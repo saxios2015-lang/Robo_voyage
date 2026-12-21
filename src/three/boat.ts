@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COLOURS, inked, paintedTexture, toon, woodTexture } from './toon';
 import { HERO_LOOK, Person, SIT_HIP, type Look } from './people';
+import { Dog } from './dog';
 
 // A wooden rowboat with one rower facing the stern (rowers face backwards),
 // so the chase camera sees them pull. Faces -Z; about 4.2 units long.
@@ -10,6 +11,8 @@ export type Side = 'left' | 'right';
 const LEN = 4.2;
 const BEAM = 1.6;
 const DEPTH = 0.72;
+/** Where the dog stands (body z), between the rower's feet and the first aft thwart. */
+const DOG_Z = 0.55;
 
 /** Hull half-width and sheer height at t (0 = bow, 1 = stern). */
 function station(t: number): { half: number; sheer: number } {
@@ -108,6 +111,8 @@ export interface BoatOptions {
   grade?: number;
   /** Hired hands, seated aft of the player. Rowers get their own pair of oars. */
   crew?: { look: Look; rowing: boolean }[];
+  /** The hero's dog rides along (the player's boat; not boats moored at the quay). */
+  dog?: boolean;
 }
 
 /**
@@ -220,6 +225,9 @@ export class BoatModel {
   /** Anchor at the rower's hips on the forward thwart; carries the rod when fishing. */
   private rower: THREE.Group;
   private hero: Person;
+  /** The hero's dog, standing on the floorboards just aft of the rower's feet. */
+  readonly dog: Dog | null = null;
+  private time = 0;
   private lean = 0;
   /** Overall length in world units: longer boats push the chase camera back. */
   readonly length: number;
@@ -353,6 +361,16 @@ export class BoatModel {
     this.hero.sit();
     this.hero.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, -0.55 - SIT_HIP.z);
     this.body.add(this.hero.root);
+
+    if (opts.dog) {
+      // Stands across the boat between your feet and the next thwart, looking out to
+      // starboard with its tail wagging over the port side.
+      this.dog = new Dog();
+      this.dog.ride();
+      this.dog.root.position.set(0.05, 0.12, DOG_Z);
+      this.dog.root.rotation.y = Math.PI / 2;
+      this.body.add(this.dog.root);
+    }
 
     // A fishing rod stowed along the floorboards; the rower picks it up to fish.
     const cork = toon(0xb08a5a, { roughness: 0.9 });
@@ -643,6 +661,8 @@ export class BoatModel {
       this.lastSwing[side] = s;
     }
     this.animateBody(dt, exhausted);
+    this.time += dt;
+    this.dog?.update(dt, this.time);
     this.updateSail(dt, t);
     if (this.fishingOn) this.updateLine(t);
   }

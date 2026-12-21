@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { audio } from './audio';
 import { isTouch, keyButton, baseFov } from './mobile';
 import { HERO_LOOK, Person, swordMesh } from './people';
+import { Dog } from './dog';
 import { post } from './post';
 import { grainTexture } from './toon';
 import { rock } from './world';
@@ -174,6 +175,7 @@ export class CaveMode {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   private hero = new Person(HERO_LOOK);
+  private dog = new Dog();
   private heroPos = new THREE.Vector2(0, -1);
   private yaw = Math.PI;
   private camYaw = Math.PI;
@@ -335,7 +337,7 @@ export class CaveMode {
     this.arcPivot.add(this.arc);
     this.scene.add(this.arcPivot);
     this.hero.root.traverse((o) => (o.castShadow = true));
-    this.scene.add(this.hero.root);
+    this.scene.add(this.hero.root, this.dog.root);
   }
 
   private seaExposure = 0.62;
@@ -349,6 +351,7 @@ export class CaveMode {
     this.result = { treasure: 0, ko: false };
     this.heroPos.set(0, 1.2);
     this.yaw = Math.PI;
+    this.dog.arrive();
     this.camYaw = Math.PI;
     this.target = null;
     this.keys.clear();
@@ -654,6 +657,9 @@ export class CaveMode {
       }
     }
     this.hero.update(dt, moving, this.time, WALK);
+    // Your dog comes too (nothing in here can hurt it).
+    // It trots a little ahead in the tunnel, so it isn't between you and the camera.
+    this.dog.follow(dt, this.time, this.heroPos.x, this.heroPos.y, this.yaw, () => 0, (x, z) => this.walkable(x, z), -0.9, 0.6);
     // The skeletons.
     for (const s of this.skels) this.tickSkel(s, dt);
     // Torches flicker.
