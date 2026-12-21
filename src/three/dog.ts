@@ -425,7 +425,12 @@ export class Dog {
   // Fetch.
   /** Her ball (a stitched leather ball). The owner adds it to the scene. */
   readonly ball: THREE.Mesh;
-  private fetch: 'none' | 'flying' | 'carry' = 'none';
+  private fetch: 'none' | 'flying' | 'carry' | 'sniff' | 'dig' = 'none';
+  private sniffAt = new THREE.Vector2();
+  private sniffDelay = 0;
+  private digT = 0;
+  /** Seconds left sitting for her treat. */
+  private sitHold = 0;
   private ballPos = new THREE.Vector3();
   private ballVel = new THREE.Vector3();
   private ballLastOk = new THREE.Vector2();
@@ -685,7 +690,25 @@ export class Dog {
     return true;
   }
 
-  /** True while a throw is out (flying, being chased or carried back). */
+  /**
+   * A treat: she sits up and catches it, wags like mad, then (given somewhere to go)
+   * puts her nose down and runs to that spot and digs at it until you come over.
+   */
+  treat(sniff?: { x: number; z: number }): void {
+    // Sits nicely for it, then wags her whole body while she crunches it (stefanos).
+    this.bark();
+    this.joy = 3;
+    this.idle = 3;
+    this.sitHold = 2.6;
+    this.speed = 0;
+    if (sniff) {
+      this.fetch = 'sniff';
+      this.sniffAt.set(sniff.x, sniff.z);
+      this.sniffDelay = 2.6;
+    }
+  }
+
+  /** True while she's busy: a throw is out, or she's off sniffing or digging. */
   get fetching(): boolean {
     return this.fetch !== 'none';
   }
@@ -745,6 +768,12 @@ export class Dog {
     if (!this.placed || Math.hypot(this.pos.x - hx, this.pos.y - hz) > 40) this.place(ok(tx, tz) ? tx : hx, ok(tx, tz) ? tz : hz, heroFacing, ground(hx, hz));
     let maxSpeed = 9;
     let stopAt = 0.35;
+    this.sitHold = Math.max(0, this.sitHold - dt);
+    if (this.sitHold > 0 && this.fetch !== 'sniff') {
+      // Sitting for her treat: stays put whatever you do.
+      tx = this.pos.x;
+      tz = this.pos.y;
+    }
     if (this.fetch === 'flying') this.flyBall(dt, ground, ok);
     if (this.fetch === 'flying') {
       // Run the ball down: aim to arrive mouth-first.
@@ -760,6 +789,33 @@ export class Dog {
       if ((bd < 0.62 && resting) || this.chaseT > 12) {
         this.fetch = 'carry';
         this.bark();
+      }
+    } else if (this.fetch === 'sniff') {
+      // Eat the treat, then nose down and away to the spot.
+      this.sniffDelay -= dt;
+      if (this.sniffDelay > 0) {
+        tx = this.pos.x;
+        tz = this.pos.y;
+      } else {
+        tx = this.sniffAt.x;
+        tz = this.sniffAt.y;
+        maxSpeed = 6;
+        stopAt = 0.05;
+        if (Math.hypot(tx - this.pos.x, tz - this.pos.y) < 0.4) {
+          this.fetch = 'dig';
+          this.digT = 0;
+          this.bark();
+        }
+      }
+    } else if (this.fetch === 'dig') {
+      // Digging at the spot, barking now and then, until you come and see.
+      tx = this.pos.x;
+      tz = this.pos.y;
+      this.digT += dt;
+      if (this.digT > 2 && Math.random() < dt * 0.4) this.bark();
+      if (Math.hypot(hx - this.pos.x, hz - this.pos.y) < 1.6 || this.digT > 30) {
+        this.fetch = 'none';
+        this.joy = 2;
       }
     } else if (this.fetch === 'carry') {
       // Bring it back and drop it at your feet, facing you.
@@ -780,7 +836,7 @@ export class Dog {
     const d = Math.hypot(dx, dz);
     const heroD = Math.hypot(hx - this.pos.x, hz - this.pos.y);
     // Keeps up easily: trots near, gallops when left behind or chasing.
-    const want = d < stopAt ? 0 : Math.min(maxSpeed, 1.5 + d * (this.fetch === 'flying' ? 4 : 2.2));
+    const want = d < stopAt ? 0 : Math.min(maxSpeed, 1.5 + d * (this.fetch === 'flying' || this.fetch === 'sniff' ? 4 : 2.2));
     this.speed += (want - this.speed) * Math.min(1, dt * 6);
     let moved = false;
     if (this.speed > 0.05 && d > 0.01) {
@@ -854,9 +910,10 @@ export class Dog {
     // Poses: in the boat she lies down (head up, watching); ashore she sits after a
     // moment's wait and lies down after a long one.
     const boat = this.mode === 'boat';
-    const lie = boat || (!moving && this.idle > 14) ? 1 : 0;
-    const sit = !boat && !moving && this.idle > 2.5 && !lie ? 1 : 0;
-    const bow = !boat && this.bowT > 0 && this.bowT < 1.2 ? 1 : 0;
+    const lie = (boat && this.sitHold <= 0) || (!moving && this.idle > 14 && this.sitHold <= 0) ? 1 : 0;
+    const sit = (!boat && !moving && this.idle > 2.5 && !lie) || this.sitHold > 0 ? 1 : 0;
+    const digging = this.fetch === 'dig';
+    const bow = !boat && ((this.bowT > 0 && this.bowT < 1.2) || digging) ? 1 : 0;
     const k = Math.min(1, dt * 3.5);
     this.sitW += (sit - this.sitW) * k;
     this.lieW += (lie - this.lieW) * k;
@@ -886,7 +943,12 @@ export class Dog {
       const amp = moving ? (0.32 + 0.3 * stride) * (1 + 0.35 * gallop) : 0;
       const swing = Math.sin(ph) * amp;
       const lift = moving ? Math.max(0, Math.cos(ph)) * (0.55 + 0.35 * stride) : 0;
-      if (leg.front) {
+      if (leg.front && digging) {
+        // Scrabbling at the ground: front paws rake in turn, fast.
+        const rake = Math.sin(t * 16 + (leg.side < 0 ? 0 : Math.PI));
+        leg.hip.rotation.x = pose('fHip') + 0.25 + rake * 0.35;
+        leg.knee.rotation.x = pose('fKnee') + 0.4 + Math.max(0, rake) * 0.6;
+      } else if (leg.front) {
         leg.hip.rotation.x = pose('fHip') + swing;
         leg.knee.rotation.x = pose('fKnee') + lift;
       } else {
@@ -917,7 +979,9 @@ export class Dog {
     }
     this.tilt += (this.tiltTarget - this.tilt) * Math.min(1, dt * 5);
     this.look += (this.lookTarget - this.look) * Math.min(1, dt * 3);
-    this.neck.rotation.x = pose('neck') + (moving ? Math.sin(g * 2) * 0.05 : 0) - pitch * 0.25 * gallop;
+    // Nose to the ground when she's on a scent.
+    const scent = this.fetch === 'sniff' && moving ? 0.55 : 0;
+    this.neck.rotation.x = pose('neck') + (moving ? Math.sin(g * 2) * 0.05 : 0) - pitch * 0.25 * gallop + scent;
     this.neck.rotation.y = this.look * 0.5;
     this.head.rotation.set(pose('head'), this.look * 0.45, this.tilt);
     const headYaw = this.look + this.tilt;

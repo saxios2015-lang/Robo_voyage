@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
-import { BAIT_POT, GEAR } from '../data/tackle';
+import { BAIT_POT, GEAR, TREAT_BAG } from '../data/tackle';
 import { SHIPS, needsText, shipByGrade, tradeInValue } from '../data/ships';
 import { crewById, type CrewData } from '../data/crew';
 import { CHATTER, RUMOURS } from '../data/rumours';
@@ -232,11 +232,12 @@ export class IslandMode {
         ['C', '', 'Crew roster'],
         ['B', '', 'Your boats: choose which to sail'],
         ['P', '', 'Throw the ball for Penny (tap her to pet her)'],
+        ['T', '', 'Give Penny a treat: she sniffs out buried things'],
         ['M', '', 'Sound on / off'],
         ['Esc', '', 'Menu'],
       ])}
       <div class="arrive"></div>`;
-    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyP', 'BALL', 'ballb'));
+    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyP', 'BALL', 'ballb'), keyButton('KeyT', 'TREAT', 'treatb'));
     document.body.append(this.hud);
 
     this.bindInput(renderer.domElement);
@@ -908,6 +909,8 @@ export class IslandMode {
         this.openFleet();
       } else if (e.code === 'KeyP') {
         this.throwBall();
+      } else if (e.code === 'KeyT') {
+        this.giveTreat();
       } else if (e.code === 'Escape') {
         this.openPause();
       }
@@ -989,6 +992,41 @@ export class IslandMode {
     this.hero.gesture('cast');
     audio.sfx('cast');
     if (Math.random() < 0.3) this.say.say(`Go on, ${DOG_NAME}, fetch!`, 1400);
+  }
+
+  /**
+   * Give Penny a treat (stefanos): she sits and wags while she eats it, then puts her
+   * nose down and runs to the nearest thing still buried within 40 m, and digs there
+   * until you come and dig it up.
+   */
+  private giveTreat(): void {
+    if (this.menu || this.fishing || this.playing || this.shift) return;
+    if (this.dog.fetching) {
+      this.say.say(`${DOG_NAME} is busy. Wait till she's back.`, 1400);
+      return;
+    }
+    const treats = this.save.treats ?? 3;
+    if (treats <= 0) {
+      this.say.say(`No treats left. The tackle & bait shop sells them.`, 2000);
+      return;
+    }
+    this.save.treats = treats - 1;
+    writeSave(this.save);
+    this.hero.gesture('pick');
+    let best: { x: number; z: number } | null = null;
+    let bestD = 40;
+    for (const s of this.spots()) {
+      if (this.save.dug.includes(s.id)) continue;
+      const c = this.tileCentre(s.col, s.row);
+      const d = Math.hypot(c.x - this.heroPos.x, c.z - this.heroPos.y);
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
+    }
+    this.dog.treat(best ?? undefined);
+    const left = `${this.save.treats} treat${this.save.treats === 1 ? '' : 's'} left.`;
+    this.say.say(best ? `${DOG_NAME} sits, gulps it down... then her nose goes to the ground. Follow her! ${left}` : `${DOG_NAME} sits pretty and wolfs it down, tail going like mad. Nothing buried near here, it seems. ${left}`, 3200);
   }
 
   /** Give the dog a pat, if she's within reach. */
@@ -1397,6 +1435,21 @@ export class IslandMode {
           writeSave(this.save);
           audio.sfx('coin');
           return `${this.save.bait} baited casts ready.`;
+        },
+      });
+      const treats = this.save.treats ?? 3;
+      const broke = this.save.coin < TREAT_BAG.price;
+      items.push({
+        title: `Bag of dog treats (${TREAT_BAG.treats})`,
+        detail: `Dried fish and mutton scraps for ${DOG_NAME}. Press T to give her one: she sits pretty for it, and then she'll sniff out anything buried nearby. You have ${treats}.${broke ? ` You need ${TREAT_BAG.price - this.save.coin} more coin.` : ''}`,
+        price: `${TREAT_BAG.price} coin`,
+        disabled: broke,
+        pick: () => {
+          this.save.coin -= TREAT_BAG.price;
+          this.save.treats = treats + TREAT_BAG.treats;
+          writeSave(this.save);
+          audio.sfx('coin');
+          return `${this.save.treats} treats in your pocket. ${DOG_NAME} has noticed.`;
         },
       });
       for (const g of GEAR.filter((x) => !x.onlyAt || x.onlyAt.includes(this.isle.id))) {

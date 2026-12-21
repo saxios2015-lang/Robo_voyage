@@ -36,6 +36,8 @@ export interface SaveData {
   owned?: number[];
   /** Planks left in each boat laid up on the beach, by grade (absent = sound). */
   hulls?: Record<number, number>;
+  /** Dog treats for Penny (tackle shop; T gives her one). Absent = the 3 every voyage starts with. */
+  treats?: number;
   /** Fishing gear bought at the tackle shop, kept for good (see data/tackle.ts). */
   gear: string[];
   /** Each hired hand's morale, 0..100 (see systems/crewlife.ts). */
@@ -90,6 +92,7 @@ export function freshSave(): SaveData {
     loot: [],
     maps: [],
     bait: 0,
+    treats: 3,
     gear: [],
     morale: {},
     provisioned: false,
