@@ -32,6 +32,9 @@ const CROWD = 1.35;
 const FULL = 300;
 /** Within this of her place she keeps your course; further off she makes straight for it. */
 const NEAR = 250;
+/** Further behind than this she follows in your track: where you got through, so can she. */
+const TRACK = 400;
+const CRUMB = 60;
 /** She goes for pirates within this many px of you, and gives up the fight if you get this far from her. */
 const GUARD = 750;
 const LEAVE = 1700;
@@ -235,7 +238,7 @@ class EscortShip implements Consort {
     this.behind = this.back = false;
   }
 
-  sail(dt: number, host: FleetHost, course: number, pace: number, blocks: Block[], width: number): void {
+  sail(dt: number, host: FleetHost, course: number, pace: number, blocks: Block[], width: number, track: { x: number; y: number }[]): void {
     const f = this.foe;
     let want: number;
     let speed: number;
@@ -271,6 +274,16 @@ class EscortShip implements Consort {
         slip = THREE.MathUtils.clamp(abeam * 0.1, -5, 5);
       } else {
         want = Math.atan2(dx, -dy);
+        if (d > TRACK) {
+          let at = 0;
+          let best = Infinity;
+          track.forEach((c, i) => {
+            const far = Math.hypot(c.x - this.x, c.y - this.y);
+            if (far <= best) [at, best] = [i, far];
+          });
+          const next = track[at + 2];
+          if (next) want = Math.atan2(next.x - this.x, -(next.y - this.y));
+        }
         speed = most;
       }
     }
@@ -445,6 +458,8 @@ export class Fleet {
   /** The leg's fixed obstacles. */
   private fixed: Block[] = [];
   private leg: LegData | null = null;
+  /** The way you have come, a point every CRUMB px, oldest first. */
+  private track: { x: number; y: number }[] = [];
   /** Your course and speed, smoothed: a rowing boat's bow swings with every stroke. */
   private course = 0;
   private pace = 0;
@@ -472,7 +487,6 @@ export class Fleet {
     for (const h of leg.hazards) {
       if (h.kind === 'rocks') for (const r of h.rocks) this.fixed.push({ x: r.x, y: r.y, r: r.r * 1.25 });
       else if (h.kind === 'islet') this.fixed.push({ x: h.x, y: h.y, r: h.r });
-      else if (h.kind === 'whirlpool') this.fixed.push({ x: h.x, y: h.y, r: h.radius * 0.75 });
     }
   }
 
@@ -482,6 +496,7 @@ export class Fleet {
     this.course = host.life.heading();
     this.pace = 0;
     this.last = null;
+    this.track = [];
     this.ships.forEach((s, i) => {
       s.toStation(host, this.course, this.leg!.width);
       if (at?.[i]) Object.assign(s, { x: at[i].x, y: at[i].y });
@@ -491,7 +506,9 @@ export class Fleet {
   }
 
   private near(s: EscortShip, host: FleetHost): Block[] {
-    return [...this.fixed, ...host.rocks].filter((b) => Math.abs(b.y - s.y) < b.r + 320 && Math.abs(b.x - s.x) < b.r + 320);
+    // Read afresh each time: some whirlpools wander.
+    const whirls = this.leg!.hazards.flatMap((h) => (h.kind === 'whirlpool' ? [{ x: h.x, y: h.y, r: h.radius * 0.75 }] : []));
+    return [...this.fixed, ...whirls, ...host.rocks].filter((b) => Math.abs(b.y - s.y) < b.r + 320 && Math.abs(b.x - s.x) < b.r + 320);
   }
 
   spots(): { x: number; y: number }[] {
@@ -517,6 +534,9 @@ export class Fleet {
     const vx = this.last ? (p.x - this.last.x) / dt : 0;
     const vy = this.last ? (p.y - this.last.y) / dt : 0;
     this.last = { x: p.x, y: p.y };
+    const end = this.track[this.track.length - 1];
+    if (!end || Math.hypot(end.x - p.x, end.y - p.y) > CRUMB) this.track.push({ x: p.x, y: p.y });
+    if (this.track.length > 600) this.track.shift();
     this.course = wrap(this.course + wrap(host.life.heading() - this.course) * (1 - Math.exp(-0.7 * dt)));
     const made = THREE.MathUtils.clamp(vx * Math.sin(this.course) - vy * Math.cos(this.course), 0, 250);
     this.pace += (made - this.pace) * (1 - Math.exp(-1 * dt));
@@ -524,7 +544,7 @@ export class Fleet {
     this.assign(on, t, host);
     for (const s of this.ships) {
       const blocks = this.near(s, host);
-      s.sail(dt, host, this.course, this.pace, blocks, this.leg.width);
+      s.sail(dt, host, this.course, this.pace, blocks, this.leg.width, this.track);
       s.clear(host, blocks, this.ships, this.leg);
       s.work(dt, host);
       this.report(s, t, on, host);
