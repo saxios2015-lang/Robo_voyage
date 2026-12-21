@@ -517,6 +517,29 @@ function scatter(seed: number, y0: number, y1: number, n: number, r0 = 11, r1 = 
   return out;
 }
 
+/**
+ * Extra rocks for legs 2-5 (stefanos, Dec 21: rockier, big ones too): a scatter that
+ * keeps clear of anything you must reach or that must stay open, so there is always
+ * a way through.
+ */
+function rocky(seed: number, y0: number, y1: number, n: number, r0: number, r1: number, avoid: { x: number; y: number; r: number }[], x0 = 100, x1 = 1500): { x: number; y: number; r: number }[] {
+  return scatter(seed, y0, y1, n, r0, r1, x0, x1).filter((k) => avoid.every((a) => Math.hypot(k.x - a.x, k.y - a.y) > k.r + a.r + 40));
+}
+
+/** Pickups to keep clear of rocks. */
+const clearOf = (ps: Pickup[]) => ps.map((p) => ({ x: p.x, y: p.y, r: 30 }));
+
+/** Rocks round a siren's rock: a broken ring of reef, open on one side (leg 3). */
+function sirenReef(x: number, y: number, ring: number, gapAt: number): { x: number; y: number; r: number }[] {
+  const out: { x: number; y: number; r: number }[] = [];
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    if (Math.abs(Math.atan2(Math.sin(a - gapAt), Math.cos(a - gapAt))) < 0.8) continue;
+    out.push({ x: Math.round(x + Math.cos(a) * ring), y: Math.round(y + Math.sin(a) * ring), r: 12 + (i % 3) * 5 });
+  }
+  return out;
+}
+
 /** Golden Sargasso weed laid in mats across a band, with gaps to row through. */
 function weedSea(seed: number, y0: number, y1: number): KelpBed[] {
   let st = seed * 7919 + 13;
@@ -676,6 +699,8 @@ export const LEGS: LegData[] = [
       { kind: 'squid', x: 720, y: 3250, radius: 120 },
       // 6. A head current: dig in and row.
       { kind: 'current', y: 2450, height: 300, dx: 0, dy: 1, strength: 30, x0: 0, x1: 1220, bend: { amp: 120, len: 1300, phase: 1.2 } },
+      // More rocks (stefanos): the long open run to the island, with a few big ones off to the sides.
+      { kind: 'rocks', rocks: [...rocky(21, 1050, 2400, 14, 12, 30, [...clearOf(PICKUPS_2), { x: 720, y: 3250, r: 120 }]), { x: 220, y: 1700, r: 60 }, { x: 1380, y: 2250, r: 70 }, { x: 1300, y: 4700, r: 55 }, { x: 250, y: 5200, r: 65 }] },
       // 7. Two last waves from opposite sides.
       { kind: 'wave', triggerY: 1900, from: 'east', speed: 75 },
       { kind: 'wave', triggerY: 1350, from: 'north', speed: 62 },
@@ -709,6 +734,10 @@ export const LEGS: LegData[] = [
       // 4. In the fog, two siren rocks sing you toward them.
       { kind: 'siren', x: 560, y: 4620, radius: 330 },
       { kind: 'siren', x: 1120, y: 4480, radius: 300 },
+      // Reefs round the siren rocks (stefanos: rockier): let them pull you in and you hit them.
+      { kind: 'rocks', rocks: [...sirenReef(560, 4620, 150, 0), ...sirenReef(1120, 4480, 140, Math.PI)] },
+      // The empty first half, rockier now, with big stacks off to the sides.
+      { kind: 'rocks', rocks: [...rocky(31, 5300, 7100, 16, 12, 30, [...clearOf(PICKUPS_3), { x: 800, y: 7450, r: 60 }]), ...rocky(32, 1650, 2650, 8, 12, 28, clearOf(PICKUPS_3)), { x: 230, y: 6300, r: 65 }, { x: 1380, y: 5400, r: 75 }, { x: 260, y: 3000, r: 60 }] },
       // 5. A whirlpool with spikes on its east side.
       { kind: 'whirlpool', x: 900, y: 3650, radius: 190, core: 16, pull: 82 },
       { kind: 'rocks', spiky: true, rocks: [{ x: 1120, y: 3600, r: 9 }, { x: 1170, y: 3660, r: 8 }, { x: 1100, y: 3720, r: 8 }, { x: 1190, y: 3560, r: 7 }] },
@@ -761,6 +790,8 @@ export const LEGS: LegData[] = [
       { kind: 'roughsea', y0: 4450, y1: 4950, every: [3.5, 5.5], rating: 4 },
       // 4. Ice in the fog, drifting the other way: bergs loom out of the murk.
       { kind: 'ice', y0: 3500, y1: 4300, count: 22, drift: 6, seed: 23 },
+      // Rocks hidden in the ice fog, and more on the long empty run before it (stefanos: rockier).
+      { kind: 'rocks', rocks: [...rocky(41, 3550, 4250, 10, 12, 26, clearOf(PICKUPS_4), 150, 1550), ...rocky(42, 6100, 7900, 16, 13, 30, clearOf(PICKUPS_4), 150, 1550), ...rocky(43, 1750, 2850, 8, 12, 28, clearOf(PICKUPS_4), 150, 1550), { x: 260, y: 7300, r: 70 }, { x: 1470, y: 6200, r: 80 }, { x: 1450, y: 5000, r: 70 }, { x: 280, y: 2500, r: 65 }] },
       // 5. Whales feeding in the cold water past the fog.
       { kind: 'whale', x: 1100, y: 2950, radius: 420, every: [5, 9] },
       { kind: 'wave', triggerY: 3200, from: 'east', speed: 70 },
@@ -793,6 +824,8 @@ export const LEGS: LegData[] = [
       // 1. Out of Skerry Holm's calm water a warm current sweeps east.
       { kind: 'current', y: 9050, height: 240, dx: 1, dy: 0.12, strength: 36, bend: { amp: 170, len: 1700, phase: 0.9 } },
       { kind: 'wave', triggerY: 8800, from: 'west', speed: 70 },
+      // Black lava rocks and spires out of Skerry Holm's calm (stefanos: rockier, big ones too).
+      { kind: 'rocks', rocks: [...rocky(51, 7900, 9300, 14, 13, 30, clearOf(PICKUPS_5), 150, 1650), { x: 300, y: 8700, r: 70 }, { x: 1500, y: 8000, r: 85 }, { x: 1550, y: 3300, r: 70 }] },
       // 2. The first pirate sloop works the open water.
       { kind: 'pirate', y: 8400, x0: 200, x1: 1600, speed: 40, range: 340 },
       // 3. The first vents: the sea bubbles, then blows steam. Watch for the boil.
