@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { COLOURS, bumpNormals, grainTexture, inked, toon, woodTexture } from './toon';
+import { COLOURS, bumpNormals, grainTexture, inked, sailCloth, thatchTexture, toon, woodTexture } from './toon';
 import type { IslandData } from '../data/islands';
 import { GORGE_WALL, gorgeCave, gorgeCentre, gorgeHalf, type Gorge } from '../data/legs';
 
@@ -16,9 +16,9 @@ export function sky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, sunDir: T
   s.scale.setScalar(10000);
   const u = s.material.uniforms;
   u.turbidity.value = 2.6;
-  u.rayleigh.value = 1.4;
-  u.mieCoefficient.value = 0.0028;
-  u.mieDirectionalG.value = 0.85;
+  u.rayleigh.value = 1.9;
+  u.mieCoefficient.value = 0.002;
+  u.mieDirectionalG.value = 0.78;
   u.sunPosition.value.copy(sunDir);
   scene.add(s);
 
@@ -302,7 +302,7 @@ export function gorgeWalls(h: Gorge): THREE.Group {
 /** A small iron-bound chest wedged in the rocks, with a pulsing gold glint. */
 export function wedgedChest(): THREE.Group {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.8, map: woodTexture() });
+  const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, map: woodTexture(), bumpMap: woodTexture(), bumpScale: 1.2 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.8, roughness: 0.4 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xffc94a, metalness: 1, roughness: 0.25, emissive: 0x8a5a00, emissiveIntensity: 0.6 });
   const box = inked(new THREE.BoxGeometry(1.6, 1, 1.1), wood);
@@ -340,9 +340,9 @@ export function wedgedChest(): THREE.Group {
  */
 export function shipwreck(): THREE.Group {
   const g = new THREE.Group();
-  const hullWood = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.85, map: woodTexture('#5e3d22', 14, 'wreck') });
+  const hullWood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: woodTexture('#5e3d22', 14, 'wreck'), bumpMap: woodTexture('#5e3d22', 14, 'wreck'), bumpScale: 1.5 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2c1c10, roughness: 0.9 });
-  const sailMat = new THREE.MeshStandardMaterial({ color: 0xd8cbb0, roughness: 1, side: THREE.DoubleSide });
+  const sailMat = new THREE.MeshStandardMaterial({ color: 0xc8bca8, map: sailCloth('', 'wrecksail'), roughness: 1, side: THREE.DoubleSide });
   // Hull: a lathed bowl, stretched long and lifted at both ends like a cog.
   const pts: THREE.Vector2[] = [];
   for (let i = 0; i <= 10; i++) {
@@ -358,7 +358,7 @@ export function shipwreck(): THREE.Group {
     p.setY(i, y + Math.pow(Math.abs(z * 3.2) / 16, 2) * 2.4);
   }
   hullGeo.computeVertexNormals();
-  const hull = inked(hullGeo, new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.85, map: hullWood.map, side: THREE.DoubleSide }));
+  const hull = inked(hullGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: hullWood.map, bumpMap: hullWood.map, bumpScale: 1.5, side: THREE.DoubleSide }));
   g.add(hull);
   // Deck, castles fore and aft.
   const deck = inked(new THREE.BoxGeometry(9, 0.4, 28), hullWood);
@@ -409,7 +409,7 @@ export function shipwreck(): THREE.Group {
 
 /** One piece of floating wreckage: a plank, a barrel, a crate or a spar. */
 export function flotsam(kind: number): THREE.Mesh {
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.9, map: woodTexture('#6b4a2c', 4, 'flotsam') });
+  const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: woodTexture('#6b4a2c', 4, 'flotsam'), bumpMap: woodTexture('#6b4a2c', 4, 'flotsam'), bumpScale: 1.5 });
   let m: THREE.Mesh;
   if (kind === 0) m = inked(new THREE.BoxGeometry(0.5, 0.14, 3 + Math.random() * 2), wood);
   else if (kind === 1) {
@@ -524,9 +524,11 @@ function pine(seed: number): THREE.Group {
 function hut(width: number): THREE.Group {
   const g = new THREE.Group();
   const planks = woodTexture('#8b6a48', 8, 'hut');
-  const walls = inked(new THREE.BoxGeometry(width, 2.4, 3), toon(0xffffff, { map: planks, roughness: 0.9 }));
+  const walls = inked(new THREE.BoxGeometry(width, 2.4, 3), new THREE.MeshStandardMaterial({ map: planks, bumpMap: planks, bumpScale: 1.5, roughness: 0.9 }));
   walls.position.y = 1.2;
-  const thatch = grainTexture('#b39a62', 60, 'thatch');
+  const thatch = thatchTexture().clone();
+  thatch.repeat.set(width / 3, 1);
+  thatch.needsUpdate = true;
   // A pitched roof: a triangular prism along the length of the hut, overhanging a little.
   const tri = new THREE.Shape();
   tri.moveTo(-1.9, 0);
@@ -536,7 +538,7 @@ function hut(width: number): THREE.Group {
   const roofGeo = new THREE.ExtrudeGeometry(tri, { depth: width + 0.6, bevelEnabled: false });
   roofGeo.translate(0, 0, -(width + 0.6) / 2);
   roofGeo.rotateY(Math.PI / 2);
-  const roof = inked(roofGeo, toon(0xffffff, { map: thatch, roughness: 1 }));
+  const roof = inked(roofGeo, new THREE.MeshStandardMaterial({ map: thatch, bumpMap: thatch, bumpScale: 2, roughness: 1 }));
   roof.position.y = 2.4;
   const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.7), toon(0x2a1c10, { roughness: 0.9 }));
   door.position.set(width / 2 - 0.8, 0.85, 1.51);
@@ -811,7 +813,7 @@ export function adrift(kind: 'crate' | 'barrel' | 'bottle' | 'keg' | 'wreck'): T
   // A powder keg is a barrel to look at.
   if (kind === 'keg') kind = 'barrel';
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5432, roughness: 0.85, map: woodTexture('#7a5432', 6, 'adrift') });
+  const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: woodTexture('#7a5432', 6, 'adrift'), bumpMap: woodTexture('#7a5432', 6, 'adrift'), bumpScale: 1.5 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.5, metalness: 0.7 });
   if (kind === 'crate') {
     const box = inked(new THREE.BoxGeometry(1.3, 1.0, 1.3), wood);
@@ -912,7 +914,7 @@ export function cloudLayer(seaUniforms: Record<string, THREE.IUniform>, cover = 
 
       void main() {
         vec3 d = normalize(vDir);
-        if (d.y < 0.005) discard;
+        if (d.y < -0.02) discard;
         // Where the view ray meets a flat cloud deck; far rays squash toward the horizon.
         vec2 uv = d.xz / (d.y + 0.06) * 0.9;
         vec2 wind = vec2(uTime * 0.004, uTime * 0.0015);
@@ -920,7 +922,10 @@ export function cloudLayer(seaUniforms: Record<string, THREE.IUniform>, cover = 
         // Wispy detail eats into the edges.
         shape -= (fbm(uv * 3.1 - wind * 2.0) - 0.5) * 0.18;
         float dens = smoothstep(uCover, uCover + 0.28, shape);
-        if (dens < 0.003) discard;
+        // Aerial haze: the low sky melts into the same haze as the far sea (and takes on
+        // the weather's tint: ash brown, northern grey), instead of a blown-out white band.
+        float haze = (1.0 - smoothstep(0.0, 0.22, d.y)) * 0.85;
+        if (dens < 0.003 && haze < 0.003) discard;
         // Self-shadow: how much cloud lies between this point and the sun.
         vec2 toward = normalize(uSun.xz + 1e-4) * 0.12;
         float occ = smoothstep(uCover, uCover + 0.35, fbm(uv + wind + toward));
@@ -936,7 +941,11 @@ export function cloudLayer(seaUniforms: Record<string, THREE.IUniform>, cover = 
         float far = 1.0 - smoothstep(0.02, 0.35, d.y);
         col = mix(col, uHorizon * 1.05, far * 0.45);
         float a = dens * 0.92 * smoothstep(0.005, 0.08, d.y);
-        gl_FragColor = vec4(col, a);
+        // Composite the haze over (and behind) the cloud.
+        vec3 hazeCol = uHorizon * 1.08 + uSunColour * pow(max(dot(d, normalize(uSun)), 0.0), 6.0) * 0.35;
+        float outA = a + haze * (1.0 - a);
+        col = (col * a + hazeCol * haze * (1.0 - a)) / max(outA, 1e-3);
+        gl_FragColor = vec4(col, outA);
       }
     `,
     side: THREE.BackSide,

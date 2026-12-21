@@ -13,7 +13,7 @@ import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
 import { DOG_NAME, Dog } from './dog';
-import { grainTexture, inked, toon } from './toon';
+import { grainTexture, inked, masonryTexture, roofTileTexture, toon, woodTexture } from './toon';
 import { controlsPanel } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
@@ -645,13 +645,37 @@ export class IslandMode {
     const g = new THREE.Group();
     const { x, z } = this.tileCentre(n.col, n.row - 1);
     const north = this.isle.climate === 'north';
-    const stone = toon(0xffffff, { map: grainTexture(north ? '#9a958a' : '#e4ddcc', 20, north ? 'mansion-grey' : 'mansion-white'), roughness: 0.95 });
-    const wood = toon(0x4a2e1a, { roughness: 0.8 });
+    const ashlar = masonryTexture(north ? '#9a958a' : '#ddd3bd', north ? 'mansion-grey' : 'mansion-white').clone();
+    ashlar.repeat.set(2, 1.3);
+    ashlar.needsUpdate = true;
+    const stone = new THREE.MeshStandardMaterial({ map: ashlar, bumpMap: ashlar, bumpScale: 2.5, roughness: 0.92 });
+    const dressed = new THREE.MeshStandardMaterial({ color: north ? 0x77726a : 0xb8ad96, map: masonryTexture(north ? '#9a958a' : '#ddd3bd', 'quoin'), roughness: 0.9 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, map: woodTexture('#4a2e1a', 5, 'mansion-door'), roughness: 0.8 });
     const body = inked(new THREE.BoxGeometry(8, 5.2, 4.6), stone);
     body.position.y = 2.6;
     g.add(body);
+    // A darker plinth and corner quoins, so the house sits on the ground and has edges.
+    const plinth = inked(new THREE.BoxGeometry(8.3, 0.6, 4.9), dressed);
+    plinth.position.y = 0.3;
+    g.add(plinth);
+    for (const qx of [-4.02, 4.02]) {
+      for (const qz of [-2.32, 2.32]) {
+        const q = inked(new THREE.BoxGeometry(0.4, 5.2, 0.4), dressed);
+        q.position.set(qx, 2.6, qz);
+        g.add(q);
+      }
+    }
+    // A string course between the floors and a cornice under the eaves.
+    for (const [cy, ch] of [[2.75, 0.18], [5.15, 0.3]] as const) {
+      const band = inked(new THREE.BoxGeometry(8.4, ch, 5.0), dressed);
+      band.position.y = cy;
+      g.add(band);
+    }
     // A hipped roof (a squashed four-sided pyramid), red tile or dark slate.
-    const roof = inked(new THREE.ConeGeometry(5.6, 2.4, 4), toon(north ? 0x3a3e46 : 0xa8482c, { roughness: 0.85 }));
+    const tiles = roofTileTexture(north ? '#4a4e56' : '#a8482c', north ? 'slate' : 'tiles').clone();
+    tiles.repeat.set(3, 2);
+    tiles.needsUpdate = true;
+    const roof = inked(new THREE.ConeGeometry(5.6, 2.4, 4), new THREE.MeshStandardMaterial({ map: tiles, bumpMap: tiles, bumpScale: 2, roughness: 0.8 }));
     roof.rotation.y = Math.PI / 4;
     roof.scale.set(1.05, 1, 0.62);
     roof.position.y = 5.2 + 1.2;
@@ -663,15 +687,35 @@ export class IslandMode {
     const step = inked(new THREE.BoxGeometry(2.2, 0.3, 0.8), stone);
     step.position.set(0, 0.15, 2.6);
     g.add(step);
-    const glass = new THREE.MeshBasicMaterial({ color: 0x2a3440 });
+    // Leaded glass that reflects the sky, in a stone surround with a mullion and shutters.
+    const glass = new THREE.MeshStandardMaterial({ color: 0x1c242c, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.6 });
+    const shutter = new THREE.MeshStandardMaterial({ color: [0x3f5a46, 0x4a5a78, 0x7a4430, 0x4a5a3a][this.isle.id % 4], map: woodTexture('#9a9a9a', 4, 'shutter'), roughness: 0.75 });
     for (const [wx, wy] of [[-2.6, 1.6], [2.6, 1.6], [-2.6, 3.8], [0, 3.8], [2.6, 3.8]]) {
       const w = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), glass);
       w.position.set(wx, wy, 2.31);
       g.add(w);
-      const sill = inked(new THREE.BoxGeometry(1.1, 0.12, 0.2), wood);
-      sill.position.set(wx, wy - 0.62, 2.36);
+      const frame = inked(new THREE.BoxGeometry(1.15, 1.35, 0.1), dressed);
+      frame.position.set(wx, wy, 2.29);
+      g.add(frame);
+      const mull = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.1, 0.06), dressed);
+      mull.position.set(wx, wy, 2.33);
+      g.add(mull);
+      const tran = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.06), dressed);
+      tran.position.set(wx, wy + 0.15, 2.33);
+      g.add(tran);
+      for (const sd of [-1, 1]) {
+        const sh = inked(new THREE.BoxGeometry(0.48, 1.15, 0.06), shutter);
+        sh.position.set(wx + sd * 0.82, wy, 2.36);
+        g.add(sh);
+      }
+      const sill = inked(new THREE.BoxGeometry(1.25, 0.14, 0.3), dressed);
+      sill.position.set(wx, wy - 0.66, 2.4);
       g.add(sill);
     }
+    // A chimney stack.
+    const chim = inked(new THREE.BoxGeometry(0.8, 2.2, 0.8), stone);
+    chim.position.set(2.6, 6.4, -0.6);
+    g.add(chim);
     // A flagpole on the roof with the island's banner.
     const pole = inked(new THREE.CylinderGeometry(0.06, 0.06, 3, 6), wood);
     pole.position.set(0, 7.4 + 1.5, 0);

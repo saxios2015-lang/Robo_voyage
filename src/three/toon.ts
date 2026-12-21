@@ -234,6 +234,205 @@ export function bumpNormals(key = 'ground', strength = 3, size = 256, octaves = 
   return tex;
 }
 
+const sailCache = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * Weathered sailcloth: undyed wool/linen canvas in vertical bolts with stitched seams,
+ * a coarse weave, salt and rain stains, a grimy foot and a bolt rope round the edge.
+ * `stripe` (any CSS colour, or '' for none) is a dyed band across the sail.
+ */
+export function sailCloth(stripe = '', key = 'sail'): THREE.CanvasTexture {
+  const k = `${key}|${stripe}`;
+  const hit = sailCache.get(k);
+  if (hit) return hit;
+  const tex = canvasTexture(256, 256, (ctx) => {
+    const r = seeded(stripe.length * 17 + key.length * 3 + 5);
+    ctx.fillStyle = '#cdb994';
+    ctx.fillRect(0, 0, 256, 256);
+    // Bolts of cloth, each a slightly different shade.
+    const bolt = 256 / 7;
+    for (let i = 0; i < 7; i++) {
+      const sh = r() * 0.12;
+      ctx.fillStyle = r() < 0.5 ? `rgba(255,245,220,${sh})` : `rgba(90,70,40,${sh * 0.8})`;
+      ctx.fillRect(i * bolt, 0, bolt, 256);
+    }
+    if (stripe) {
+      ctx.fillStyle = stripe;
+      ctx.fillRect(0, 78, 256, 30);
+    }
+    // Coarse weave.
+    const img = ctx.getImageData(0, 0, 256, 256);
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        const i = (y * 256 + x) * 4;
+        const n = ((x % 2) ^ (y % 2) ? 6 : -6) + (r() - 0.5) * 18;
+        img.data[i] = Math.max(0, Math.min(255, img.data[i] + n));
+        img.data[i + 1] = Math.max(0, Math.min(255, img.data[i + 1] + n));
+        img.data[i + 2] = Math.max(0, Math.min(255, img.data[i + 2] + n * 0.9));
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    // Stitched seams between the bolts.
+    for (let i = 1; i < 7; i++) {
+      ctx.fillStyle = 'rgba(80,55,30,0.45)';
+      ctx.fillRect(i * bolt - 1, 0, 2, 256);
+      ctx.fillStyle = 'rgba(255,250,235,0.25)';
+      ctx.fillRect(i * bolt + 1, 0, 1, 256);
+    }
+    // Weather: blotchy stains, darker toward the foot where spray hits.
+    for (let i = 0; i < 26; i++) {
+      const x = r() * 256;
+      const y = r() * 256;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 8 + r() * 30);
+      g.addColorStop(0, `rgba(70,50,25,${0.05 + r() * 0.1})`);
+      g.addColorStop(1, 'rgba(70,50,25,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+    }
+    const foot = ctx.createLinearGradient(0, 170, 0, 256);
+    foot.addColorStop(0, 'rgba(60,45,25,0)');
+    foot.addColorStop(1, 'rgba(60,45,25,0.35)');
+    ctx.fillStyle = foot;
+    ctx.fillRect(0, 0, 256, 256);
+    // Reef points and the bolt rope round the edge.
+    ctx.fillStyle = 'rgba(70,50,30,0.6)';
+    for (let x = 8; x < 256; x += 16) ctx.fillRect(x, 40, 2, 6);
+    ctx.strokeStyle = 'rgba(95,70,40,0.8)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 252);
+  }, false);
+  sailCache.set(k, tex);
+  return tex;
+}
+
+/** Dressed stone in courses: blocks of varied tone with recessed mortar joints. */
+export function masonryTexture(base = '#e4ddcc', key = 'masonry'): THREE.CanvasTexture {
+  const k = `${key}|${base}`;
+  const hit = texCache.get(k);
+  if (hit) return hit;
+  const tex = canvasTexture(256, 256, (ctx) => {
+    const r = seeded(base.charCodeAt(2) * 13 + key.length);
+    ctx.fillStyle = '#6d665a';
+    ctx.fillRect(0, 0, 256, 256);
+    const rowH = 256 / 8;
+    for (let row = 0; row < 8; row++) {
+      let x = row % 2 ? -24 : 0;
+      while (x < 256) {
+        const w = 40 + r() * 30;
+        const shade = (r() - 0.5) * 0.16;
+        ctx.fillStyle = base;
+        ctx.fillRect(x + 2, row * rowH + 2, w - 3, rowH - 3);
+        ctx.fillStyle = shade > 0 ? `rgba(255,250,240,${shade})` : `rgba(40,30,20,${-shade})`;
+        ctx.fillRect(x + 2, row * rowH + 2, w - 3, rowH - 3);
+        // Worn top edge catches light; bottom edge in shadow.
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(x + 2, row * rowH + 2, w - 3, 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x + 2, row * rowH + rowH - 3, w - 3, 2);
+        if (x + w > 256) {
+          ctx.fillStyle = base;
+          ctx.fillRect(x + 2 - 256, row * rowH + 2, w - 3, rowH - 3);
+        }
+        x += w;
+      }
+    }
+    const img = ctx.getImageData(0, 0, 256, 256);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const n = (r() - 0.5) * 22;
+      img.data[i] += n;
+      img.data[i + 1] += n;
+      img.data[i + 2] += n * 0.9;
+    }
+    ctx.putImageData(img, 0, 0);
+    // Rain streaks and grime from the eaves down.
+    for (let i = 0; i < 18; i++) {
+      const x = r() * 256;
+      const g = ctx.createLinearGradient(0, 0, 0, 120 + r() * 136);
+      g.addColorStop(0, `rgba(60,55,45,${0.08 + r() * 0.1})`);
+      g.addColorStop(1, 'rgba(60,55,45,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, 3 + r() * 8, 256);
+    }
+  });
+  texCache.set(k, tex);
+  return tex;
+}
+
+/** Overlapping roof tiles (or slates) in rows, each with a shadowed lower lip. */
+export function roofTileTexture(base = '#a8482c', key = 'tiles'): THREE.CanvasTexture {
+  const k = `${key}|${base}`;
+  const hit = texCache.get(k);
+  if (hit) return hit;
+  const tex = canvasTexture(256, 256, (ctx) => {
+    const r = seeded(base.charCodeAt(3) * 7 + 3);
+    ctx.fillStyle = '#2a1a12';
+    ctx.fillRect(0, 0, 256, 256);
+    const rows = 10;
+    const rh = 256 / rows;
+    for (let row = 0; row < rows; row++) {
+      const off = row % 2 ? 12 : 0;
+      for (let x = -off; x < 256; x += 24) {
+        const shade = (r() - 0.5) * 0.25;
+        const g = ctx.createLinearGradient(0, row * rh, 0, row * rh + rh);
+        g.addColorStop(0, base);
+        g.addColorStop(0.85, base);
+        g.addColorStop(1, 'rgba(20,10,5,1)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x + 1, row * rh, 22, rh + 2);
+        ctx.fillStyle = shade > 0 ? `rgba(255,230,200,${shade})` : `rgba(0,0,0,${-shade})`;
+        ctx.fillRect(x + 1, row * rh, 22, rh);
+      }
+    }
+    // Lichen and soot.
+    for (let i = 0; i < 30; i++) {
+      const x = r() * 256;
+      const y = r() * 256;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 4 + r() * 16);
+      g.addColorStop(0, r() < 0.5 ? 'rgba(150,150,90,0.25)' : 'rgba(20,15,10,0.25)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+    }
+  });
+  texCache.set(k, tex);
+  return tex;
+}
+
+/** Thatch: dense straw strands laid in courses, darker and weathered between them. */
+export function thatchTexture(key = 'thatch'): THREE.CanvasTexture {
+  const hit = texCache.get(key);
+  if (hit) return hit;
+  const tex = canvasTexture(256, 256, (ctx) => {
+    const r = seeded(91);
+    ctx.fillStyle = '#6e5a34';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) {
+      const x = r() * 256;
+      const y = r() * 256;
+      const len = 10 + r() * 26;
+      const l = 120 + r() * 80;
+      ctx.strokeStyle = `rgba(${l + 40},${l + 15},${l * 0.55},${0.35 + r() * 0.4})`;
+      ctx.lineWidth = 0.8 + r() * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (r() - 0.5) * 4, y + len);
+      ctx.stroke();
+      if (y + len > 256) {
+        ctx.beginPath();
+        ctx.moveTo(x, y - 256);
+        ctx.lineTo(x, y - 256 + len);
+        ctx.stroke();
+      }
+    }
+    for (let row = 1; row < 6; row++) {
+      ctx.fillStyle = 'rgba(40,30,15,0.35)';
+      ctx.fillRect(0, row * 42.6, 256, 3);
+    }
+  });
+  texCache.set(key, tex);
+  return tex;
+}
+
 export const COLOURS = {
   skyTop: 0x3d7fc4,
   skyHorizon: 0xb9d4e6,

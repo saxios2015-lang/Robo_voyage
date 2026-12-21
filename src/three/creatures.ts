@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { LegData, Pirate, Sharks, Siren, WhalePod } from '../data/legs';
 import { audio } from './audio';
-import { inked, grainTexture } from './toon';
+import { inked, grainTexture, woodTexture } from './toon';
 import { waveHeight, type SeaState } from './water';
 import { S, rock } from './world';
 
@@ -195,7 +195,7 @@ function sirenRock(seed: number): { g: THREE.Group; singers: THREE.Object3D[]; l
 /** A single-masted sloop about 12 m long with a black sail, bow along +z. */
 function sloopMesh(sailColour = 0x1b1a1c): THREE.Group {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x3c2716, roughness: 0.8, map: grainTexture('#4a3020', 26, 'sloop') });
+  const wood = new THREE.MeshStandardMaterial({ color: 0xb0a090, roughness: 0.8, map: woodTexture('#4a3020', 10, 'sloop'), bumpMap: woodTexture('#4a3020', 10, 'sloop'), bumpScale: 1.5 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x7a1c16, roughness: 0.7 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x1d1d1f, roughness: 0.4, metalness: 0.7 });
   const sail = new THREE.MeshStandardMaterial({ color: sailColour, roughness: 1, side: THREE.DoubleSide });
