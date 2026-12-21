@@ -83,6 +83,8 @@ async function read(id) {
 }
 
 async function create({ body, name, ip }) {
+  // "Ann 3057" typed whole: the number would become part of the name.
+  if (/(^|\D)\d{4}$/.test(name)) return reply(400, { error: 'name-number' });
   const save = cleanSave(body.save);
   if (!save) return reply(400, { error: 'bad-save' });
   if (await tooMany('create', ip, CREATES_PER_IP)) return reply(429, { error: 'slow-down' });

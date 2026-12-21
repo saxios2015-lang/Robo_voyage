@@ -188,7 +188,9 @@ export class Menu {
     document.body.append(this.wrap);
     this.onKey = (e) => {
       e.stopPropagation();
-      if (e.code === 'Escape') this.close();
+      if (e.code === 'Escape') {
+        if (!e.repeat) this.close();
+      }
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') this.move(1);
       else if (e.code === 'ArrowUp' || e.code === 'KeyW') this.move(-1);
       else if (spec.tabs && (e.code === 'ArrowRight' || e.code === 'KeyD')) this.turn(1);

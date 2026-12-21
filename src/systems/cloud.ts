@@ -130,6 +130,16 @@ async function send(): Promise<void> {
   await sending;
 }
 
+/** Send the save online now instead of in a few seconds. */
+export function pushNow(): void {
+  void send();
+}
+
+/** Where a save made now ends up: only here, online too, or held back by a newer one from another device. */
+export function onlineState(): 'here' | 'online' | 'behind' {
+  return !player() ? 'here' : blocked ? 'behind' : 'online';
+}
+
 /** Start copying saves online. onAhead runs if another device turns out to have a newer save. */
 export function installCloud(onAhead: () => void): void {
   warn = onAhead;

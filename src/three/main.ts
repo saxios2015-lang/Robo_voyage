@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GORGE_WALL, LEGS, currentFlow, gorgeCave, gorgeCentre, gorgeHalf, type Gorge, currentOffset, type Cliff, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
 import { installCloud } from '../systems/cloud';
-import { clearSave, earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
+import { clearSave, earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData, type SeaSpot } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
@@ -34,7 +34,9 @@ import { excursionById, type Excursion } from '../data/excursions';
 import { WarmSea } from './warmsea';
 import { Gulls } from './gulls';
 import { DayNight, daylight, setTimeOfDay } from './daynight';
-import { checkPlayer, playerReady, playerRow } from './player';
+import { gameMenu } from './gamemenu';
+import { checkPlayer, installPlayer, playerOpen, playerReady, playerRow } from './player';
+import { Menu } from './ui';
 import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
@@ -294,6 +296,8 @@ class Game {
   private caveMode!: CaveMode;
   private isleMode: IslandMode;
   private fishing: Fishing | null = null;
+  /** The Escape menu at sea and in the cave (the island has its own). */
+  private menu: Menu | null = null;
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, stencil: true, powerPreference: 'high-performance' });
@@ -411,6 +415,7 @@ class Game {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && this.state === 'title') this.checkOnlineSave();
     });
+    installPlayer();
     this.bindInput();
     this.loadLeg(1);
     this.showTitle();
@@ -582,6 +587,11 @@ class Game {
         openRoster(loadSave() ?? this.save, this.overboard?.id);
         return;
       }
+      // Escape opens the menu. A line in the water comes in first; the island has its own handler.
+      if (e.code === 'Escape' && !this.fishing && ((this.mode === 'sea' && this.state === 'sailing') || (this.mode === 'cave' && !this.caveMode.leaving))) {
+        this.openMenu();
+        return;
+      }
       if (this.mode !== 'sea') return;
       if (left.includes(e.code)) this.press('left');
       else if (right.includes(e.code)) this.press('right');
@@ -641,12 +651,16 @@ class Game {
     this.overlay?.remove();
     this.save = loadSave() ?? freshSave();
     const reached = ISLANDS.find((i) => i.id === this.save.islandReached);
+    const sea = this.save.sea;
+    const bound = sea && ISLANDS.find((i) => i.id === LEGS.find((l) => l.id === sea.leg)?.islandId);
+    const go = bound ? 'Continue at sea' : reached ? `Continue at ${reached.name}` : 'Take up the oars';
     this.overlay = screen(`
       <div class="top"><h1>King Ben's Voyage</h1></div>
       <div class="bottom">
-        <button class="go">${reached ? `Continue at ${reached.name}` : 'Take up the oars'}</button>
-        ${reached ? '<button class="new">New voyage</button>' : ''}
-        <p class="small">${isTouch ? 'Row: tap the LEFT and RIGHT oar buttons in turn.' : 'Row: tap A and D (or Left and Right) in turn. Tap Shift to burst.'}</p>
+        <button class="go">${go}</button>
+        ${reached || bound ? '<button class="new">New voyage</button>' : ''}
+        ${bound ? `<p>${sea.outing ? 'Off' : 'Bound for'} ${bound.name}</p>` : ''}
+        <p class="small">${isTouch ? 'Row: tap the LEFT and RIGHT oar buttons in turn. MENU saves and exits.' : 'Row: tap A and D (or Left and Right) in turn. Tap Shift to burst. Esc saves and exits.'}</p>
       </div>
     `);
     this.overlay.querySelector('.small')!.before(playerRow(() => this.state === 'title' && this.drawTitle()));
@@ -659,7 +673,9 @@ class Game {
       b.disabled = false;
       if (!ready || this.state !== 'title') return;
       // Read again: a newer save may just have come down from another device.
-      const at = loadSave()?.islandReached ?? 0;
+      const now = loadSave();
+      if (now?.sea && this.resumeAtSea(now.sea)) return;
+      const at = now?.islandReached ?? 0;
       if (at) this.enterIsland(at, false);
       else this.startSailing();
     });
@@ -722,13 +738,14 @@ class Game {
     this.hud.setShip(this.boat.ship ? (ship.guns ?? 0) : null);
   }
 
-  private startSailing(): void {
+  /** `at`: carrying on from a save made at sea. */
+  private startSailing(at?: SeaSpot): void {
     this.fitOut();
     this.overlay?.remove();
     this.overlay = null;
     this.hud.setVisible(true);
     this.resetToStart(false);
-    this.setAdriftLetter();
+    this.setAdriftLetter(at);
     this.rollEncounters();
     this.state = 'sailing';
     const ship = shipByGrade(this.save.shipGrade);
@@ -750,16 +767,17 @@ class Game {
 
   /**
    * Message trades (stefanos): most crossings, a bottle with a letter from island folk
-   * floats somewhere along the way. Never saved: a new one may drift by next time.
+   * floats somewhere along the way. A save at sea keeps it where it is; otherwise a new
+   * one may drift by next time.
    */
-  private setAdriftLetter(): void {
+  private setAdriftLetter(at?: SeaSpot): void {
     for (const a of this.adrift.filter((x) => x.p.letter)) {
       this.scene.remove(a.g);
       this.adrift = this.adrift.filter((x) => x !== a);
     }
-    if (this.homeWaters || this.leg.wreck || Math.random() > 0.7) return;
+    if (at ? !at.letter : this.homeWaters || this.leg.wreck || Math.random() > 0.7) return;
     const span = this.leg.start.y - this.leg.island.y;
-    const p: Pickup = { id: 'letter', kind: 'bottle', letter: true, x: 200 + Math.random() * (this.leg.width - 400), y: this.leg.start.y - span * (0.2 + Math.random() * 0.55) };
+    const p: Pickup = { id: 'letter', kind: 'bottle', letter: true, x: 200 + Math.random() * (this.leg.width - 400), y: this.leg.start.y - span * (0.2 + Math.random() * 0.55), ...at?.letter };
     const g = adrift('bottle');
     g.position.set(p.x * S, 0, p.y * S);
     this.scene.add(g);
@@ -1161,8 +1179,8 @@ class Game {
     quality.frame(now, this.mode === 'sea' ? `sea ${this.leg.id}` : this.mode);
     countFrame(now);
     this.clock.update();
-    // The world holds still while the captain's log is open.
-    const dt = journalOpen() || rosterOpen() ? 0 : Math.min(this.clock.getDelta(), 0.05);
+    // The world holds still while the captain's log or the menu is open.
+    const dt = journalOpen() || rosterOpen() || this.menu || playerOpen() ? 0 : Math.min(this.clock.getDelta(), 0.05);
     this.updateAudio();
     if (this.mode === 'island') {
       this.isleMode.update(dt);
@@ -1982,6 +2000,7 @@ class Game {
     this.fishing?.finish({ fish: null, cancelled: true });
     this.save = loadSave() ?? this.save;
     // Sinking costs you the catch, never your coin (stefanos).
+    delete this.save.sea; // Washed back: a save from further on is no way out.
     this.save.capsizes += 1;
     this.save.hold = [];
     adjustAll(this.save, -15);
@@ -2003,6 +2022,7 @@ class Game {
     this.vel.multiplyScalar(0.3);
     this.save = loadSave() ?? this.save;
     this.save.islandReached = Math.max(this.save.islandReached, this.isle.id);
+    delete this.save.sea;
     writeSave(this.save);
     // A hand still in the water is picked up by the island boats as you come in.
     const swimmer = this.overboard?.name;
@@ -2024,6 +2044,11 @@ class Game {
     this.state = 'arrived';
     this.hud.setVisible(false);
     this.mode = 'island';
+    this.save = loadSave() ?? this.save;
+    if (this.save.sea) {
+      delete this.save.sea;
+      writeSave(this.save);
+    }
     this.isleMode.enter(id, arrived, undefined, outing);
   }
 
@@ -2050,7 +2075,7 @@ class Game {
     this.quest = { stage: 'out', h };
     this.sailsSet = true;
     this.hud.setRoute(this.isle.name, "The Devil's Crevice");
-    window.setTimeout(() => this.quest && this.state === 'sailing' && this.hud.showBanner("To the Devil's Crevice! Follow the compass south.", 4200), 3800);
+    window.setTimeout(() => this.quest?.stage === 'out' && this.state === 'sailing' && this.hud.showBanner("To the Devil's Crevice! Follow the compass south.", 4200), 3800);
   }
 
   private endQuest(): void {
@@ -2070,7 +2095,7 @@ class Game {
     this.trip = { ex, stage: 'out' };
     this.fishAround(ex.island, ex);
     this.hud.setRoute(this.isle.name, ex.place[0].toUpperCase() + ex.place.slice(1));
-    window.setTimeout(() => this.trip && this.state === 'sailing' && this.hud.showBanner(`To ${ex.place}! Follow the compass.`, 4200), 3800);
+    window.setTimeout(() => this.trip?.stage === 'out' && this.state === 'sailing' && this.hud.showBanner(`To ${ex.place}! Follow the compass.`, 4200), 3800);
   }
 
   /** Reached the islet: take the prize aboard, then the compass points home. */
@@ -2184,8 +2209,96 @@ class Game {
     this.startSailing();
   }
 
+  /** Escape at sea or in the cave: save, exit. */
+  private openMenu(): void {
+    this.held = { left: null, right: null };
+    this.stopHammer(false);
+    this.stopHaul();
+    const cave = this.mode === 'cave';
+    this.menu = new Menu({
+      title: 'Paused',
+      sub: cave ? "The Devil's Crevice" : `${this.homeWaters ? 'Off' : 'Bound for'} ${this.isle.name}`,
+      coin: () => this.save.coin,
+      items: gameMenu({
+        back: cave ? 'Back to the cave' : 'Back to the oars',
+        keeps: cave ? 'Puts you in your boat at the cave mouth. The fight in here starts over.' : 'Keeps your place on the water, your boat and your catch.',
+        save: () => this.saveAtSea(),
+        log: () => openJournal(loadSave() ?? this.save),
+        exit: () => this.toTitle(),
+      }),
+      onClose: () => (this.menu = null),
+    });
+  }
+
+  /** Save this spot on the water. Returns why not, if this is no moment for it. */
+  private saveAtSea(): string | null {
+    if (this.grab || this.deepAttackAt < Infinity) return 'Not with a squid after the boat! Shake it off first.';
+    const spot: SeaSpot = { leg: this.leg.id, x: this.pos.x, y: this.pos.y, heading: this.heading, sails: this.sailsSet };
+    if (this.mode === 'cave' && this.quest) {
+      const mouth = gorgeCave(this.quest.h);
+      Object.assign(spot, { x: mouth.x, y: mouth.y - 40, heading: Math.PI });
+    }
+    if (this.trip) Object.assign(spot, { outing: 'trip', trip: this.trip.ex.id, home: this.trip.stage === 'home' });
+    else if (this.quest) Object.assign(spot, { outing: 'quest', home: this.quest.stage === 'home' });
+    else if (this.homeWaters) spot.outing = 'fish';
+    else {
+      spot.omens = this.enc.left();
+      const letter = this.adrift.find((a) => a.p.letter)?.p;
+      if (letter) spot.letter = { x: letter.x, y: letter.y };
+    }
+    this.save = loadSave() ?? this.save;
+    this.save.sea = spot;
+    writeSave(this.save);
+    return null;
+  }
+
+  /** Carry on from a save made at sea. False if its waters are no longer in the game. */
+  private resumeAtSea(at: SeaSpot): boolean {
+    const leg = LEGS.find((l) => l.id === at.leg);
+    if (!leg || (at.outing === 'trip' && !excursionById(at.trip ?? ''))) return false;
+    this.endQuest();
+    if (at.outing === 'trip') this.startTrip(at.trip!);
+    else if (at.outing === 'quest') this.startQuest();
+    else if (at.outing) this.fishAround(leg.islandId);
+    else {
+      this.homeWaters = null;
+      this.save = loadSave() ?? this.save;
+      if (at.omens) this.save.omens = { ...at.omens };
+      writeSave(this.save);
+      this.loadLeg(at.leg);
+      this.startSailing(at);
+    }
+    if (at.home && this.trip) {
+      this.trip.stage = 'home';
+      if (this.tripPrize) this.scene.remove(this.tripPrize);
+      this.tripPrize = null;
+      this.hud.setRoute(this.trip.ex.place[0].toUpperCase() + this.trip.ex.place.slice(1), this.isle.name);
+    } else if (at.home && this.quest) {
+      this.quest.stage = 'home';
+      this.hud.setRoute("The Devil's Crevice", this.isle.name);
+    }
+    this.pos.set(at.x, at.y);
+    this.heading = at.heading;
+    this.sailsSet = at.sails;
+    // What you have already come past doesn't come again.
+    for (const h of this.leg.hazards) if (h.kind === 'wave' && at.y < h.triggerY) this.firedWaves.add(h);
+    if (this.leg.squidPass && at.y < this.leg.squidPass.y) this.deepDone = true;
+    this.invulnerable = 4;
+    this.syncBoat(0);
+    this.snapCamera();
+    this.hud.showBanner(at.home || !at.outing ? `Back at sea. Row for ${this.isle.name}` : 'Back at sea, where you left off', 3200);
+    return true;
+  }
+
   private toTitle(): void {
-    this.isleMode.leave();
+    if (this.mode === 'island') this.isleMode.leave();
+    else {
+      if (this.mode === 'cave') this.caveMode.leave();
+      // Leave the crossing behind: the title screen has quiet water of its own.
+      this.endQuest();
+      this.homeWaters = null;
+      this.loadLeg(1);
+    }
     this.mode = 'sea';
     this.showTitle();
   }

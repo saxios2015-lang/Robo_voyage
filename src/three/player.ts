@@ -2,9 +2,10 @@ import { ISLANDS } from '../data/islands';
 import { checkOnline, cloudOn, createPlayer, findPlayer, player, resolve, signOut, type Conflict } from '../systems/cloud';
 import { freshSave, loadSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
+import type { MenuItem } from './ui';
 
-// The title screen's online save: "Ann 3057". Pick a name and the game hands out the number;
-// type both on another device to carry on there.
+// Online saves for players: "Ann 3057". Save online in the game menu takes a name and hands out
+// the number; Load my game on the title screen takes both on another device.
 
 const CSS = `
 .screen .player { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 31px; }
@@ -25,6 +26,7 @@ html.touch .player-wrap { align-items: flex-start; padding-top: calc(5vh + env(s
 
 const ERRORS: Record<string, string> = {
   'bad-name': 'Use up to 16 letters, numbers or spaces.',
+  'name-number': 'Just the name, please. The game gives you the number.',
   'not-found': 'No voyage under that name and number. Check both.',
   'slow-down': 'Too many tries. Wait a while and try again.',
   'name-full': 'Too many captains use that name. Pick another.',
@@ -106,6 +108,13 @@ function openLoad(done: () => void): void {
     <label>Number<input name="d" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 digits" autocomplete="off" enterkeyhint="go" required /></label>
     <p class="err"></p><button class="main">Load</button><button type="button" class="cancel">Cancel</button></form>`);
   q('input').focus();
+  // The whole of "Ann 3057" typed into the name box: move the number to its own.
+  q('[name=n]').addEventListener('change', () => {
+    const n = q<HTMLInputElement>('[name=n]');
+    const d = q<HTMLInputElement>('[name=d]');
+    const m = /^(.*\S)\s+(\d{4})$/.exec(n.value.trim());
+    if (m && !d.value) [n.value, d.value] = [m[1], m[2]];
+  });
   onSubmit(async () => {
     const found = await findPlayer(q<HTMLInputElement>('[name=n]').value, q<HTMLInputElement>('[name=d]').value);
     if ('error' in found) return found.error;
@@ -116,7 +125,7 @@ function openLoad(done: () => void): void {
       done();
     };
     const here = loadSave();
-    if (!here || (here.islandReached === 0 && here.coin === 0)) {
+    if (!here || (here.islandReached === 0 && here.coin === 0 && !here.sea)) {
       finish();
       return null;
     }
@@ -130,12 +139,13 @@ function openLoad(done: () => void): void {
   });
 }
 
-function openPlayer(done: () => void, isNew = false): void {
+/** `inGame`: opened over a voyage under way, so no signing out from here. */
+function openPlayer(done: () => void, isNew = false, inGame = false): void {
   const p = player();
   if (!p) return;
   show(`<h2>${isNew ? 'Your voyage is saved online' : 'Your online save'}</h2><div class="tag"></div>
     <p>${isNew ? 'Write this down or take a screenshot. ' : ''}On another device, choose <b>Load my game</b> and type this name and number. Anyone who has both can play your voyage, and a lost number can't be looked up.</p>
-    <p class="err"></p><button class="main cancel">${isNew ? 'Got it' : 'Close'}</button>${isNew ? '' : '<button class="out">Sign out on this device</button>'}`);
+    <p class="err"></p><button class="main cancel">${isNew ? 'Got it' : 'Close'}</button>${isNew || inGame ? '' : '<button class="out">Sign out on this device</button>'}`);
   q('.tag').textContent = `${p.name} ${p.number}`;
   q('.out')?.addEventListener('click', async () => {
     const out = q<HTMLButtonElement>('.out');
@@ -185,7 +195,47 @@ export async function playerReady(): Promise<boolean> {
   return !box;
 }
 
-/** The row of online save buttons for the title screen. Stays empty where there is no online save. */
+/** Is a box open? The game holds still behind it. */
+export function playerOpen(): boolean {
+  return !!box;
+}
+
+let online = false;
+/** Find out early whether there are online saves, so the game menu can offer them at once. */
+export function installPlayer(): void {
+  void cloudOn().then((on) => (online = on));
+}
+
+/** The game menu's online save line, or null where there are no online saves. */
+export function onlineItem(save: () => string | null): MenuItem | null {
+  const p = player();
+  if (p) {
+    return {
+      title: `Playing as ${p.name}`,
+      detail: 'Your voyage is saved online. See your number.',
+      pick: () => {
+        openPlayer(() => {}, false, true);
+        return 'close';
+      },
+    };
+  }
+  if (!online) {
+    installPlayer();
+    return null;
+  }
+  return {
+    title: 'Save online',
+    detail: 'Pick a name, get a number, and carry on from any phone or computer. No password.',
+    pick: () => {
+      const no = save();
+      if (no) return no;
+      openCreate(() => {});
+      return 'close';
+    },
+  };
+}
+
+/** The title screen's row for loading a game from another device. Empty where there are no online saves. */
 export function playerRow(refresh: () => void): HTMLDivElement {
   if (!document.getElementById('player-css')) installStyle();
   const row = document.createElement('div');
@@ -200,11 +250,10 @@ export function playerRow(refresh: () => void): HTMLDivElement {
     row.append(b);
   };
   const p = player();
-  if (p) add(`Saved online as ${p.name}`, () => openPlayer(refresh));
+  if (p) add(`Playing as ${p.name}`, () => openPlayer(refresh));
   else {
     void cloudOn().then((on) => {
       if (!on) return;
-      add('Save online', () => openCreate(refresh));
       add('Load my game', () => openLoad(refresh));
     });
   }
