@@ -21,7 +21,7 @@ export const RUMOURS: Record<number, string[]> = {
     'Waterspouts come down from the squalls past the kelp. Row across their path, never into it.',
     'The kelp off this shore fouls oars. Keep to the clear channel, or burst through it.',
     'Whales come up under small boats here. Watch for rings of bubbles and row out of them.',
-    'A balinger can row into the wind and sail before it. The best boat a free man can own.',
+    'A balinger has oars and a sail, and uses both at once. The best boat a free man can own.',
     'Old Aldous held the tiller of a cog through the great storm of ninety-seven.',
     'Feed your crew and pay them on time. I have seen a hungry crew take a man\'s purse and walk.',
   ],

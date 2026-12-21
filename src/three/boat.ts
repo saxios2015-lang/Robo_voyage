@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { COLOURS, inked, paintedTexture, sailCloth, toon, woodTexture } from './toon';
+import { COLOURS, inked, paintedTexture, toon, woodTexture } from './toon';
 import { HERO_LOOK, Person, SIT_HIP, type Look } from './people';
 import { Dog } from './dog';
 import { ShipModel } from './ship';
+import { fitOut, SMALL_CRAFT, type Pennant, type Rig } from './smallcraft';
 import type { CrewStat } from '../data/crew';
 
 // A wooden rowboat with one rower facing the stern (rowers face backwards),
@@ -16,13 +17,29 @@ const DEPTH = 0.72;
 /** Where the dog stands (body z), between the rower's feet and the first aft thwart. */
 const DOG_Z = 0.55;
 
-/** Hull half-width and sheer height at t (0 = bow, 1 = stern). */
-function station(t: number): { half: number; sheer: number } {
-  const w = t < 0.45 ? Math.sin((t / 0.45) * Math.PI * 0.5) ** 0.75 : 1 - (t - 0.45) * 0.38;
-  return { half: (BEAM / 2) * Math.max(0.03, w), sheer: DEPTH * (1 + 0.38 * (1 - t) ** 3) };
+/** Half-width, sheer height and hull depth at t (0 = bow, 1 = stern), before a longer boat's stretch. */
+export interface Station {
+  half: number;
+  sheer: number;
+  deep: number;
+}
+/** A hull's lines: her width, sheer and depth at each station, and how far the stem rakes forward. */
+export interface Lines {
+  at: (t: number) => Station;
+  rake: number;
 }
 
-function hullGeometry(inset: number): THREE.BufferGeometry {
+/** The plain rowing boat (cock-boat, two-seat rowboat, currach). */
+const PLAIN: Lines = {
+  at: (t) => {
+    const w = t < 0.45 ? Math.sin((t / 0.45) * Math.PI * 0.5) ** 0.75 : 1 - (t - 0.45) * 0.38;
+    const half = (BEAM / 2) * Math.max(0.03, w);
+    return { half, sheer: DEPTH * (1 + 0.38 * (1 - t) ** 3), deep: DEPTH * (0.45 + 0.55 * Math.max(0.25, half / (BEAM / 2))) };
+  },
+  rake: 0,
+};
+
+function hullGeometry(inset: number, lines: Lines): THREE.BufferGeometry {
   const stations = 28;
   const ring = 13;
   const pos: number[] = [];
@@ -31,7 +48,7 @@ function hullGeometry(inset: number): THREE.BufferGeometry {
   for (let i = 0; i <= stations; i++) {
     const t = i / stations;
     const z = -LEN / 2 + t * LEN;
-    const { half, sheer } = station(t);
+    const { half, sheer, deep } = lines.at(t);
     const h = Math.max(0.03, half - inset);
     for (let j = 0; j < ring; j++) {
       const a = (j / (ring - 1)) * Math.PI;
@@ -39,9 +56,9 @@ function hullGeometry(inset: number): THREE.BufferGeometry {
       const ca = -Math.cos(a);
       const sa = Math.sin(a);
       const x = Math.sign(ca) * Math.abs(ca) ** 0.75 * h;
-      const full = Math.max(0.25, half / (BEAM / 2));
-      const y = sheer - Math.abs(sa) ** 0.65 * (DEPTH * (0.45 + 0.55 * full) - inset);
-      pos.push(x, y, z);
+      const f = Math.abs(sa) ** 0.65;
+      const y = sheer - f * (deep - inset);
+      pos.push(x, y, z + lines.rake * (1 - t) ** 6 * f);
       uv.push(t * 3, j / (ring - 1));
     }
   }
@@ -60,11 +77,11 @@ function hullGeometry(inset: number): THREE.BufferGeometry {
   return geo;
 }
 
-function gunwale(side: number): THREE.TubeGeometry {
+function gunwale(side: number, lines: Lines): THREE.TubeGeometry {
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= 24; i++) {
     const t = i / 24;
-    const { half, sheer } = station(t);
+    const { half, sheer } = lines.at(t);
     pts.push(new THREE.Vector3(side * half, sheer + 0.02, -LEN / 2 + t * LEN));
   }
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.05, 6, false);
@@ -74,13 +91,13 @@ function gunwale(side: number): THREE.TubeGeometry {
  * The hull's open top at the gunwales. Drawn first into the stencil buffer only,
  * so the sea is not drawn inside the boat (see the water material).
  */
-function hullMask(): THREE.Mesh {
+function hullMask(lines: Lines): THREE.Mesh {
   const pos: number[] = [];
   const idx: number[] = [];
   const n = 28;
   for (let i = 0; i <= n; i++) {
     const t = i / n;
-    const { half, sheer } = station(t);
+    const { half, sheer } = lines.at(t);
     const z = -LEN / 2 + t * LEN;
     pos.push(-half, sheer, z, half, sheer, z);
     if (i < n) {
@@ -119,15 +136,14 @@ export interface BoatOptions {
 
 /**
  * How each grade is built. Every grade is longer (and a little beamier) than the one
- * before. `seats` are world z of the hired hands' thwarts; `mast` puts a square sail
- * forward of the player, as on a coble or balinger around 1400.
+ * before. `seats` are world z of the hired hands' thwarts. The coble and balinger have
+ * their own lines, paint, rig and fittings: see smallcraft.ts.
  */
 interface HullPlan {
   stretch: number;
   widen: number;
   paint: string;
   seats: number[];
-  mast?: { z: number; h: number; yard: number };
   /** Tarred hides rather than painted planks (the currach). */
   hide?: boolean;
 }
@@ -135,8 +151,8 @@ const HULLS: Record<number, HullPlan> = {
   1: { stretch: 1, widen: 1, paint: '#2f5d6e', seats: [] },
   2: { stretch: 1.3, widen: 1, paint: '#7a3428', seats: [1.1, 2.08] },
   3: { stretch: 1.55, widen: 1.06, paint: '#2a221d', seats: [1.15, 2.3], hide: true },
-  4: { stretch: 1.75, widen: 1.12, paint: '#4a5d3a', seats: [1.2, 2.45], mast: { z: -1.75, h: 5.2, yard: 3.0 } },
-  5: { stretch: 2.15, widen: 1.18, paint: '#5a2f22', seats: [0.75, 1.65, 2.55, 3.4], mast: { z: -2.2, h: 6.6, yard: 3.8 } },
+  4: { stretch: 1.75, widen: 1.12, paint: '#4a5d3a', seats: [1.2, 2.45] },
+  5: { stretch: 2.15, widen: 1.18, paint: '#5a2f22', seats: [0.75, 1.65, 2.55, 3.4] },
 };
 /** The small boats only: grades 6 and up are ships (ship.ts). */
 function hullPlan(grade: number): HullPlan {
@@ -144,20 +160,19 @@ function hullPlan(grade: number): HullPlan {
 }
 
 /** A point on the hull skin: t along (0 bow, 1 stern), f down the side (0 gunwale, 1 keel), side -1/1. */
-function hullPoint(t: number, f: number, side: number): THREE.Vector3 {
-  const { half, sheer } = station(t);
+function hullPoint(t: number, f: number, side: number, lines: Lines): THREE.Vector3 {
+  const { half, sheer, deep } = lines.at(t);
   const a = (Math.PI / 2) * f;
   const ca = Math.cos(a);
   const sa = Math.sin(a);
-  const full = Math.max(0.25, half / (BEAM / 2));
-  return new THREE.Vector3(side * ca ** 0.75 * half, sheer - sa ** 0.65 * DEPTH * (0.45 + 0.55 * full), -LEN / 2 + t * LEN);
+  return new THREE.Vector3(side * ca ** 0.75 * half, sheer - sa ** 0.65 * deep, -LEN / 2 + t * LEN + lines.rake * (1 - t) ** 6 * sa ** 0.65);
 }
 
 /** One clinker strake edge: a thin lap running the length of the hull. */
-function strake(side: number, f: number): THREE.TubeGeometry {
+function strake(side: number, f: number, lines: Lines): THREE.TubeGeometry {
   const pts: THREE.Vector3[] = [];
   for (let i = 1; i <= 23; i++) {
-    const p = hullPoint(i / 24, f, side);
+    const p = hullPoint(i / 24, f, side, lines);
     p.x += side * 0.012;
     pts.push(p);
   }
@@ -200,9 +215,13 @@ export class BoatModel {
   readonly beam: number;
   /** Length that counts when she hits a rock (a big ship is let off a little). */
   readonly hitLength: number;
-  private sails: { mesh: THREE.Mesh; base: Float32Array }[] = [];
+  private sails: Rig[] = [];
+  private pennants: Pennant[] = [];
   private sailFull = false;
   private sailBelly = 0;
+  /** How far the sail is let down, 0..1. Moored boats leave theirs hanging. */
+  private sailDown = 1;
+  private sailWant = 1;
   private swing: Record<Side, number> = { left: 1, right: 1 };
   private lastSwing: Record<Side, number> = { left: 1, right: 1 };
   /** Called with a blade's world position when it enters (1) or leaves (0.6) the water. */
@@ -229,31 +248,34 @@ export class BoatModel {
   /** A rowing or small sailing boat: hull, thwarts, oars, hired hands and a mast. */
   private buildBoat(plan: HullPlan, grade: number, opts: BoatOptions): void {
     const stretch = plan.stretch;
+    const craft = SMALL_CRAFT[grade];
+    const lines = craft?.lines ?? PLAIN;
     // The hull, its ribs and thwarts are stretched along the keel for longer boats.
     const hull = new THREE.Group();
     hull.scale.set(plan.widen, 1, stretch);
     this.body.add(hull);
 
-    const paint = paintedTexture(plan.paint);
-    const outer = inked(hullGeometry(0), toon(0xffffff, { map: paint, roughness: plan.hide ? 0.45 : 0.75 }));
+    const paint = craft ? craft.paint() : paintedTexture(plan.paint);
+    const outer = inked(hullGeometry(0, lines), toon(0xffffff, { map: paint, roughness: plan.hide ? 0.45 : 0.75 }));
     const innerTex = woodTexture('#9a6a3e', 7, 'inner');
-    const inner = inked(hullGeometry(0.05), toon(0xffffff, { map: innerTex, roughness: 0.6, side: THREE.BackSide }));
+    const inner = inked(hullGeometry(0.05, lines), toon(0xffffff, { map: innerTex, roughness: 0.6, side: THREE.BackSide }));
     // Transom board.
-    const { half, sheer } = station(1);
+    const { half, sheer, deep } = lines.at(1);
+    const drop = craft ? deep / 0.9 : DEPTH;
     const transomShape = new THREE.Shape();
     transomShape.moveTo(-half, sheer);
-    transomShape.quadraticCurveTo(-half, sheer - DEPTH * 0.85, 0, sheer - DEPTH * 0.9);
-    transomShape.quadraticCurveTo(half, sheer - DEPTH * 0.85, half, sheer);
+    transomShape.quadraticCurveTo(-half, sheer - drop * 0.85, 0, sheer - drop * 0.9);
+    transomShape.quadraticCurveTo(half, sheer - drop * 0.85, half, sheer);
     transomShape.lineTo(-half, sheer);
-    const transom = inked(new THREE.ShapeGeometry(transomShape), toon(0xffffff, { map: paint, side: THREE.DoubleSide }));
+    const transom = inked(new THREE.ShapeGeometry(transomShape), toon(0xffffff, { map: craft ? paintedTexture(plan.paint) : paint, side: THREE.DoubleSide }));
     transom.position.z = LEN / 2 - 0.01;
-    hull.add(outer, inner, transom, hullMask());
+    hull.add(outer, inner, transom, hullMask(lines));
 
     const rail = toon(0xffffff, { map: woodTexture('#6b4426', 3, 'rail'), roughness: 0.5 });
-    hull.add(inked(gunwale(-1), rail), inked(gunwale(1), rail));
+    hull.add(inked(gunwale(-1, lines), rail), inked(gunwale(1, lines), rail));
     // Clinker planking: each strake overlaps the one below. A currach shows lashed hide seams instead.
     const lap = toon(plan.hide ? 0x14100d : COLOURS.woodDark, { roughness: 0.7 });
-    for (const f of plan.hide ? [0.3, 0.62] : [0.18, 0.36, 0.54, 0.72]) for (const side of [-1, 1]) hull.add(inked(strake(side, f), lap));
+    for (const f of plan.hide ? [0.3, 0.62] : [0.18, 0.36, 0.54, 0.72]) for (const side of [-1, 1]) hull.add(inked(strake(side, f, lines), lap));
 
     // Floorboards, ribs and thwarts.
     const plank = toon(0xffffff, { map: woodTexture('#b0804c', 4, 'floor'), roughness: 0.65 });
@@ -263,9 +285,9 @@ export class BoatModel {
       board.position.set(x, Math.abs(x) > 0.2 ? 0.16 : 0.11, 0.15);
       hull.add(board);
     }
-    for (let i = 1; i < 9; i++) {
+    for (let i = craft ? 2 : 1; i < 9; i++) {
       const t = i / 9;
-      const st = station(t);
+      const st = lines.at(t);
       const rib = inked(new THREE.TorusGeometry(st.half * 0.92, 0.025, 4, 12, Math.PI), toon(COLOURS.woodDark, { roughness: 0.6 }));
       rib.rotation.z = Math.PI;
       rib.scale.y = (st.sheer - 0.05) / (st.half * 0.92);
@@ -275,7 +297,7 @@ export class BoatModel {
     const thwarts = grade === 1 ? [-0.55, 0.85, 1.6] : [-0.55 / stretch, ...plan.seats.map((z) => z / stretch), (plan.seats[plan.seats.length - 1] + 0.7) / stretch];
     for (const z of thwarts) {
       if (z > LEN / 2 - 0.25) continue;
-      const st = station((z + LEN / 2) / LEN);
+      const st = lines.at((z + LEN / 2) / LEN);
       const thwart = inked(new THREE.BoxGeometry(st.half * 1.9, 0.06, 0.3), plank);
       thwart.position.set(0, DEPTH * 0.62, z);
       hull.add(thwart);
@@ -287,7 +309,7 @@ export class BoatModel {
     const mkOar = (side: Side, z: number, grips: Record<Side, THREE.Object3D>, blades: Record<Side, THREE.Object3D>) => {
       const pivot = new THREE.Group();
       const sgn = side === 'left' ? -1 : 1;
-      const st = station((z / stretch + LEN / 2) / LEN);
+      const st = lines.at((z / stretch + LEN / 2) / LEN);
       pivot.position.set(sgn * st.half * plan.widen, st.sheer + 0.08, z);
       const lock = inked(new THREE.TorusGeometry(0.07, 0.018, 6, 12, Math.PI), bronze);
       lock.rotation.y = Math.PI / 2;
@@ -330,7 +352,15 @@ export class BoatModel {
       this.crewOars.push(c.rowing && stretch > 1 ? mkOarSet(seatZ + 0.57) : null);
     });
 
-    if (plan.mast) this.rig(plan.mast);
+    if (craft) {
+      const fit = fitOut(craft, (t) => {
+        const st = lines.at(t);
+        return { half: st.half * plan.widen, sheer: st.sheer, z: (t - 0.5) * LEN * stretch };
+      });
+      this.body.add(fit.group);
+      this.sails.push(fit.sail);
+      this.pennants = fit.pennants;
+    }
   }
 
   /** You, Penny and the fishing rod: at the oars of a boat, or at the wheel of a ship with the hands at their stations. */
@@ -396,51 +426,38 @@ export class BoatModel {
     this.stowRod();
   }
 
-  /** A mast stepped forward of the rower with a square sail on a yard, braced round to a reach. */
-  private rig(m: { z: number; h: number; yard: number }): void {
-    const spar = toon(0xffffff, { map: woodTexture('#8a6238', 3, 'spar'), roughness: 0.6 });
-    const mast = inked(new THREE.CylinderGeometry(0.06, 0.1, m.h, 8), spar);
-    mast.position.set(0, m.h / 2 + 0.1, m.z);
-    this.body.add(mast);
-    const yardG = new THREE.Group();
-    yardG.position.set(0, m.h - 0.35, m.z);
-    // Braced about 40 degrees off the keel so the sail draws on a reach and the bow stays in view.
-    yardG.rotation.y = 0.7;
-    this.body.add(yardG);
-    const yard = inked(new THREE.CylinderGeometry(0.045, 0.045, m.yard + 0.3, 6), spar);
-    yard.rotation.z = Math.PI / 2;
-    yardG.add(yard);
-    // The sail: undyed wool canvas with a few seams, bellied forward by the wind.
-    const drop = m.h * 0.58;
-    const geo = new THREE.PlaneGeometry(m.yard, drop, 10, 8);
-    geo.translate(0, -drop / 2 - 0.05, 0);
-    const cloth = sailCloth('rgba(150,40,30,0.55)');
-    const sail = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: cloth, bumpMap: cloth, bumpScale: 0.6, roughness: 0.95, side: THREE.DoubleSide }));
-    sail.castShadow = true;
-    yardG.add(sail);
-    this.sails.push({ mesh: sail, base: Float32Array.from(geo.attributes.position.array as Float32Array) });
-  }
-
-  /** Fill the sail (a sailor has it set and the boat is under way), or let it hang and flap. */
+  /** Let a small boat's sail down to draw, or haul it up to the yard. */
   setSail(full: boolean): void {
     this.sailFull = full;
+    this.sailWant = full ? 1 : 0;
   }
 
   private updateSail(dt: number, t: number): void {
     this.sailBelly += ((this.sailFull ? 1 : 0.15) - this.sailBelly) * Math.min(1, dt * 1.5);
-    for (const { mesh, base } of this.sails) {
+    this.sailDown += (this.sailWant - this.sailDown) * Math.min(1, dt * 2.5);
+    const down = 0.1 + 0.9 * this.sailDown;
+    for (const { mesh, deep, base, cols } of this.sails) {
       const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
-      const w = (mesh.geometry as THREE.PlaneGeometry).parameters.width;
-      const h = (mesh.geometry as THREE.PlaneGeometry).parameters.height;
-      const deep = Math.max(1, w / 3.8);
+      const uv = mesh.geometry.attributes.uv as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) {
-        const x = base[i * 3];
-        const y = base[i * 3 + 1];
-        const u = x / w + 0.5;
-        const v = -y / h;
+        const u = uv.getX(i);
+        const v = 1 - uv.getY(i);
         const belly = Math.sin(u * Math.PI) * Math.sin(Math.min(1, v * 1.2) * Math.PI * 0.85) * 0.75 * deep * this.sailBelly;
         const flap = (1 - this.sailBelly) * Math.sin(t * 7 + u * 6 + v * 3) * 0.12 * deep * v;
-        pos.setZ(i, -(belly + flap));
+        // Hauled up, every part of the cloth gathers toward the yard above it.
+        const top = base[(i % cols) * 3 + 1];
+        pos.setY(i, top + (base[i * 3 + 1] - top) * down);
+        pos.setZ(i, -(belly + flap) * down);
+      }
+      pos.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+    }
+    for (const { mesh, base } of this.pennants) {
+      const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const x = base[i * 3];
+        pos.setY(i, base[i * 3 + 1] - x * 0.08 + Math.sin(t * 4.2 - x * 2) * 0.05 * x);
+        pos.setZ(i, Math.sin(t * 5.6 - x * 2.6) * 0.11 * Math.min(1.6, x));
       }
       pos.needsUpdate = true;
       mesh.geometry.computeVertexNormals();

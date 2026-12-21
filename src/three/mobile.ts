@@ -77,9 +77,10 @@ html.touch .tbtn { display: flex; }
 #hud .tbtn.harpb { right: calc(24px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 66px; height: 66px; font-size: 10px; background: rgba(40,90,60,0.85); }
 #hud .tbtn.patchb { left: calc(33px + env(safe-area-inset-left)); bottom: calc(254px + env(safe-area-inset-bottom)); width: 52px; height: 52px; background: rgba(120,84,40,0.85); }
 #hud .tbtn.haulb { left: calc(100px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: rgba(170,40,25,0.85); }
-/* Big ships: set or furl the sails, and fire the guns (brighter with a pirate in range). */
+/* Let the sails down or up, and fire the guns (brighter with a pirate in range). */
 html.touch #hud .tbtn.sailb, html.touch #hud .tbtn.fireb { display: none; }
-html.touch #hud.ship .tbtn.sailb { display: flex; }
+html.touch #hud.sails .tbtn.sailb { display: flex; }
+#hud.sails .tbtn.harpb { right: calc(108px + env(safe-area-inset-right)); }
 html.touch #hud.ship.armed .tbtn.fireb { display: flex; }
 #hud .tbtn.sailb { right: calc(30px + env(safe-area-inset-right)); bottom: calc(190px + env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 9px; }
 #hud .tbtn.fireb { left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); width: 78px; height: 78px; font-size: 13px; background: rgba(120,58,36,0.72); }
@@ -92,7 +93,7 @@ html.compact #hud.ship .planks { gap: 2px; }
   html.compact.on-ship .audio-toggle { top: calc(222px + env(safe-area-inset-top)); }
   html.compact #hud.ship .hint { top: calc(262px + env(safe-area-inset-top)); width: min(290px, 66vw); left: 42%; }
 }
-html.compact #hud .wind-t { font-size: 10px; }
+html.compact #hud .sail-t { font-size: 10px; }
 .isle-hud .tbtn.throwb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
 .isle-hud .tbtn.ballb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); background: rgba(176,102,46,0.8); }
 .isle-hud .tbtn.treatb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(154px + env(safe-area-inset-bottom)); background: rgba(150,80,40,0.8); }

@@ -167,7 +167,7 @@ function crowns(c: Ctx, colour: string): void {
 }
 
 const texCache = new Map<string, THREE.CanvasTexture>();
-function painted(key: string, w: number, h: number, draw: (c: Ctx) => void, colour = true): THREE.CanvasTexture {
+export function painted(key: string, w: number, h: number, draw: (c: Ctx) => void, colour = true): THREE.CanvasTexture {
   let t = texCache.get(key);
   if (t) return t;
   const cv = document.createElement('canvas');
@@ -355,10 +355,10 @@ function flagTexture(p: ShipPlan): THREE.CanvasTexture {
 
 // ------------------------------------------------------------------ geometry helpers
 
-type P3 = [number, number, number];
+export type P3 = [number, number, number];
 
 /** Gathers hundreds of small pieces and welds them into one mesh per material, so a warship costs a phone little more than a rowboat. */
-class Parts {
+export class Parts {
   private lists = new Map<THREE.Material, THREE.BufferGeometry[]>();
   add(geo: THREE.BufferGeometry, mat: THREE.Material, pos: P3 = [0, 0, 0], rot: P3 = [0, 0, 0], scale: P3 = [1, 1, 1]): void {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -389,7 +389,7 @@ class Parts {
 }
 
 /** A surface through rows of points (each row the same length), smooth along both ways. */
-function sheet(rows: P3[][], uv: (i: number, j: number, p: P3) => [number, number], flip = false): THREE.BufferGeometry {
+export function sheet(rows: P3[][], uv: (i: number, j: number, p: P3) => [number, number], flip = false): THREE.BufferGeometry {
   const pos: number[] = [];
   const uvs: number[] = [];
   const idx: number[] = [];
@@ -414,7 +414,7 @@ function sheet(rows: P3[][], uv: (i: number, j: number, p: P3) => [number, numbe
   return g;
 }
 
-const tube = (pts: P3[], r: number, seg = 36): THREE.TubeGeometry => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, 6, false);
+export const tube = (pts: P3[], r: number, seg = 36): THREE.TubeGeometry => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, 6, false);
 
 interface Sail {
   mesh: THREE.Mesh;
