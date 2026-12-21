@@ -99,8 +99,9 @@ export function openJournal(save: SaveData): void {
   document.body.append(wrap);
   open = wrap;
   onKey = (e) => {
+    // The game underneath must not hear the keys: no rowing, fishing or throwing back while you read.
+    if (e.code !== 'KeyM' && e.code !== 'KeyV') e.stopPropagation();
     if (e.code === 'Escape' || e.code === 'KeyL') {
-      e.stopPropagation();
       e.preventDefault();
       closeJournal();
     }

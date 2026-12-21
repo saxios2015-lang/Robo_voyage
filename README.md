@@ -81,4 +81,5 @@ New legs and islands are added by editing `src/data/`.
 ```sh
 npm run build    # type check, then a static build in dist/
 npm run preview  # serve dist/ locally
+npm run smoke    # start the built game in Chrome and check nothing crashes
 ```

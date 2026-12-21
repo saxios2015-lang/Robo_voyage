@@ -67,6 +67,12 @@ export function controlsPanel(rows: [string, string, string][]): string {
       .controls .r { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
       .controls .k { display: flex; gap: 3px; min-width: 62px; }
       .controls kbd { display: inline-block; min-width: 18px; padding: 1px 5px; text-align: center; border-radius: 4px; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-bottom-width: 2px; font: 700 11px "Segoe UI", Arial, sans-serif; color: #fff; }
+      /* A laptop-height window: wider and tighter, so the last keys aren't cut off at the bottom. */
+      @media (max-height: 820px) {
+        .controls { width: 268px; font-size: 11px; padding: 6px 10px; }
+        .controls .r { margin: 2px 0; }
+        .controls kbd { padding: 0 5px; font-size: 10px; }
+      }
     `;
     document.head.append(st);
   }

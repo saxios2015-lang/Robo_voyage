@@ -65,6 +65,8 @@ export class Fishing {
   private progress = 0;
   /** Seconds left before the fish breaks the line. */
   private lineLeft = 0;
+  /** What came up, while the panel still shows it. */
+  private outcome: FishingResult | null = null;
   private gear: string[] = [];
   private onKeyDown: (e: KeyboardEvent) => void;
   private braceBtn: HTMLElement | null = null;
@@ -264,7 +266,13 @@ export class Fishing {
     r.style.display = 'block';
     const fish = this.fish;
     const shark = this.shark;
+    this.outcome = { fish, shark };
     window.setTimeout(() => this.finish({ fish, shark }), shark ? 2200 : 1500);
+  }
+
+  /** Pack up now: a fish already landed is kept, a line still out is pulled in. */
+  packUp(): void {
+    this.finish(this.outcome ?? { fish: null, cancelled: true });
   }
 
   /** Close the panel; safe to call more than once (e.g. when the boat capsizes). */

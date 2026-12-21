@@ -1,0 +1,107 @@
+// Starts the built game in a real browser and fails if anything throws. The type check and the
+// build can't catch a crash on load; this does. It also opens every island and every sea leg,
+// and rechecks a few bugs that were easy to bring back.
+//
+//   npm run build && npm run smoke
+//
+// Uses the Chrome on this machine; set CHROMIUM_PATH to use another browser.
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+
+const KEY = 'rowboat-voyage-save-v1';
+const server = await preview({ preview: { port: 4199, strictPort: true } });
+const browser = await chromium.launch({
+  ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chrome' }),
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+const problems = [];
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) problems.push(what);
+};
+
+/** Load the game with this save (null: a first visit). Stops the draw loop: software drawing is slow. */
+async function start(save) {
+  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+  page.on('pageerror', (e) => check(false, `no errors: ${e.stack ?? e.message}`));
+  await page.addInitScript(([k, s]) => s && localStorage.setItem(k, JSON.stringify(s)), [KEY, save]);
+  await page.goto('http://localhost:4199/');
+  await page.waitForFunction(() => window.game?.isleMode, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    game.frame();
+    game.renderer.setAnimationLoop(null);
+    window.press = (code) => document.body.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    window.wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  });
+  return page;
+}
+
+try {
+  const first = await start(null);
+  await first.click('.go');
+  await first.waitForFunction(() => game.debugState().state === 'sailing');
+  check(true, 'a first visit loads and sets sail');
+  await first.close();
+
+  const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });
+  const ids = await page.evaluate(async () => {
+    const out = [];
+    for (let id = 1; id <= 10; id++) {
+      game.goIsland(id);
+      game.island.advance(0.5);
+      if (id > 1) game.isleMode.hooks.sail(id);
+      game.advance(2);
+      game.frame();
+      out.push(id);
+      await wait(0);
+    }
+    return out;
+  });
+  check(ids.length === 10, 'every island and sea leg opens');
+
+  const log = await page.evaluate(async () => {
+    game.isleMode.hooks.sail(2);
+    press('KeyL');
+    await wait(50);
+    for (let i = 0; i < 20; i++) press(i % 2 ? 'KeyA' : 'KeyD');
+    press('KeyX');
+    const r = { speed: game.debugState().speed, hold: game.save.hold.length };
+    press('KeyL');
+    return r;
+  });
+  check(log.speed === 0 && log.hold === 1, 'keys do nothing to the boat while the log is open');
+
+  const landed = await page.evaluate(async () => {
+    game.isleMode.hooks.fishOut(1);
+    const t = game.islandTarget();
+    game.teleport(t.x, t.y + 200);
+    game.elapsed += 5;
+    press('KeyJ');
+    const cast = !!document.querySelector('.fish');
+    for (let i = 0; i < 100 && game.state === 'sailing'; i++) {
+      game.pos.y -= 4;
+      game.advance(0.05);
+    }
+    await wait(2900);
+    return { cast, mode: game.mode, panel: !!document.querySelector('.fish') };
+  });
+  check(landed.cast && landed.mode === 'island' && !landed.panel, 'landing with a line out packs up the rod');
+
+  const dig = await page.evaluate(() => {
+    const im = game.island;
+    const s = im.spots()[0];
+    const c = im.tileCentre(s.col, s.row);
+    im.heroPos.set(c.x, c.z);
+    Object.assign(im.folk[0], { x: c.x + 1.5, z: c.z, tx: c.x + 1.5, tz: c.z });
+    im.key('KeyE', true);
+    im.advance(4);
+    im.key('KeyE', false);
+    return im.save.dug.length;
+  });
+  check(dig === 1, 'treasure can be dug with a townsman standing by');
+} catch (e) {
+  check(false, `smoke test ran: ${e.stack}`);
+}
+await browser.close();
+await server.close();
+process.exit(problems.length ? 1 : 0);
