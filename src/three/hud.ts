@@ -121,6 +121,7 @@ export class Hud {
         ['C', '', 'Crew roster'],
         ['T', '', 'Give Penny a treat'],
         ['M', '', 'Sound on / off'],
+        ['V', '', 'Frame rate'],
       ])}
       <div class="oar l">LEFT<br/>OAR</div><div class="oar r">RIGHT<br/>OAR</div><div class="oar b">BURST</div>
     `;

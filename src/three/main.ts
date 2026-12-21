@@ -5,6 +5,8 @@ import { clearSave, earn, freshSave, loadSave, throwBackCheapest, writeSave, typ
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
+import { quality } from './quality';
+import { countFrame, fpsButton, installFps } from './fps';
 import { Fishing } from './fishing';
 import { audio } from './audio';
 import { IslandMode } from './island';
@@ -262,8 +264,7 @@ class Game {
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, stencil: true, powerPreference: 'high-performance' });
-    // Phones have 3x screens and small GPUs: 1.5x looks the same and keeps the frame rate up.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
+    this.renderer.setPixelRatio(quality.pixelRatio());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
@@ -287,7 +288,7 @@ class Game {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(quality.detail.shadow);
     this.sun.shadow.radius = 3;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
@@ -310,9 +311,19 @@ class Game {
       this.camera.updateProjectionMatrix();
       this.isleMode.resize();
       this.caveMode?.resize();
+      this.renderer.setPixelRatio(quality.pixelRatio());
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       post(this.renderer).resize();
     });
+    const applyDetail = () => {
+      this.renderer.setPixelRatio(quality.pixelRatio());
+      this.sun.shadow.mapSize.setScalar(quality.detail.shadow);
+      this.isleMode.applyDetail();
+      post(this.renderer).applyDetail();
+    };
+    applyDetail();
+    quality.onChange = applyDetail;
+    installFps();
     this.dayNight = new DayNight(this.scene, this.renderer, this.sun, this.hemi, this.skyDome as Sky, this.water, this.sunDir, 1400, this.cloudRing);
     this.lifeHost = {
       pos: this.pos,
@@ -363,6 +374,7 @@ class Game {
     this.showTitle();
     this.renderer.setAnimationLoop(() => this.frame());
     (window as unknown as { game: Game }).game = this;
+    (window as unknown as { quality: typeof quality }).quality = quality;
   }
 
   // ------------------------------------------------------------- setup
@@ -577,6 +589,7 @@ class Game {
         <p class="small">${isTouch ? 'Row: tap the LEFT and RIGHT oar buttons in turn.' : 'Row: tap A and D (or Left and Right) in turn. Tap Shift to burst.'}</p>
       </div>
     `);
+    this.overlay.querySelector('.bottom')!.append(fpsButton());
     this.overlay.querySelector('.go')!.addEventListener('click', () => (reached ? this.enterIsland(reached.id, false) : this.startSailing()));
     this.overlay.querySelector('.new')?.addEventListener('click', () => {
       this.newVoyage();
@@ -960,6 +973,10 @@ class Game {
   // ------------------------------------------------------------- loop
 
   private frame(): void {
+    // Before drawing, so a change of detail never leaves a blank frame.
+    const now = performance.now();
+    quality.frame(now, this.mode === 'sea' ? `sea ${this.leg.id}` : this.mode);
+    countFrame(now);
     this.clock.update();
     // The world holds still while the captain's log is open.
     const dt = journalOpen() || rosterOpen() ? 0 : Math.min(this.clock.getDelta(), 0.05);

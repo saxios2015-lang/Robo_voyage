@@ -16,6 +16,7 @@ import { DOG_NAME, Dog } from './dog';
 import { grainTexture, inked, masonryTexture, roofTileTexture, toon, woodTexture } from './toon';
 import { controlsPanel } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
+import { quality } from './quality';
 import { Menu, Prompt, SpeechBox, type MenuItem } from './ui';
 import { openJournal } from './journal';
 import { bounty, excursionFor, type Excursion } from '../data/excursions';
@@ -134,6 +135,8 @@ export class IslandMode {
   private digT = 0;
   private digKey = '';
   private holdingPointer = false;
+  private grass: THREE.InstancedMesh | null = null;
+  private grassFull = 0;
   private holes = new Set<string>();
   private clues = new Map<string, THREE.Object3D>();
   private glints: { spot: DigSpot; mesh: THREE.Mesh; next: number }[] = [];
@@ -168,7 +171,7 @@ export class IslandMode {
     this.scene.add(hemi);
     this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(quality.detail.shadow);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -40;
     sc.right = sc.top = 40;
@@ -234,6 +237,7 @@ export class IslandMode {
         ['P', '', 'Throw the ball for Penny (tap her to pet her)'],
         ['T', '', 'Give Penny a treat: she sniffs out buried things'],
         ['M', '', 'Sound on / off'],
+        ['V', '', 'Frame rate'],
         ['Esc', '', 'Menu'],
       ])}
       <div class="arrive"></div>`;
@@ -320,7 +324,10 @@ export class IslandMode {
     const isle = this.isle;
     this.world = island(isle);
     // Wind-blown grass over the green: fewer tufts on phones.
-    this.world.add(grassField(isle, isTouch ? 14000 : 40000));
+    this.grass = grassField(isle, isTouch ? 14000 : 40000);
+    this.grassFull = this.grass.count;
+    this.world.add(this.grass);
+    this.applyDetail();
     this.addProp(this.world);
 
     this.placeBoat();
@@ -2417,6 +2424,13 @@ export class IslandMode {
     this.camera.fov = baseFov();
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Match the current picture quality: shadow sharpness and how thick the grass is. */
+  applyDetail(): void {
+    this.sun.shadow.mapSize.setScalar(quality.detail.shadow);
+    // The tufts are in random order, so drawing fewer thins the whole lawn evenly.
+    if (this.grass) this.grass.count = Math.round(this.grassFull * quality.detail.grass);
   }
 
   /** Testing helper: run game time without drawing. */

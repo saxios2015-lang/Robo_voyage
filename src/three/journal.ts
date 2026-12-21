@@ -5,6 +5,7 @@ import { ISLANDS } from '../data/islands';
 import { requestText } from '../data/requests';
 import type { SaveData } from '../systems/save';
 import { audio } from './audio';
+import { fpsButton } from './fps';
 
 const CSS = `
 .journal-wrap { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(8,12,18,0.55); }
@@ -18,6 +19,7 @@ const CSS = `
 .journal li { margin: 2px 0; }
 .journal .grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 18px; }
 .journal .dim { opacity: 0.5; font-style: italic; }
+.journal .fps-toggle { display: block; margin: 10px auto 0; padding: 4px 12px; border: 0; background: none; color: #6b4a22; font: italic 13px Georgia, serif; text-decoration: underline; cursor: pointer; }
 .journal .close { display: block; margin: 18px auto 0; padding: 7px 22px; border: 1px solid #6b4a22; border-radius: 4px; background: rgba(255,250,235,0.6); color: #3a2a16; font: 600 14px Georgia, serif; cursor: pointer; }
 `;
 
@@ -92,6 +94,7 @@ export function openJournal(save: SaveData): void {
   wrap.addEventListener('pointerdown', (e) => {
     if (e.target === wrap) closeJournal();
   });
+  wrap.querySelector('.journal')!.append(fpsButton());
   wrap.querySelector('.close')!.addEventListener('click', () => closeJournal());
   document.body.append(wrap);
   open = wrap;
