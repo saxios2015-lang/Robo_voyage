@@ -1596,6 +1596,26 @@ export class IslandMode {
       const ship = shipByGrade(this.save.shipGrade);
       const free = ship.seats - 1 - this.save.crew.length;
       const items: MenuItem[] = [];
+      // The round sits at the top, so you needn't scroll for it every visit (stefanos).
+      const n = this.save.crew.length;
+      if (n > 0) {
+        items.push({
+          title: this.rounds ? 'Buy your crew another round' : 'Buy your crew a round',
+          detail: `Ale and a song. Every hand's morale goes up.${this.rounds ? ` ${this.rounds} round${this.rounds > 1 ? 's' : ''} so far.` : ''}`,
+          price: `${2 * n} coin`,
+          disabled: this.save.coin < 2 * n,
+          pick: () => {
+            this.save.coin -= 2 * n;
+            this.rounds++;
+            for (const id of this.save.crew) adjustMorale(this.save, id, 15);
+            audio.sfx('coin');
+            writeSave(this.save);
+            this.refreshHud();
+            const cheers = ['Cheers go up round the table. Your crew\'s spirits lift.', 'Another round! Someone starts a sea shanty.', 'The crew bang their cups on the table and roar your name.', 'Your crew are singing now, badly. They love you for it.', 'The barkeep rolls out a fresh cask. Your crew cheer.'];
+            return cheers[(this.rounds - 1) % cheers.length];
+          },
+        });
+      }
       if (free <= 0 && this.save.crew.length === 0) {
         items.push({
           title: `No seat in your ${ship.name}`,
@@ -1620,24 +1640,7 @@ export class IslandMode {
           },
         });
       }
-      const n = this.save.crew.length;
       if (n > 0) {
-        items.push({
-          title: this.rounds ? 'Buy your crew another round' : 'Buy your crew a round',
-          detail: `Ale and a song. Every hand's morale goes up.${this.rounds ? ` ${this.rounds} round${this.rounds > 1 ? 's' : ''} so far.` : ''}`,
-          price: `${2 * n} coin`,
-          disabled: this.save.coin < 2 * n,
-          pick: () => {
-            this.save.coin -= 2 * n;
-            this.rounds++;
-            for (const id of this.save.crew) adjustMorale(this.save, id, 15);
-            audio.sfx('coin');
-            writeSave(this.save);
-            this.refreshHud();
-            const cheers = ['Cheers go up round the table. Your crew\'s spirits lift.', 'Another round! Someone starts a sea shanty.', 'The crew bang their cups on the table and roar your name.', 'Your crew are singing now, badly. They love you for it.', 'The barkeep rolls out a fresh cask. Your crew cheer.'];
-            return cheers[(this.rounds - 1) % cheers.length];
-          },
-        });
         items.push({
           title: this.save.provisioned ? 'Provisions are aboard' : 'Lay in provisions for the crossing',
           detail: 'Salt pork, biscuit and a cask of ale. A hungry crew turns sour.',
