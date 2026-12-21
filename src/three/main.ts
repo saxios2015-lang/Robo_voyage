@@ -1060,30 +1060,30 @@ class Game {
     audio.sfx('select');
   }
 
-  /** G on an armed ship: a broadside at the nearest pirate off your beam. */
+  /** G on an armed ship: a broadside at the nearest pirate off your beam, or both sides at the empty sea. */
   private fireGuns(): void {
-    if (!this.outfit.guns || this.fishing) {
-      if (!this.outfit.guns) this.hud.showBanner('She carries no guns', 1400);
+    if (!this.outfit.guns) {
+      this.hud.showBanner('She carries no guns', 1400);
       return;
     }
     if (this.loading > 0) return;
-    const at = this.life.target(this.pos.x, this.pos.y, this.heading);
-    if (!at) {
-      this.hud.showBanner('No pirate in range', 1200);
-      return;
-    }
-    if (!at.bears) {
-      this.hud.showBanner('The guns don\'t bear! Turn your side to them', 1600);
-      return;
-    }
     this.loading = 1;
-    const muzzles = this.boat.fire(at.side);
-    this.life.broadside(muzzles, at, this.outfit.gunners ? Math.max(0.6, 0.85 - 0.08 * this.outfit.gunners) : 1.1);
-    const pan = at.side === 'left' ? -0.4 : 0.4;
-    muzzles.forEach((_, i) => i < 4 && window.setTimeout(() => audio.sfx('cannon', { pan, strength: 0.8 }), i * 95));
-    // The whole ship rolls back from the blow.
-    this.roll += (at.side === 'left' ? -1 : 1) * 0.03 * Math.sqrt(muzzles.length);
-    this.shake = Math.max(this.shake, 0.25 + muzzles.length * 0.05);
+    const at = this.life.target(this.pos.x, this.pos.y, this.heading);
+    const aim = this.outfit.gunners ? Math.max(0.6, 0.85 - 0.08 * this.outfit.gunners) : 1.1;
+    const sides: Side[] = at?.bears ? [at.side] : ['left', 'right'];
+    let guns = 0;
+    for (const side of sides) {
+      const sgn = side === 'left' ? -1 : 1;
+      const muzzles = this.boat.fire(side);
+      guns += muzzles.length;
+      if (at?.bears) this.life.broadside(muzzles, at, aim);
+      else this.life.volley(muzzles, sgn * Math.cos(this.heading), sgn * Math.sin(this.heading), aim);
+      muzzles.forEach((_, i) => i < 4 && window.setTimeout(() => audio.sfx('cannon', { pan: sgn * 0.4, strength: 0.8 }), i * 95));
+      // The whole ship rolls back from the blow (two sides at once cancel out).
+      this.roll += sgn * 0.03 * Math.sqrt(muzzles.length);
+    }
+    this.shake = Math.max(this.shake, 0.25 + guns * 0.05);
+    if (at && !at.bears) this.hud.showBanner('Turn your side to the pirates to aim at them', 1600);
   }
 
   /** Wind, wheel and guns on a big ship. */

@@ -77,12 +77,13 @@ html.touch .tbtn { display: flex; }
 #hud .tbtn.harpb { right: calc(24px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 66px; height: 66px; font-size: 10px; background: rgba(40,90,60,0.85); }
 #hud .tbtn.patchb { left: calc(33px + env(safe-area-inset-left)); bottom: calc(254px + env(safe-area-inset-bottom)); width: 52px; height: 52px; background: rgba(120,84,40,0.85); }
 #hud .tbtn.haulb { left: calc(100px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: rgba(170,40,25,0.85); }
-/* Big ships: set or furl the sails, and fire the guns when a pirate is in range. */
+/* Big ships: set or furl the sails, and fire the guns (brighter with a pirate in range). */
 html.touch #hud .tbtn.sailb, html.touch #hud .tbtn.fireb { display: none; }
 html.touch #hud.ship .tbtn.sailb { display: flex; }
-html.touch #hud.ship.armed .tbtn.fireb.on { display: flex; }
+html.touch #hud.ship.armed .tbtn.fireb { display: flex; }
 #hud .tbtn.sailb { right: calc(30px + env(safe-area-inset-right)); bottom: calc(190px + env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 9px; }
-#hud .tbtn.fireb { left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); width: 78px; height: 78px; font-size: 13px; background: rgba(176,60,20,0.88); }
+#hud .tbtn.fireb { left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); width: 78px; height: 78px; font-size: 13px; background: rgba(120,58,36,0.72); }
+#hud .tbtn.fireb.on { background: rgba(176,60,20,0.88); }
 #hud .tbtn.fireb.loading { background: rgba(60,60,66,0.7); opacity: 0.65; }
 #hud.ship .oar { font-size: 10px; }
 html.compact #hud.ship .plank { width: 8px; height: 5px; }
