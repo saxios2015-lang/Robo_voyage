@@ -118,24 +118,24 @@ export function loadSave(): SaveData | null {
     if (!save.grants?.includes(STARTER_GRANT)) {
       if (!save.owned!.includes(1)) save.owned = [1, ...save.owned!];
       save.grants = [...(save.grants ?? []), STARTER_GRANT];
-      writeSave(save);
+      store(save);
     }
     if (!save.crewRestored) {
       restoreLostCrew(save);
-      writeSave(save);
+      store(save);
     }
     const given = data.grants ?? [];
     const due = COIN_GRANTS.filter((g) => !given.includes(g.id));
     if (due.length) {
       for (const g of due) save.coin += g.coin;
       save.grants = [...given, ...due.map((g) => g.id)];
-      writeSave(save);
+      store(save);
     }
     // stefanos asked for his rower and then his sailor back (Dec 20). Each stays pending until a seat is free.
     for (const [id, stat] of HAND_GRANTS) {
       if (!save.grants?.includes(id) && giveHand(save, stat)) {
         save.grants = [...(save.grants ?? []), id];
-        writeSave(save);
+        store(save);
       }
     }
     return save;
@@ -183,11 +183,40 @@ function restoreLostCrew(save: SaveData): void {
   }
 }
 
-export function writeSave(data: SaveData): void {
+/** Put the save in the browser. True if that changed anything. */
+function store(data: SaveData): boolean {
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
+    const raw = JSON.stringify(data);
+    if (raw === localStorage.getItem(KEY)) return false;
+    localStorage.setItem(KEY, raw);
+    return true;
   } catch {
     // Private mode or storage full: the game still plays, it just won't remember.
+    return false;
+  }
+}
+
+let saved: () => void = () => {};
+/** Called whenever play changes the save (not for the upgrades loadSave makes to an old one). */
+export function onSaved(fn: () => void): void {
+  saved = fn;
+}
+
+export function writeSave(data: SaveData): void {
+  if (store(data)) saved();
+}
+
+/** Swap in a save from elsewhere (see systems/cloud.ts). */
+export function replaceSave(data: SaveData): void {
+  store(data);
+}
+
+/** The save exactly as stored, or null. */
+export function rawSave(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
   }
 }
 

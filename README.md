@@ -34,6 +34,15 @@ Then open the address Vite prints (usually http://localhost:5173).
 - **Hull** (planks, top left) and **tilt** (yellow bar). Capsizing or sinking washes you back to the start and costs 20 percent of your coin.
 - **Gull Rock**: landing saves silently. Walk the island, dig at the cracked X and find two more hidden spots (watch for a glint). Treasure totals 150 coin. The fisher and the shipwright are there but their shops are for the next build.
 - **Save**: progress is kept in the browser's localStorage. The title screen offers Continue.
+- **Online save**: **Save online** on the title screen takes a name and hands out a 4-digit number. Typing both under **Load my game** on another device carries the voyage on there. No password or email.
+
+## Online saves
+
+`api/save.js` is a Vercel Function that keeps saves in Redis. To switch it on, add an Upstash Redis database to the Vercel project (Storage), which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`, and redeploy. Without them the game hides the online save buttons and saves in the browser only, which is also what `npm run dev` does.
+
+Setting `RESERVED_PLAYER` to a name and number (`Name 1234`) in Vercel gives that number to the first player who takes that name.
+
+The browser's save stays the one the game plays from. `src/systems/cloud.ts` sends changes a few seconds after they happen and fetches a newer save on the title screen. If two devices both moved on, the title screen asks which voyage to keep.
 
 ## 3D version (`src/three/`)
 
