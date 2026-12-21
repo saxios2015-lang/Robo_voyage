@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { isTouch } from './mobile';
+import { quality } from './quality';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -102,8 +102,7 @@ export class Post {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const target = new THREE.WebGLRenderTarget(size.x, size.y, {
       type: THREE.HalfFloatType,
-      // Phones: 2x MSAA is plenty at their pixel density.
-      samples: isTouch ? 2 : 4,
+      samples: quality.detail.samples,
       stencilBuffer: true,
       depthBuffer: true,
     });
@@ -127,6 +126,19 @@ export class Post {
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(w, h);
     this.grade.uniforms.uAspect.value = w / h;
+  }
+
+  /** Match the current picture quality: resolution, edge smoothing and bloom. */
+  applyDetail(): void {
+    const { samples, bloom } = quality.detail;
+    this.bloom.enabled = bloom;
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples === samples) continue;
+      t.samples = samples;
+      // The buffers are rebuilt with the new sample count the next time they are drawn to.
+      t.dispose();
+    }
+    this.resize();
   }
 
   /** Draw a scene through the full post stack to the screen. */

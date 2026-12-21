@@ -44,6 +44,8 @@ src/three/
   water.ts   ocean shader: rolling swells, normal-map ripples, sky reflection, sun glitter, foam;
              big waves, whirlpools and currents shape the water itself; waveHeight() for floating
   world.ts   physical sky (also lights the scene), clouds, rocks, islands built from their maps
+  quality.ts automatic picture quality: lowers detail when the frame rate drops, raises it again later
+  fps.ts     frame rate counter (V, the title screen, or the captain's log)
   hud.ts     HTML overlay: labelled stamina, tilt and hull, coin, compass, distance, touch oars
   toon.ts    shared PBR materials and procedural wood, paint and grain textures
 public/textures/waternormals.jpg   water normal map from the three.js examples (MIT)
