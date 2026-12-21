@@ -192,9 +192,12 @@ export class WindSea {
         this.next = zone.every[0] + Math.random() * (zone.every[1] - zone.every[0]);
         // Mostly across the route, from either side, so it pushes you off your line.
         // Round a whirlpool the wind blows into its eye instead.
-        const a = zone.toward
+        let a = zone.toward
           ? Math.atan2(zone.toward.y - bp.y, zone.toward.x - bp.x) + (Math.random() - 0.5) * 0.4
           : (Math.random() < 0.5 ? 0 : Math.PI) + (Math.random() - 0.5) * 1.1;
+        // Wind only ever blows you sideways or back down the route (south, +y), never on
+        // toward the island (stefanos): a gust with a northward lean is mirrored south.
+        if (Math.sin(a) < 0) a = -a;
         this.gust = { dx: Math.cos(a), dy: Math.sin(a), strength: zone.strength * (0.75 + Math.random() * 0.4), t: 0 };
         audio.sfx('gust', { strength: 0.35, pan: -Math.cos(a) });
         if (!this.warned) {
