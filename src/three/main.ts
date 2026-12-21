@@ -12,7 +12,7 @@ import { Fishing } from './fishing';
 import { audio } from './audio';
 import { IslandMode } from './island';
 import { shipByGrade, shortHanded } from '../data/ships';
-import { SULK, adjustAll, moraleOf } from '../systems/crewlife';
+import { adjustAll, isSulking } from '../systems/crewlife';
 import { crewById } from '../data/crew';
 import { Person, crewLook } from './people';
 import { journalOpen, openJournal } from './journal';
@@ -715,7 +715,7 @@ class Game {
       this.boat.onDip = (p, k) => this.bladeSplash(p, k);
     }
     // A sulking hand (low morale) sits there and doesn't pull their weight.
-    const sulkers = crew.filter((c) => moraleOf(this.save, c.id) < SULK);
+    const sulkers = crew.filter((c) => isSulking(this.save, c.id));
     const stats = crew.filter((c) => !sulkers.includes(c)).map((c) => c.stat);
     const count = (k: string) => stats.filter((x) => x === k).length;
     // Every hand short of what she needs makes her slower and slower to answer the oars.

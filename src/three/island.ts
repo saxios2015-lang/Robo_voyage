@@ -4,7 +4,7 @@ import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '..
 import { fishById } from '../data/fish';
 import { BAIT_POT, GEAR, TREAT_BAG } from '../data/tackle';
 import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue, type ShipData } from '../data/ships';
-import { crewById, type CrewData, type CrewStat } from '../data/crew';
+import { crewById, temperOf, type CrewData, type CrewStat } from '../data/crew';
 import { CHATTER, RUMOURS } from '../data/rumours';
 import { START_MORALE, adjustMorale, crewLanding, moodWord, moraleOf } from '../systems/crewlife';
 import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
@@ -1884,7 +1884,7 @@ export class IslandMode {
             section: section(stat),
             icon: portrait(c),
             title: c.name,
-            detail: `“${c.line}”`,
+            detail: `${temperOf(c.id).word}. “${c.line}”`,
             price: `${c.fee} coin`,
             priceNote: free > 0 && lack > 0 ? `${lack} coin short` : `wage ${c.wage}`,
             disabled: free <= 0 || lack > 0,
@@ -1915,7 +1915,7 @@ export class IslandMode {
             section: section(stat),
             icon: portrait(c),
             title: c.name,
-            detail: `Mood: ${moodWord(m)}, ${m} of 100`,
+            detail: `${temperOf(c.id).word}. Mood: ${moodWord(this.save, c.id)}, ${m} of 100`,
             price: 'Let go',
             priceNote: `wage ${c.wage}`,
             confirm: 'Sure? Pick again',
