@@ -10,8 +10,7 @@ import { S } from './world';
 // pack of a dozen big bottlenoses porpoising together. They show up off your bow,
 // leaping in a crowd, then stream across your bow at where you'll be. Keep your speed
 // and course and the whole pod slams into the hull; check, sprint or turn away and they
-// rush past ahead or astern. Then they swing round and come again from the other side,
-// a few times, before they lose interest.
+// rush past ahead or astern. One try (stefanos), then they lose interest and head off.
 //
 // Like warmsea.ts this simulates in map px, draws in world metres (px * S), and reaches
 // the boat only through the LifeHost main hands in.
@@ -160,8 +159,8 @@ export class Dolphins {
     if (this.stage === 'away') {
       if (!on || !zone) return;
       this.wait -= dt;
-      if (this.wait <= 0 && this.passes < (zone.passes ?? 3)) this.gather(host);
-      else if (this.passes >= (zone.passes ?? 3)) this.stage = 'gone';
+      if (this.wait <= 0 && this.passes < (zone.passes ?? 1)) this.gather(host);
+      else if (this.passes >= (zone.passes ?? 1)) this.stage = 'gone';
     }
     if (this.stage === 'gone') return;
     if (this.stage === 'gather') {
@@ -197,7 +196,7 @@ export class Dolphins {
         this.side = -this.side;
         this.stage = 'away';
         this.wait = 4 + Math.random() * 3;
-        if (this.passes >= (zone?.passes ?? 3)) host.banner('The dolphins lose interest and head off.', 2400);
+        if (this.passes >= (zone?.passes ?? 1)) host.banner('The dolphins lose interest and head off.', 2400);
       }
     }
     this.draw(dt, t, sea, host);

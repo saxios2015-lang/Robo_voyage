@@ -356,8 +356,8 @@ export interface HailStorm {
 /**
  * A pod of dolphins (leg 10): while you are between y0 and y1, one pod gathers off your
  * beam, then streams across your bow at where you'll be. Hold course and speed and the
- * pod slams into the hull for a plank; check, sprint or turn to let it by. It comes
- * round again from the other side, `passes` times (default 3).
+ * pod slams into the hull for a plank; check, sprint or turn to let it by. It makes
+ * `passes` runs (default 1: stefanos wants a single try), then heads off.
  */
 export interface DolphinPod {
   kind: 'dolphins';
@@ -1169,8 +1169,8 @@ export const LEGS: LegData[] = [
       { kind: 'ice', y0: 11850, y1: 13150, count: 7, drift: 6, seed: 1011, glacier: true, size: 1.2, x0: 420, x1: 1750 },
       // 5. Heavy seas: only a carrack or bigger rides them.
       { kind: 'roughsea', y0: 13300, y1: 13700, every: [2.8, 4.2], rating: 8 },
-      // A single pod of dolphins (stefanos), after the hail and before the fog.
-      { kind: 'dolphins', y0: 9200, y1: 11000, passes: 3 },
+      // A single pod of dolphins that tries once (stefanos), after the hail and before the fog.
+      { kind: 'dolphins', y0: 9200, y1: 11000, passes: 1 },
       // 6. Fog with sharks in it, and whales after.
       { kind: 'sharks', x: 1200, y: 8600, radius: 360, count: 6 },
       { kind: 'whale', x: 800, y: 7000, radius: 420, every: [5, 8] },
