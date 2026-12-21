@@ -6,6 +6,7 @@ import type { FireMarks } from './firesea';
 import type { WindMarks } from './windsea';
 import type { WarmMarks } from './warmsea';
 import type { DolphinMarks } from './dolphins';
+import type { WhalePodMarks } from './whalepod';
 
 // The sea chart in the top-right corner: a round parchment map drawn heading-up
 // around the boat, in the style of a 1400s portolan chart. A dial ring round the
@@ -46,6 +47,8 @@ export interface ChartState {
   warm?: WarmMarks;
   /** The dolphin pod, while it is gathering or running. */
   dolphins?: DolphinMarks;
+  /** Great whales cruising under the water. */
+  whalePods?: WhalePodMarks;
   /** Pods of gulls over a big fish. */
   gulls?: { x: number; y: number }[];
   /** A hand thrown overboard, waiting to be hauled in. */
@@ -459,6 +462,13 @@ export class Chart {
       ctx.quadraticCurveTo(f.x - u, f.y - 3 * u, f.x + 3 * u, f.y - 11 * u);
       ctx.lineTo(f.x + 7 * u, f.y + 4 * u);
       ctx.closePath();
+      ctx.fill();
+    }
+    // Great whales under the water: long dark shapes, pointing the way they swim.
+    for (const w of s.whalePods?.whales ?? []) {
+      ctx.fillStyle = 'rgba(15,35,55,0.75)';
+      ctx.beginPath();
+      ctx.ellipse(w.x, w.y, 30, 9, Math.atan2(w.dy, w.dx), 0, Math.PI * 2);
       ctx.fill();
     }
     // The dolphin pod: a grey crowd of little fins.
