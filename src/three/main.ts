@@ -52,6 +52,8 @@ const PACE = 0.2;
 const WHIRL_REACH = 1.5;
 /** Its pull near the eye is capped at this many times its listed pull. */
 const WHIRL_MAX = 2.5;
+/** Every whirlpool pulls 25% harder than its listed figure (stefanos). */
+const WHIRL_STRENGTH = 1.25;
 /** Map px of calm water at the start of each crossing, and round an island you fish off (no random swells or roaming storms). */
 const CALM_WATER = 1000;
 /** Map px from the island's centre that count as its shallows for fishing. */
@@ -1165,7 +1167,7 @@ class Game {
           const k = Math.max(0, 1 - d / h.radius);
           const fade = d > h.radius ? (reach - d) / (reach - h.radius) : 1;
           const grav = Math.min(WHIRL_MAX, 0.25 * (h.radius / Math.max(d, 1)) ** 2) * fade;
-          const pull = h.pull * PACE * grav;
+          const pull = h.pull * PACE * grav * WHIRL_STRENGTH;
           this.vel.x += (dx / d) * pull * dt + (-dy / d) * pull * 0.6 * k * dt;
           this.vel.y += (dy / d) * pull * dt + (dx / d) * pull * 0.6 * k * dt;
           this.tilt += 28 * k * dt;

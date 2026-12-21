@@ -533,7 +533,8 @@ export class SeaLife {
         this.sirens.push({ h, singers: r.singers, light: r.light, nextSong: 0, warned: false });
       } else if (h.kind === 'pirate') {
         // A pack works the same beat a little apart, so you can't slip past all of them.
-        const n = h.count ?? 1;
+        // One ship fewer in every pack (stefanos), but never none.
+        const n = Math.max(1, (h.count ?? 1) - 1);
         for (let i = 0; i < n; i++) {
           const g = h.big ? warshipMesh() : sloopMesh();
           g.rotation.y = Math.PI / 2;
