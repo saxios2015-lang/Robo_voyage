@@ -11,7 +11,7 @@ export type Scene = 'title' | 'sea' | 'island' | 'silent';
 export type Sfx =
   | 'oar' | 'oarWeak' | 'waveWarn' | 'waveHit' | 'rockHit' | 'capsize' | 'breath' | 'arrive'
   | 'cast' | 'bite' | 'hooked' | 'catch' | 'escape'
-  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark' | 'ice' | 'spout' | 'kelp' | 'vent' | 'bomb' | 'gust';
+  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark' | 'ice' | 'spout' | 'kelp' | 'vent' | 'bomb' | 'gust' | 'bark';
 
 const MUTE_KEY = 'rowboat-voyage-muted';
 
@@ -367,6 +367,7 @@ class AudioEngine {
       case 'catch':
         this.noiseBurst(t, { type: 'bandpass', from: 1500, to: 400, q: 0.8, attack: 0.01, length: 0.5, gain: 0.35 }, out);
         [72, 76, 79, 84].forEach((n, i) => this.marimba(t + 0.1 + i * 0.09, hz(n), 0.8, 0.14, this.sfxBus));
+        this.sfx('bark'); // the dog is delighted
         break;
       case 'escape':
         this.plop(t, 0.3, out);
@@ -385,6 +386,7 @@ class AudioEngine {
         this.tone(t, { type: 'sawtooth', from: 180, to: 260, attack: 0.1, length: 0.4, gain: 0.04, lp: 1100 }, out);
         [76, 79, 84, 88, 91].forEach((n, i) => this.marimba(t + 0.35 + i * 0.08, hz(n), 1.0, 0.13, this.sfxBus));
         for (let i = 0; i < 6; i++) this.clink(t + 0.4 + i * 0.07 + Math.random() * 0.04, 0.12, out);
+        this.sfx('bark');
         break;
       case 'clam':
         this.marimba(t, hz(81 + Math.floor(Math.random() * 3) * 2), 0.25, 0.1, this.sfxBus);
@@ -408,6 +410,18 @@ class AudioEngine {
       case 'step':
         this.noiseBurst(t, { type: 'bandpass', from: 1100 + Math.random() * 500, to: 600, q: 0.8, attack: 0.005, length: 0.09, gain: 0.07 }, out);
         break;
+      case 'bark': {
+        // The dog: one or two bright, happy woofs (a pitched yelp with a breathy edge).
+        const n = Math.random() < 0.5 ? 1 : 2;
+        for (let i = 0; i < n; i++) {
+          const at = t + i * 0.2;
+          const f = 330 + Math.random() * 60;
+          this.tone(at, { type: 'sawtooth', from: f * 1.25, to: f * 0.7, attack: 0.008, length: 0.13, gain: 0.07 * s, lp: 1500 }, out);
+          this.tone(at, { type: 'square', from: f * 0.62, to: f * 0.38, attack: 0.008, length: 0.12, gain: 0.035 * s, lp: 900 }, out);
+          this.noiseBurst(at, { type: 'bandpass', from: 1600, to: 800, q: 1.4, attack: 0.005, length: 0.1, gain: 0.12 * s }, out);
+        }
+        break;
+      }
     }
   }
 

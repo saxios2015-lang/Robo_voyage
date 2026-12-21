@@ -12,6 +12,7 @@ import { audio } from './audio';
 import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
+import { Dog } from './dog';
 import { grainTexture, inked, toon } from './toon';
 import { controlsPanel } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
@@ -104,6 +105,8 @@ export class IslandMode {
   private world: THREE.Group | null = null;
   private props: THREE.Object3D[] = [];
   private hero = new Person(HERO_LOOK);
+  /** Your dog, always at your heel. */
+  private dog = new Dog();
   private heroPos = new THREE.Vector2();
   private heroFacing = Math.PI;
   private npcs: { npc: Npc; person: Person }[] = [];
@@ -173,7 +176,7 @@ export class IslandMode {
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.radius = 3;
     this.sun.shadow.normalBias = 0.02;
-    this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root);
+    this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root, this.dog.root);
     this.renderer = renderer;
     this.dayNight = new DayNight(this.scene, renderer, this.sun, hemi, s, this.water, this.sunDir, 1200, cloudSprites);
     this.hero.root.traverse((o) => (o.castShadow = true));
@@ -256,6 +259,7 @@ export class IslandMode {
     this.heroPos.set((sp.col + 0.5) * T, (sp.row + 0.5) * T);
     this.heroFacing = Math.PI;
     this.moveTarget = null;
+    this.dog.arrive();
     this.updateCamera(1, true);
     this.hud.style.display = 'block';
     this.q('.name').textContent = isle.name;
@@ -2113,6 +2117,7 @@ export class IslandMode {
     const hz = this.heroPos.y;
     this.hero.root.position.set(hx, this.groundY(hx, hz), hz);
     this.hero.root.rotation.y += Math.atan2(Math.sin(this.heroFacing - this.hero.root.rotation.y), Math.cos(this.heroFacing - this.hero.root.rotation.y)) * Math.min(1, dt * 12);
+    this.dog.follow(dt, t, hx, hz, this.hero.root.rotation.y, (x, z) => this.groundY(x, z), (x, z) => this.canStand(x, z));
 
     // NPCs idle and turn to face you when you come close.
     for (const { person } of this.npcs) {
