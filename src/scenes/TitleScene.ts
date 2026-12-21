@@ -19,7 +19,7 @@ export class TitleScene extends Phaser.Scene {
     this.sparkle = this.add.tileSprite(0, 0, width, height, 'sparkle').setOrigin(0).setAlpha(0.8);
     this.boat = this.add.container(width / 2, 150, [this.add.image(0, 0, 'dinghy'), this.add.image(0, -1, 'rower')]).setScale(2);
 
-    label(this, width / 2, 46, "BEN'S VOYAGE", 26, PAL.gold).setOrigin(0.5);
+    label(this, width / 2, 46, "KING BEN'S VOYAGE", 26, PAL.gold).setOrigin(0.5);
     label(this, width / 2, 76, 'one small boat, one very big sea', 10).setOrigin(0.5);
 
     const save = loadSave();
