@@ -655,7 +655,7 @@ export const LEGS: LegData[] = [
           { x: 1350, y: 4400, r: 10 },
         ],
       },
-      // Heavy seas: a cock-boat barely survives them; a currach or bigger rides them out.
+      // Heavy seas: a cock-boat barely survives them; a coble or bigger rides them out.
       { kind: 'roughsea', y0: 2500, y1: 3250, every: [4, 6], rating: 3 },
       // A storm cell inside the storm: blacker cloud, lightning that can hit you.
       { kind: 'stormcell', x: 1500, y: 3000, radius: 900, speed: -10 },
@@ -838,7 +838,7 @@ export const LEGS: LegData[] = [
       { kind: 'gust', y0: 6900, y1: 7700, every: [4, 7], strength: 72 },
       { kind: 'rocks', rocks: [{ x: 1286, y: 6945, r: 21 }, { x: 792, y: 7180, r: 18 }, { x: 858, y: 7031, r: 13 }, { x: 1154, y: 6915, r: 16 }, { x: 229, y: 7331, r: 12 }, { x: 892, y: 7304, r: 11 }, { x: 1001, y: 7015, r: 17 }, { x: 779, y: 7412, r: 22 }, { x: 209, y: 7187, r: 12 }, { x: 1371, y: 7160, r: 15 }, { x: 1612, y: 7160, r: 14 }, { x: 816, y: 6919, r: 11 }, { x: 1486, y: 7264, r: 22 }, { x: 82, y: 6946, r: 15 }, { x: 631, y: 6955, r: 17 }, { x: 1533, y: 7513, r: 11 }, { x: 308, y: 7513, r: 14 }, { x: 87, y: 7698, r: 22 }, { x: 604, y: 7213, r: 18 }, { x: 944, y: 7466, r: 16 }, { x: 1165, y: 7431, r: 22 }, { x: 185, y: 7058, r: 18 }] },
       { kind: 'wave', triggerY: 7450, from: 'west', speed: 76 },
-      // Heavy seas: only a cog or bigger rides them.
+      // Heavy seas: only a hulk or bigger rides them.
       { kind: 'roughsea', y0: 6300, y1: 6750, every: [3, 5], rating: 6 },
       // 5. The second pack.
       { kind: 'pirate', y: 5650, x0: 200, x1: 1600, speed: 44, range: 460, count: 3 },
@@ -902,7 +902,7 @@ export const LEGS: LegData[] = [
       // 5. Two sloops and a great pirate ship: two masts, three guns a broadside.
       { kind: 'pirate', y: 8300, x0: 200, x1: 1600, speed: 82, range: 500, count: 2 },
       { kind: 'pirate', y: 8550, x0: 300, x1: 1500, speed: 66, range: 580, big: true },
-      // Heavy seas: only a hulk or bigger rides them.
+      // Heavy seas: only a cog or bigger rides them.
       { kind: 'roughsea', y0: 7700, y1: 8100, every: [3, 4.5], rating: 7 },
       { kind: 'wave', triggerY: 7600, from: 'north', speed: 82, strength: 1.5 },
       { kind: 'whirlpool', x: 450, y: 7050, radius: 210, core: 16, pull: 86 },
@@ -969,7 +969,7 @@ export const LEGS: LegData[] = [
       { kind: 'pirate', y: 10750, x0: 300, x1: 1500, speed: 78, range: 600, big: true },
       { kind: 'wave', triggerY: 10600, from: 'east', speed: 80, count: 3 },
       { kind: 'wave', triggerY: 8400, from: 'north', speed: 84, strength: 1.8 },
-      // Heavy seas: only a hulk or bigger rides them.
+      // Heavy seas: only a cog or bigger rides them.
       { kind: 'roughsea', y0: 9800, y1: 10300, every: [3, 4.5], rating: 7 },
       { kind: 'whirlpool', x: 450, y: 9300, radius: 210, core: 16, pull: 88 },
       { kind: 'whirlpool', x: 1350, y: 9150, radius: 200, core: 16, pull: 86 },

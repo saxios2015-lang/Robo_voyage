@@ -4,7 +4,7 @@
 export const RUMOURS: Record<number, string[]> = {
   1: [
     'There is a squid off the cliffs on the way to Saltmarsh Key. Six hard strokes will break its grip.',
-    'Past the twin whirlpools the sea goes mad. In a cock-boat you will ship water on every swell. A currach rides it.',
+    'Past the twin whirlpools the sea goes mad. In a cock-boat you will ship water on every swell. A coble would ride it.',
     'A head current runs across the way to Saltmarsh Key. Go round its east end if your arms are weak.',
     'Two pirate crews have been fighting off the west cliffs for a week. Keep clear and let them sink each other.',
     'My grandfather said the gulls always know where the land is. Listen for them in the fog.',

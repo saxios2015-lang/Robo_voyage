@@ -100,6 +100,13 @@ const EXTRA_HANDS: [number, CrewStat, number, number, number][] = [
   [9, 'sailing', 5, 175, 14],
   [9, 'carpenter', 1, 150, 13],
   [9, 'gunner', 3, 200, 16],
+  // Added later: kept last so the hands above keep their names and looks.
+  [7, 'sailing', 1, 165, 12],
+  [9, 'sailing', 2, 200, 14],
+  [9, 'gunner', 2, 215, 16],
+  [10, 'sailing', 8, 190, 15],
+  [10, 'carpenter', 1, 160, 14],
+  [10, 'gunner', 4, 210, 17],
 ];
 
 const HAND_NAMES = ['Ralph', 'Amice', 'Hob', 'Isolde', 'Simkin', 'Mabel', 'Gil', 'Alys', 'Jankin', 'Edith', 'Hugh', 'Cecily', 'Roger', 'Emma', 'Dickon', 'Matilda', 'Perkin', 'Joanna', 'Wilkin', 'Avice', 'Geoffrey', 'Margery', 'Lambert', 'Sibyl', 'Nicholas', 'Beatrix', 'Tibbe', 'Rose', 'Adam', 'Elena', 'Ivo', 'Lettice', 'Baldwin'];
@@ -119,9 +126,10 @@ let handNo = 0;
 /** Ids of the extra hands waiting in an island's tavern. */
 export const EXTRA_TAVERN: Record<number, string[]> = {};
 for (const [isle, stat, n, fee, wage] of EXTRA_HANDS) {
+  const had = (EXTRA_TAVERN[isle] ?? []).filter((id) => id.startsWith(`i${isle}-${stat}-`)).length;
   for (let k = 1; k <= n; k++) {
     const i = handNo++;
-    const id = `i${isle}-${stat}-${k}`;
+    const id = `i${isle}-${stat}-${had + k}`;
     CREW.push({
       id,
       name: HAND_NAMES[i % HAND_NAMES.length],

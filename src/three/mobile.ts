@@ -89,6 +89,7 @@ html.touch #hud.ship.armed .tbtn.fireb { display: flex; }
 #hud.ship .oar { font-size: 10px; }
 html.compact #hud.ship .plank { width: 8px; height: 5px; }
 html.compact #hud.ship .planks { gap: 2px; }
+html.compact #hud.ship .planks.many .plank { width: 6px; height: 4px; }
 @media (orientation: portrait) {
   html.compact.on-ship .audio-toggle { top: calc(222px + env(safe-area-inset-top)); }
   html.compact #hud.ship .hint { top: calc(262px + env(safe-area-inset-top)); width: min(290px, 66vw); left: 42%; }

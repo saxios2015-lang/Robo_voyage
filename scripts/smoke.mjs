@@ -43,6 +43,19 @@ try {
   check(true, 'a first visit loads and sets sail');
   await first.close();
 
+  // Boats that changed place or went away: the Hulk (7) is now 6, the currach (3) became a coble (4).
+  const crew = ['i5-sailing-1', 'i6-sailing-1', 'i6-sailing-2', 'i6-carpenter-1', 'i5-rowing-1', 'i6-rowing-1', 'i4-rowing-1', 'i3-rowing-1'];
+  const old = { islandReached: 9, coin: 777, shipGrade: 7, hull: 11, owned: [1, 3, 7], hulls: { 1: 2 }, crew, crewRestored: true, grants: ['gift-500-dec20', 'gift-100-dec20', 'gift-500-dec21', 'starter-boat-dec20', 'rower-dec20', 'sailor-dec20'] };
+  const moved = await start(old);
+  const after = await moved.evaluate(async (key) => {
+    game.goIsland(9);
+    game.goIsland(9);
+    const s = JSON.parse(localStorage.getItem(key));
+    return [s.shipGrade, s.hull, s.owned.join(), s.crew.length, s.coin, s.hulls[1]].join('/');
+  }, KEY);
+  check(after === '6/11/1,4,6/8/777/2', `an old save keeps its Hulk, crew, planks and coin (${after})`);
+  await moved.close();
+
   const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });
   const ids = await page.evaluate(async () => {
     const out = [];

@@ -120,7 +120,7 @@ export function freshSave(): SaveData {
     crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
     crewRestored: true,
-    grants: [...COIN_GRANTS.map((g) => g.id), ...HAND_GRANTS.map(([id]) => id), STARTER_GRANT],
+    grants: [...COIN_GRANTS.map((g) => g.id), ...HAND_GRANTS.map(([id]) => id), STARTER_GRANT, HULK_DOWN],
     journal: freshJournal(),
     requests: [],
   };
@@ -133,6 +133,12 @@ export function loadSave(): SaveData | null {
     const data = JSON.parse(raw) as Partial<SaveData>;
     const fresh = freshSave();
     const save: SaveData = { ...fresh, ...data, crewRestored: data.crewRestored ?? false, stats: { ...fresh.stats, ...(data.stats ?? {}) }, journal: { ...fresh.journal, ...(data.journal ?? {}) } };
+    tradeCurrach(save);
+    if (!save.grants?.includes(HULK_DOWN)) {
+      moveHulkDown(save);
+      save.grants = [...(save.grants ?? []), HULK_DOWN];
+      store(save);
+    }
     if (!save.owned?.includes(save.shipGrade)) save.owned = [...(save.owned ?? []), save.shipGrade];
     // Boats bought before boat ownership (PR 40) replaced the old one: give the starter
     // cock-boat back once, so it shows under "Your boats" (stefanos).
@@ -145,7 +151,7 @@ export function loadSave(): SaveData | null {
       restoreLostCrew(save);
       store(save);
     }
-    const given = data.grants ?? [];
+    const given = save.grants ?? [];
     const due = COIN_GRANTS.filter((g) => !given.includes(g.id));
     if (due.length) {
       for (const g of due) save.coin += g.coin;
@@ -163,6 +169,48 @@ export function loadSave(): SaveData | null {
   } catch {
     return null;
   }
+}
+
+/** The currach (grade 3) is gone: whoever had one gets a sailing coble, or her price if they own a coble too. */
+function tradeCurrach(save: SaveData): void {
+  if (save.shipGrade !== 3 && !save.owned?.includes(3)) return;
+  const { [3]: planks, ...hulls } = save.hulls ?? {};
+  const hasCoble = !!save.owned?.includes(4);
+  if (hasCoble) save.coin += 260;
+  // Damage carries over: she is as many planks short as the currach was.
+  else if (save.shipGrade !== 3 && planks !== undefined) hulls[4] = planks + 1;
+  if (save.shipGrade === 3) {
+    if (hasCoble) save.hull = hulls[4];
+    else if (save.hull !== undefined) save.hull += 1;
+    delete hulls[4];
+    save.shipGrade = 4;
+  }
+  save.hulls = hulls;
+  save.owned = [...new Set((save.owned ?? []).map((g) => (g === 3 ? 4 : g)))];
+  store(save);
+}
+
+const HULK_DOWN = 'hulk-below-cog-dec21';
+
+/**
+ * The Hulk was too good (stefanos), so she and the Cog traded places: Hulk is grade 6 now and Cog
+ * grade 7. Everyone keeps the ship they own by name. The whole crew stays aboard even if she has
+ * fewer berths than before; no new hand can sign on until there is a free one.
+ */
+function moveHulkDown(save: SaveData): void {
+  const moved = (g: number) => (g === 6 ? 7 : g === 7 ? 6 : g);
+  // A sound ship stays sound. The Hulk has 3 planks fewer than she had, the Cog 3 more.
+  const planks = (was: number, left: number) => {
+    const max = shipByGrade(moved(was)).hull;
+    return Math.min(max, left + Math.max(0, max - shipByGrade(was).hull));
+  };
+  if (moved(save.shipGrade) !== save.shipGrade) {
+    if (save.hull !== undefined) save.hull = planks(save.shipGrade, save.hull);
+    save.shipGrade = moved(save.shipGrade);
+    save.shipPaid = shipByGrade(save.shipGrade).price;
+  }
+  if (save.owned) save.owned = save.owned.map(moved);
+  if (save.hulls) save.hulls = Object.fromEntries(Object.entries(save.hulls).map(([g, left]) => [moved(+g), moved(+g) === +g ? left : planks(+g, left)]));
 }
 
 const STARTER_GRANT = 'starter-boat-dec20';
