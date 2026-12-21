@@ -11,7 +11,7 @@ export type Scene = 'title' | 'sea' | 'island' | 'silent';
 export type Sfx =
   | 'oar' | 'oarWeak' | 'waveWarn' | 'waveHit' | 'rockHit' | 'capsize' | 'breath' | 'arrive'
   | 'cast' | 'bite' | 'hooked' | 'catch' | 'escape'
-  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark' | 'ice' | 'spout' | 'kelp' | 'vent' | 'bomb' | 'gust' | 'bark';
+  | 'dig' | 'treasure' | 'sand' | 'clam' | 'tide' | 'coin' | 'click' | 'select' | 'talk' | 'step' | 'burst' | 'deep' | 'gull' | 'surf' | 'whale' | 'blow' | 'siren' | 'cannon' | 'shark' | 'ice' | 'spout' | 'kelp' | 'vent' | 'bomb' | 'gust' | 'bark' | 'dolphin';
 
 const MUTE_KEY = 'rowboat-voyage-muted';
 
@@ -337,6 +337,14 @@ class AudioEngine {
         // A distant boom with a long rumble.
         this.tone(t, { type: 'sine', from: 90, to: 32, attack: 0.005, length: 1.2, gain: 0.7 * s }, out);
         this.noiseBurst(t, { type: 'lowpass', from: 1800, to: 120, q: 0.6, attack: 0.005, length: 1.6, gain: 0.6 * s }, out);
+        break;
+      case 'dolphin':
+        // Clicks and rising whistles: a pod chattering.
+        for (let i = 0; i < 6; i++) this.noiseBurst(t + i * 0.07, { type: 'bandpass', from: 3500, to: 3000, q: 6, attack: 0.002, length: 0.03, gain: 0.12 * s }, out);
+        [0.45, 0.8, 1.2].forEach((d, i) => {
+          const f = 1400 + i * 350;
+          this.tone(t + d, { type: 'sine', from: f, to: f * 1.7, attack: 0.04, length: 0.32, gain: 0.07 * s }, out);
+        });
         break;
       case 'shark':
         // Two low notes, again and again: something circling.
