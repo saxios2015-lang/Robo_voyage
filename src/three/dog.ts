@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { inked, toon } from './toon';
 import { audio } from './audio';
 
-// The hero's dog (stefanos's own dog). She's a Labrador and shepherd mix: a ginger
+/** Her name (stefanos's dog). */
+export const DOG_NAME = 'Penny';
+
+// Penny, the hero's dog (stefanos's own dog). She's a Labrador and shepherd mix: a ginger
 // coat that is darker and redder along the back and paler underneath, a white chest
 // and throat, a greying white muzzle, a big black nose, warm brown eyes, soft folded
 // ears a shade darker than the coat and a thick otter tail that never stops wagging.
@@ -30,6 +33,7 @@ const PAD = 0x2a221e;
 const NAIL = 0x2e2824;
 
 const SHELLS = 9;
+const BALL_R = 0.045;
 
 type Mode = 'free' | 'boat';
 
@@ -418,8 +422,23 @@ export class Dog {
   private placed = false;
   private stuck = 0;
   private wasMoving = false;
+  // Fetch.
+  /** Her ball (a stitched leather ball). The owner adds it to the scene. */
+  readonly ball: THREE.Mesh;
+  private fetch: 'none' | 'flying' | 'carry' = 'none';
+  private ballPos = new THREE.Vector3();
+  private ballVel = new THREE.Vector3();
+  private ballLastOk = new THREE.Vector2();
+  private chaseT = 0;
+  private mouth = new THREE.Object3D();
+  /** Seconds of extra delight after a pat. */
+  private joy = 0;
 
   constructor() {
+    this.ball = inked(new THREE.SphereGeometry(BALL_R, 16, 12), toon(0xb0662e, { roughness: 0.7 }));
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(BALL_R * 1.005, BALL_R * 0.08, 4, 24), toon(0xe8dcc0, { roughness: 0.8 }));
+    this.ball.add(seam);
+    this.ball.visible = false;
     this.root.add(this.torso);
     // About 58 cm at the shoulder.
     this.root.scale.setScalar(1.08);
@@ -572,7 +591,8 @@ export class Dog {
     mouth.position.set(0, 0.012, 0.07);
     this.tongue = ell(0.031, 0.009, 0.06, TONGUE, 0.3);
     this.tongue.position.set(0.004, 0.014, 0.105);
-    this.jaw.add(chin, mouth, this.tongue);
+    this.mouth.position.set(0, 0.014, 0.125);
+    this.jaw.add(chin, mouth, this.tongue, this.mouth);
     this.head.add(this.jaw);
   }
 
@@ -632,6 +652,8 @@ export class Dog {
   /** Arriving somewhere new: the next follow() puts her at your side. */
   arrive(): void {
     this.placed = false;
+    this.fetch = 'none';
+    this.ball.visible = false;
   }
 
   /** Put the dog down at your side (on arriving somewhere new). */
@@ -646,9 +668,66 @@ export class Dog {
   }
 
   /**
+   * Throw the ball from (x, y, z) toward heading `facing` (radians, 0 = +Z). She's off
+   * after it at once. Returns false while a throw is still being fetched.
+   */
+  throwBall(x: number, y: number, z: number, facing: number): boolean {
+    if (this.fetch !== 'none') return false;
+    this.fetch = 'flying';
+    this.ball.visible = true;
+    this.ballPos.set(x + Math.sin(facing) * 0.4, y, z + Math.cos(facing) * 0.4);
+    const v = 9 + Math.random() * 2;
+    this.ballVel.set(Math.sin(facing) * v, 4.5, Math.cos(facing) * v);
+    this.ballLastOk.set(this.ballPos.x, this.ballPos.z);
+    this.ball.position.copy(this.ballPos);
+    this.hop = 1;
+    this.chaseT = 0;
+    return true;
+  }
+
+  /** True while a throw is out (flying, being chased or carried back). */
+  get fetching(): boolean {
+    return this.fetch !== 'none';
+  }
+
+  /** The ball in flight: gravity, bounces, then a roll; it stops at water and walls. */
+  private flyBall(dt: number, ground: (x: number, z: number) => number, ok: (x: number, z: number) => boolean): void {
+    const b = this.ballPos;
+    const v = this.ballVel;
+    v.y -= 9.8 * dt;
+    b.addScaledVector(v, dt);
+    if (!ok(b.x, b.z)) {
+      // Into a wall or the sea's edge: it drops dead where it last could lie.
+      b.x = this.ballLastOk.x;
+      b.z = this.ballLastOk.y;
+      v.x *= -0.2;
+      v.z *= -0.2;
+    } else this.ballLastOk.set(b.x, b.z);
+    const g = ground(b.x, b.z) + BALL_R;
+    if (b.y < g) {
+      b.y = g;
+      if (v.y < -1) {
+        v.y *= -0.45;
+        v.x *= 0.7;
+        v.z *= 0.7;
+      } else {
+        v.y = 0;
+        const f = Math.exp(-2.2 * dt);
+        v.x *= f;
+        v.z *= f;
+      }
+    }
+    this.ball.position.copy(b);
+    // Roll: spin about the axis across its travel.
+    const sp = Math.hypot(v.x, v.z);
+    if (sp > 0.01) this.ball.rotateOnWorldAxis(new THREE.Vector3(v.z / sp, 0, -v.x / sp), (sp * dt) / BALL_R);
+  }
+
+  /**
    * Trot after the hero, keeping a spot at their side (`back` metres behind, negative
    * = ahead; `side` metres to their right). `ground` gives the height under a point;
-   * `ok` says whether the dog can stand there.
+   * `ok` says whether the dog can stand there. During a game of fetch she runs the
+   * ball down instead, then brings it back to your feet.
    */
   follow(
     dt: number,
@@ -661,15 +740,47 @@ export class Dog {
     back = 0.4,
     side = 1.0,
   ): void {
-    const tx = hx - Math.sin(heroFacing) * back + Math.cos(heroFacing) * side;
-    const tz = hz - Math.cos(heroFacing) * back - Math.sin(heroFacing) * side;
-    if (!this.placed || Math.hypot(this.pos.x - hx, this.pos.y - hz) > 14) this.place(ok(tx, tz) ? tx : hx, ok(tx, tz) ? tz : hz, heroFacing, ground(hx, hz));
+    let tx = hx - Math.sin(heroFacing) * back + Math.cos(heroFacing) * side;
+    let tz = hz - Math.cos(heroFacing) * back - Math.sin(heroFacing) * side;
+    if (!this.placed || Math.hypot(this.pos.x - hx, this.pos.y - hz) > 40) this.place(ok(tx, tz) ? tx : hx, ok(tx, tz) ? tz : hz, heroFacing, ground(hx, hz));
+    let maxSpeed = 9;
+    let stopAt = 0.35;
+    if (this.fetch === 'flying') this.flyBall(dt, ground, ok);
+    if (this.fetch === 'flying') {
+      // Run the ball down: aim to arrive mouth-first.
+      const bx = this.ballPos.x - this.pos.x;
+      const bz = this.ballPos.z - this.pos.y;
+      const bd = Math.hypot(bx, bz) || 1;
+      tx = this.ballPos.x - (bx / bd) * 0.42;
+      tz = this.ballPos.z - (bz / bd) * 0.42;
+      maxSpeed = 9.5;
+      stopAt = 0.05;
+      this.chaseT += dt;
+      const resting = Math.hypot(this.ballVel.x, this.ballVel.z) < 2 && this.ballPos.y < ground(this.ballPos.x, this.ballPos.z) + BALL_R + 0.25;
+      if ((bd < 0.62 && resting) || this.chaseT > 12) {
+        this.fetch = 'carry';
+        this.bark();
+      }
+    } else if (this.fetch === 'carry') {
+      // Bring it back and drop it at your feet, facing you.
+      tx = hx + Math.sin(heroFacing) * 0.85;
+      tz = hz + Math.cos(heroFacing) * 0.85;
+      maxSpeed = 7;
+      stopAt = 0.3;
+      if (Math.hypot(tx - this.pos.x, tz - this.pos.y) < 0.45) {
+        this.fetch = 'none';
+        this.ball.visible = false; // back in your hand
+        this.joy = 2.5;
+        this.idle = 3;
+        this.bark();
+      }
+    }
     const dx = tx - this.pos.x;
     const dz = tz - this.pos.y;
     const d = Math.hypot(dx, dz);
     const heroD = Math.hypot(hx - this.pos.x, hz - this.pos.y);
-    // Keeps up easily: trots near, gallops when left behind.
-    const want = d < 0.35 ? 0 : Math.min(9, 1.5 + d * 2.2);
+    // Keeps up easily: trots near, gallops when left behind or chasing.
+    const want = d < stopAt ? 0 : Math.min(maxSpeed, 1.5 + d * (this.fetch === 'flying' ? 4 : 2.2));
     this.speed += (want - this.speed) * Math.min(1, dt * 6);
     let moved = false;
     if (this.speed > 0.05 && d > 0.01) {
@@ -682,14 +793,16 @@ export class Dog {
       moved = true;
       const face = Math.atan2(dx, dz);
       this.facing += Math.atan2(Math.sin(face - this.facing), Math.cos(face - this.facing)) * Math.min(1, dt * 10);
-      // Stuck behind something: hop to your side.
+      // Stuck behind something: hop round it to where she's going.
       const now = Math.hypot(tx - this.pos.x, tz - this.pos.y);
       this.stuck = now > d - step * 0.3 && d > 1.5 ? this.stuck + dt : 0;
       if (this.stuck > 1.2) {
         this.stuck = 0;
-        this.place(ok(tx, tz) ? tx : hx, ok(tx, tz) ? tz : hz, heroFacing, ground(hx, hz));
+        if (ok(tx, tz)) this.place(tx, tz, this.facing, ground(tx, tz));
+        else this.place(hx, hz, heroFacing, ground(hx, hz));
+        this.mode = 'free';
       }
-    } else if (heroD > 0.6) {
+    } else if (heroD > 0.6 && this.fetch === 'none') {
       // Standing by: turn to watch you.
       const face = Math.atan2(hx - this.pos.x, hz - this.pos.y);
       this.facing += Math.atan2(Math.sin(face - this.facing), Math.cos(face - this.facing)) * Math.min(1, dt * 3);
@@ -698,6 +811,28 @@ export class Dog {
     this.root.position.set(this.pos.x, ground(this.pos.x, this.pos.y), this.pos.y);
     this.root.rotation.y = this.facing;
     this.update(dt, t, this.speed);
+    // Carrying: the ball sits in her mouth.
+    if (this.fetch === 'carry') {
+      this.root.updateMatrixWorld(true);
+      this.mouth.getWorldPosition(this.ballPos);
+      this.ball.position.copy(this.ballPos);
+    }
+  }
+
+  /** Where she stands (ground x, z). */
+  get x(): number {
+    return this.pos.x;
+  }
+  get z(): number {
+    return this.pos.y;
+  }
+
+  /** A pat on the head: she sits up, bounces, barks and wags like mad. */
+  pet(): void {
+    this.idle = 3;
+    this.bowT = 0;
+    this.bark();
+    this.joy = 2.5;
   }
 
   /** A happy bark (or two). */
@@ -791,7 +926,8 @@ export class Dog {
 
     // Panting: jaw open in a big smile, the tongue bouncing out.
     const pant = Math.sin(t * pantRate);
-    this.jaw.rotation.x = 0.13 + pant * 0.05 + (moving ? 0.05 : 0);
+    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : 0.13 + pant * 0.05 + (moving ? 0.05 : 0);
+    this.tongue.visible = this.fetch !== 'carry';
     this.tongue.position.z = 0.105 + pant * 0.008;
     this.tongue.scale.z = 0.06 + (moving ? 0.014 : 0.005) * (1 + pant);
 
@@ -823,9 +959,11 @@ export class Dog {
 
     // The tail: always wagging, harder when she's on the move or excited. Lying down it
     // sweeps side to side along the boards.
-    const wagRate = 12 + (moving ? 3 : 0) + this.hop * 6 + wb * 4;
+    this.joy = Math.max(0, this.joy - dt);
+    if (this.joy > 0 && this.hop < 0.2 && Math.random() < dt * 2) this.hop = 0.7;
+    const wagRate = 12 + (moving ? 3 : 0) + this.hop * 6 + wb * 4 + (this.joy > 0 ? 6 : 0);
     this.wagPhase += dt * wagRate;
-    const wagAmp = (0.5 + this.hop * 0.3 + wb * 0.2) * (moving ? 0.8 : 1);
+    const wagAmp = (0.5 + this.hop * 0.3 + wb * 0.2 + (this.joy > 0 ? 0.2 : 0)) * (moving ? 0.8 : 1);
     const ph = this.wagPhase;
     this.tail.bend(pose('tail') - (moving ? 0.15 * gallop : 0), -0.06 + wl * 0.04, (i) => Math.sin(ph - i * 0.5) * wagAmp * (i === 0 ? 1 : 0.22 + i * 0.015));
     // The whole rear sways a little with each wag (a happy wiggle).

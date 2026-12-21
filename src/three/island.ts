@@ -12,7 +12,7 @@ import { audio } from './audio';
 import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
-import { Dog } from './dog';
+import { DOG_NAME, Dog } from './dog';
 import { grainTexture, inked, toon } from './toon';
 import { controlsPanel } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
@@ -176,7 +176,7 @@ export class IslandMode {
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.radius = 3;
     this.sun.shadow.normalBias = 0.02;
-    this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root, this.dog.root);
+    this.scene.add(this.sun, this.sun.target, this.water.mesh, this.hero.root, this.dog.root, this.dog.ball);
     this.renderer = renderer;
     this.dayNight = new DayNight(this.scene, renderer, this.sun, hemi, s, this.water, this.sunDir, 1200, cloudSprites);
     this.hero.root.traverse((o) => (o.castShadow = true));
@@ -231,11 +231,12 @@ export class IslandMode {
         ['L', '', "Captain's log"],
         ['C', '', 'Crew roster'],
         ['B', '', 'Your boats: choose which to sail'],
+        ['P', '', 'Throw the ball for Penny (tap her to pet her)'],
         ['M', '', 'Sound on / off'],
         ['Esc', '', 'Menu'],
       ])}
       <div class="arrive"></div>`;
-    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'));
+    this.hud.append(keyButton('KeyX', 'THROW<br/>BACK', 'throwb'), keyButton('Escape', 'MENU', 'menub'), keyButton('KeyL', 'LOG', 'logb'), keyButton('KeyC', 'CREW', 'crewb'), keyButton('KeyP', 'BALL', 'ballb'));
     document.body.append(this.hud);
 
     this.bindInput(renderer.domElement);
@@ -905,6 +906,8 @@ export class IslandMode {
         this.nearest('J')?.act();
       } else if (e.code === 'KeyB') {
         this.openFleet();
+      } else if (e.code === 'KeyP') {
+        this.throwBall();
       } else if (e.code === 'Escape') {
         this.openPause();
       }
@@ -926,6 +929,8 @@ export class IslandMode {
           }
         }
       }
+      // Tapping Penny gives her a pat (if she's close enough to reach).
+      if (this.raycaster.intersectObject(this.dog.root, true).length && this.petDog()) return;
       const ground = this.world?.getObjectByName('ground');
       if (!ground) return;
       const hit = this.raycaster.intersectObject(ground, false)[0];
@@ -971,6 +976,29 @@ export class IslandMode {
       list.push({ x: this.heroPos.x, z: this.heroPos.y, key: 'J', label: 'fish', act: () => this.startFishing() });
     }
     return list;
+  }
+
+  /** Throw the ball for Penny to fetch (once she's brought the last one back). */
+  private throwBall(): void {
+    if (this.menu || this.fishing || this.playing || this.shift) return;
+    const h = this.hero.root.position;
+    if (!this.dog.throwBall(h.x, h.y + 1.55, h.z, this.heroFacing)) {
+      this.say.say(`${DOG_NAME} is still fetching the ball.`, 1400);
+      return;
+    }
+    this.hero.gesture('cast');
+    audio.sfx('cast');
+    if (Math.random() < 0.3) this.say.say(`Go on, ${DOG_NAME}, fetch!`, 1400);
+  }
+
+  /** Give the dog a pat, if she's within reach. */
+  private petDog(): boolean {
+    if (Math.hypot(this.dog.x - this.heroPos.x, this.dog.z - this.heroPos.y) > 3) return false;
+    this.dog.pet();
+    this.hero.gesture('chest');
+    const lines = [`${DOG_NAME} wags her whole body.`, `${DOG_NAME} leans into your hand.`, `Good girl, ${DOG_NAME}!`, `${DOG_NAME} gives your hand a lick.`];
+    this.say.say(lines[Math.floor(Math.random() * lines.length)], 1800);
+    return true;
   }
 
   /** The closest thing to use with this key. People and the boat win over digging. */
