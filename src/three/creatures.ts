@@ -442,7 +442,7 @@ const CHASE_SHARE = 0.7;
 const RANGE_SCALE = 0.9;
 /** Slowest a chaser creeps (px/s), so a boat lying still is still caught. */
 const CHASE_CREEP = 10;
-/** Every pirate, patrolling, chasing or ramming, goes 15% slower than the figures here (stefanos). */
+/** Every pirate patrolling or chasing goes 15% slower than the figures here (stefanos); rams are exempt. */
 const PIRATE_PACE = 0.85;
 /** Slowest a ram run goes (px/s), so a boat lying dead in the water can still be rammed. */
 const RAM_CREEP = 20;
@@ -853,7 +853,8 @@ export class SeaLife {
         const dx = tx - s.x;
         const dy = ty - s.y;
         const dd = Math.hypot(dx, dy) || 1;
-        const sp = (ramming ? Math.max(RAM_CREEP, this.pace * RAM_SHARE) : chaseSpeed * Math.min(1, dd / 60)) * PIRATE_PACE;
+        // A ram runs at a true 1.05x your pace; only chasing takes the 15% cut (stefanos).
+        const sp = ramming ? Math.max(RAM_CREEP, this.pace * RAM_SHARE) : chaseSpeed * Math.min(1, dd / 60) * PIRATE_PACE;
         const steer = ramming ? 2.2 : 0.7;
         s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-steer * dt));
         s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-steer * dt));
