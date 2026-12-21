@@ -319,12 +319,11 @@ class Game {
       sailing: () => this.state === 'sailing' && !this.inGorge(),
       hold: () => this.save.hold.length,
       lookout: () => this.outfit.lookout,
-      hit: (banner, tilt, heavy) => {
+      hit: (banner, tilt) => {
         if (this.invulnerable > 0 || this.state !== 'sailing') return;
         this.tilt += tilt;
-        // Pirate shot and rams knock out more planks on a big ship (one per 8 planks of hull),
-        // so a carrack still fears them (stefanos: pirates felt weaker in the big ship).
-        this.damage(heavy ? Math.max(1, Math.round(this.maxHull / 8)) : 1);
+        // Every hit, pirate shot and rams included, costs exactly one plank on any boat (stefanos).
+        this.damage(1);
         if (this.hull > 0 && this.state === 'sailing') this.hud.showBanner(banner, 2200);
       },
       banner: (text, ms) => this.hud.showBanner(text, ms),

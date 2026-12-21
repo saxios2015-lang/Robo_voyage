@@ -26,7 +26,7 @@ export interface LifeHost {
   hold(): number;
   lookout(): boolean;
   /** Knock a plank off (if not just hit), rock the boat, and say why. */
-  /** `heavy`: a pirate's shot or ram, which scales with the ship's size so big ships still feel it. */
+  /** `heavy` marks a pirate's shot or ram; it costs one plank like any other hit (stefanos). */
   hit(banner: string, tilt: number, heavy?: boolean): void;
   banner(text: string, ms: number): void;
   splash(at: THREE.Vector3, k: number): void;
