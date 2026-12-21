@@ -366,7 +366,23 @@ export interface DolphinPod {
   passes?: number;
 }
 
-export type Hazard = DolphinPod | Islet | HailStorm | Swordfish | Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
+/**
+ * A pod of great whales cruising just under the surface (leg 10). They swim slowly back
+ * and forth between x0 and x1 along y, wandering `drift` px north and south, and never
+ * come for you; run into one and it costs a plank.
+ */
+export interface WhalePodDeep {
+  kind: 'whalepod';
+  y: number;
+  x0: number;
+  x1: number;
+  /** px/s. */
+  speed: number;
+  drift?: number;
+  count?: number;
+}
+
+export type Hazard = WhalePodDeep | DolphinPod | Islet | HailStorm | Swordfish | Gorge | GustZone | VentField | VolcanoBombs | IceField | Waterspout | KelpBed | RoughSea | CurrentBand | Whirlpool | WaveTrigger | RockField | Squid | Cliff | StormCell | WhalePod | Siren | Pirate | Sharks;
 
 export interface Pickup {
   id: string;
@@ -1147,7 +1163,7 @@ export const LEGS: LegData[] = [
     islandId: 10,
     island: { x: 540, y: 160 },
     from: 'Antillia',
-    brief: 'North-east to Frisland, 6600 fathoms of cold sea: small whirlpools with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, a wild pod of dolphins, and the great pirate ships.',
+    brief: 'North-east to Frisland, 6600 fathoms of cold sea: small whirlpools with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, a wild pod of dolphins, great whales under the water, and the great pirate ships.',
     cold: true,
     // Only the three set-piece rogues (stefanos): the random swells never come as rogues here.
     waves: { height: 3.4, damage: 2, bigShare: 0.78, rogueShare: 0, setShare: 0.35, setSize: [2, 3] },
@@ -1166,6 +1182,8 @@ export const LEGS: LegData[] = [
       // A long head current (stefanos: "a decent stretch of current"): 1600 px of sea running
       // back south against you, leaning east, between the hail and the southern whirlpools.
       { kind: 'current', y: 13800, height: 1600, dx: 0.35, dy: 1, strength: 24, bend: { amp: 180, len: 1900, phase: 0.8 } },
+      // A pod of great whales cruising under the water in the head current (stefanos): steer round them.
+      { kind: 'whalepod', y: 14300, x0: 250, x1: 1550, speed: 22, drift: 220, count: 5 },
       // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each with the wind blowing into it.
       // A carrack fights free from 0.7 of the way in; deeper than half way, nothing does.
       { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 24, pull: 310 },
@@ -1202,8 +1220,8 @@ export const LEGS: LegData[] = [
       { kind: 'ice', y0: 11850, y1: 13150, count: 7, drift: 6, seed: 1011, glacier: true, size: 1.2, x0: 420, x1: 1750 },
       // 5. Heavy seas: only a carrack or bigger rides them.
       { kind: 'roughsea', y0: 13300, y1: 13700, every: [2.8, 4.2], rating: 8 },
-      // A single pod of dolphins that tries once (stefanos), after the hail and before the fog.
-      { kind: 'dolphins', y0: 9200, y1: 11000, passes: 1 },
+      // A single pod of dolphins that tries once (stefanos), past the geysers and before the fog.
+      { kind: 'dolphins', y0: 9700, y1: 10500, passes: 1 },
       // 6. Fog with sharks in it, and whales after.
       { kind: 'sharks', x: 1200, y: 8600, radius: 360, count: 6 },
       { kind: 'whale', x: 800, y: 7000, radius: 420, every: [5, 8] },
