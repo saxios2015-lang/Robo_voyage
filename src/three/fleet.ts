@@ -135,6 +135,9 @@ class EscortShip implements Consort {
   private roll = 0;
   private reload = 3;
   private mend = MEND;
+  /** Where she was a while ago, to tell if something has her boxed in, and seconds left of slipping past it. */
+  private mark = { x: 0, y: 0, t: 0 };
+  slip = 0;
   /** Set when her planks change, for the save. */
   dirty = false;
   justHurt = false;
@@ -236,6 +239,18 @@ class EscortShip implements Consort {
     this.foe = null;
     this.reload = 3;
     this.behind = this.back = false;
+  }
+
+  /**
+   * Boxed in by rocks or ice, and well out of your way, she slips through: better that nobody
+   * sees how than that she is left there for good.
+   */
+  unstick(dt: number, away: number): void {
+    this.slip = Math.max(0, this.slip - dt);
+    this.mark.t += dt;
+    if (this.mark.t < 10) return;
+    if (!this.foe && away > TRACK && Math.hypot(this.x - this.mark.x, this.y - this.mark.y) < 120) this.slip = 12;
+    this.mark = { x: this.x, y: this.y, t: 0 };
   }
 
   sail(dt: number, host: FleetHost, course: number, pace: number, blocks: Block[], width: number, track: { x: number; y: number }[]): void {
@@ -543,7 +558,8 @@ export class Fleet {
 
     this.assign(on, t, host);
     for (const s of this.ships) {
-      const blocks = this.near(s, host);
+      s.unstick(dt, Math.hypot(s.x - p.x, s.y - p.y));
+      const blocks = s.slip > 0 ? [] : this.near(s, host);
       s.sail(dt, host, this.course, this.pace, blocks, this.leg.width, this.track);
       s.clear(host, blocks, this.ships, this.leg);
       s.work(dt, host);
