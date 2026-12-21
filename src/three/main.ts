@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GORGE_WALL, LEGS, currentFlow, gorgeCave, gorgeCentre, gorgeHalf, type Gorge, currentOffset, type Cliff, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
+import { installCloud } from '../systems/cloud';
 import { clearSave, earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { BoatModel, type Side } from './boat';
 import { Hud, screen } from './hud';
@@ -33,6 +34,7 @@ import { excursionById, type Excursion } from '../data/excursions';
 import { WarmSea } from './warmsea';
 import { Gulls } from './gulls';
 import { DayNight, daylight, setTimeOfDay } from './daynight';
+import { checkPlayer, playerReady, playerRow } from './player';
 import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type Swell } from './water';
@@ -405,6 +407,10 @@ class Game {
       },
       hasHarpoon: () => this.save.gear.includes('harpoon'),
     };
+    installCloud(() => this.hud.showBanner('You also played on another device. Go to the title screen to pick which voyage to keep.', 6000));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.state === 'title') this.checkOnlineSave();
+    });
     this.bindInput();
     this.loadLeg(1);
     this.showTitle();
@@ -619,9 +625,20 @@ class Game {
     press(this.hud.oarRight, 'right');
   }
 
+  /** Bring down a newer save from another device, if there is one, and redraw the title. */
+  private checkOnlineSave(): void {
+    void checkPlayer(() => this.state === 'title', () => this.state === 'title' && this.drawTitle());
+  }
+
   private showTitle(): void {
     this.state = 'title';
     this.hud.setVisible(false);
+    this.drawTitle();
+    this.checkOnlineSave();
+  }
+
+  private drawTitle(): void {
+    this.overlay?.remove();
     this.save = loadSave() ?? freshSave();
     const reached = ISLANDS.find((i) => i.id === this.save.islandReached);
     this.overlay = screen(`
@@ -632,9 +649,29 @@ class Game {
         <p class="small">${isTouch ? 'Row: tap the LEFT and RIGHT oar buttons in turn.' : 'Row: tap A and D (or Left and Right) in turn. Tap Shift to burst.'}</p>
       </div>
     `);
+    this.overlay.querySelector('.small')!.before(playerRow(() => this.state === 'title' && this.drawTitle()));
     this.overlay.querySelector('.bottom')!.append(fpsButton());
-    this.overlay.querySelector('.go')!.addEventListener('click', () => (reached ? this.enterIsland(reached.id, false) : this.startSailing()));
-    this.overlay.querySelector('.new')?.addEventListener('click', () => {
+    this.overlay.querySelector('.go')!.addEventListener('click', async (e) => {
+      const b = e.currentTarget as HTMLButtonElement;
+      if (b.disabled) return;
+      b.disabled = true;
+      const ready = await playerReady();
+      b.disabled = false;
+      if (!ready || this.state !== 'title') return;
+      // Read again: a newer save may just have come down from another device.
+      const at = loadSave()?.islandReached ?? 0;
+      if (at) this.enterIsland(at, false);
+      else this.startSailing();
+    });
+    // Two taps: this wipes the voyage, online too.
+    this.overlay.querySelector('.new')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget as HTMLButtonElement;
+      if (!b.classList.contains('sure')) {
+        b.classList.add('sure');
+        b.textContent = 'Tap again to erase and start over';
+        return;
+      }
+      if (!(await playerReady()) || this.state !== 'title') return;
       this.newVoyage();
       this.startSailing();
     });
