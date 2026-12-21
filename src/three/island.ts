@@ -1137,8 +1137,19 @@ export class IslandMode {
     this.crewAshore = [];
     const isle = this.isle;
     const boat = new BoatModel({ grade: this.save.shipGrade });
-    boat.root.position.set((isle.boat.col + 0.5) * T, -0.35, (isle.boat.row + 0.15) * T);
-    boat.body.rotation.x = -0.06;
+    // A ship is too big for the beach: she rides at anchor off to one side, and you come
+    // ashore in her little boat.
+    const out = (b: BoatModel) => (b.ship ? b.length / 2 + 2 : 0);
+    const landing = boat.ship ? new BoatModel({ grade: 1 }) : boat;
+    landing.root.position.set((isle.boat.col + 0.5) * T, -0.35, (isle.boat.row + 0.15) * T);
+    if (boat.ship) {
+      boat.root.position.set((isle.boat.col + 0.5) * T + 9 + boat.beam / 2, -0.32, (isle.boat.row + 1) * T + out(boat));
+      boat.root.rotation.y = -0.2;
+      landing.body.rotation.x = -0.06;
+      landing.update(1, 0, false);
+      this.boatProps.push(landing.root);
+    }
+    if (!boat.ship) boat.body.rotation.x = -0.06;
     boat.update(1, 0, false);
     this.boatProps.push(boat.root);
     // Your other boats, drawn up on the beach either side.
@@ -1147,9 +1158,9 @@ export class IslandMode {
       .forEach((g, i) => {
         const other = new BoatModel({ grade: g });
         const side = i % 2 === 0 ? -1 : 1;
-        other.root.position.set((isle.boat.col + 0.5 + side * (4 + Math.floor(i / 2) * 4)) * T, -0.35, (isle.boat.row + 0.4) * T);
+        other.root.position.set((isle.boat.col + 0.5 + side * (4 + Math.floor(i / 2) * 4 + (boat.ship && side > 0 ? 1 : 0))) * T, -0.35, (isle.boat.row + 0.4) * T + out(other));
         other.root.rotation.y = side * 0.25;
-        other.body.rotation.x = -0.05;
+        if (!other.ship) other.body.rotation.x = -0.05;
         other.update(1, 0, false);
         this.boatProps.push(other.root);
       });

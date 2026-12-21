@@ -30,6 +30,8 @@ export interface LifeHost {
   hit(banner: string, tilt: number, heavy?: boolean): void;
   banner(text: string, ms: number): void;
   splash(at: THREE.Vector3, k: number): void;
+  /** Your guns sent a pirate to the bottom. */
+  sunk?(big: boolean): void;
   shake(k: number): void;
   /** Sheltered from wind and side seas (between the crevice cliffs). */
   sheltered?(): boolean;
@@ -359,6 +361,19 @@ interface Sloop {
   reload: number;
   warned: boolean;
   smoke: { s: THREE.Sprite; life: number }[];
+  /** Shot from your guns she can still take, and seconds since she began to sink (-1 while afloat). */
+  hp: number;
+  sink: number;
+  nextSmoke: number;
+}
+
+/** One of your own shot in flight, from a big ship's broadside. */
+interface Shot {
+  from: THREE.Vector3;
+  tx: number;
+  ty: number;
+  t: number;
+  m: THREE.Mesh;
 }
 
 interface Shark {
@@ -464,6 +479,15 @@ const CHASE_FAR = 1.6;
 const CHASE_CATCHUP = 0.97;
 /** Seconds a cannonball is in the air. */
 const FLIGHT = 1.5;
+/** Your own guns: how far they carry (px), and seconds their shot is in the air. */
+export const GUN_RANGE = 340;
+const SHOT_FLIGHT = 1.1;
+/** Shot it takes to sink a sloop, and a great pirate ship. */
+const SLOOP_HP = 4;
+const BIG_HP = 10;
+/** Your shot strike home within this many px of her middle. */
+const SLOOP_TARGET = 20;
+const BIG_TARGET = 34;
 /** Seconds the sharks chase a fish thrown back instead of the boat. */
 const DISTRACT = 10;
 
@@ -472,6 +496,7 @@ export class SeaLife {
   private sirens: SirenRock[] = [];
   private sloops: Sloop[] = [];
   private balls: Ball[] = [];
+  private shots: Shot[] = [];
   private schools: School[] = [];
   private plumes: Plume[] = [];
   private distracted = 0;
@@ -543,7 +568,7 @@ export class SeaLife {
           const beatY = h.y + off * 150;
           const x0 = h.x0 + ((h.x1 - h.x0) * (i + 0.5)) / n;
           const dir = i % 2 ? -1 : 1;
-          this.sloops.push({ h, x: x0, y: beatY, beatY, x0, slot: off, dir, chase: 0, ram: -4 - i * 2, vx: dir * h.speed * PIRATE_PACE, vy: 0, g, reload: 2 + i * 1.7, warned: false, smoke: [] });
+          this.sloops.push({ h, x: x0, y: beatY, beatY, x0, slot: off, dir, chase: 0, ram: -4 - i * 2, vx: dir * h.speed * PIRATE_PACE, vy: 0, g, reload: 2 + i * 1.7, warned: false, smoke: [], hp: h.big ? BIG_HP : SLOOP_HP, sink: -1, nextSmoke: 0 });
         }
       } else if (h.kind === 'sharks') {
         const sharks: Shark[] = [];
@@ -582,6 +607,9 @@ export class SeaLife {
       s.vy = 0;
       s.y = s.beatY;
       s.x = s.x0;
+      s.hp = s.h.big ? BIG_HP : SLOOP_HP;
+      s.sink = -1;
+      s.g.visible = true;
     }
     for (const sc of this.schools) {
       sc.cx = sc.h.x;
@@ -606,8 +634,106 @@ export class SeaLife {
   marks(): LifeMarks {
     return {
       sharks: this.schools.flatMap((sc) => sc.sharks.map((s) => ({ x: s.x, y: s.y }))),
-      pirates: this.sloops.map((s) => ({ x: s.x, y: s.y, dir: s.vx >= 0 ? 1 : -1, range: s.h.range * RANGE_SCALE })),
+      pirates: this.sloops.filter((s) => s.sink < 0).map((s) => ({ x: s.x, y: s.y, dir: s.vx >= 0 ? 1 : -1, range: s.h.range * RANGE_SCALE })),
     };
+  }
+
+  /**
+   * The pirate your guns would fire on: the nearest one in range that lies off either
+   * beam (`bears`), or else the nearest in range at all.
+   */
+  target(x: number, y: number, heading: number): { side: 'left' | 'right'; bears: boolean; x: number; y: number; vx: number; vy: number; d: number } | null {
+    let best: ReturnType<SeaLife['target']> = null;
+    for (const s of this.sloops) {
+      if (s.sink >= 0) continue;
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d > GUN_RANGE) continue;
+      const off = Math.sin(Math.atan2(s.x - x, -(s.y - y)) - heading);
+      const bears = Math.abs(off) > 0.5;
+      if (!best || (bears && !best.bears) || (bears === best.bears && d < best.d)) best = { side: off > 0 ? 'right' : 'left', bears, x: s.x, y: s.y, vx: s.vx, vy: s.vy, d };
+    }
+    return best;
+  }
+
+  /** Fire a broadside from these muzzles (world space) at a target. A steadier crew (`aim` below 1) scatters less. */
+  broadside(muzzles: THREE.Vector3[], at: { x: number; y: number; vx: number; vy: number; d: number }, aim: number): void {
+    const spread = (18 + 40 * (at.d / GUN_RANGE)) * aim;
+    const toward = new THREE.Vector3(at.x * S, 0, at.y * S);
+    muzzles.forEach((from, i) => {
+      const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
+      m.position.copy(from);
+      m.visible = false;
+      this.scene.add(m);
+      // The guns go off one after another down the side; each is laid for where she'll be.
+      const wait = i * 0.09;
+      const lead = SHOT_FLIGHT + wait;
+      this.shots.push({ from, tx: at.x + at.vx * lead + g(), ty: at.y + at.vy * lead + g(), t: -wait, m });
+      const out = toward.clone().sub(from).setY(0).normalize();
+      window.setTimeout(() => {
+        this.puff(from.x + out.x * 0.5, from.y, from.z + out.z * 0.5, 0xffc070, 2.6, 0.16, 0, 0, 1, true);
+        for (let k = 0; k < 2; k++) this.puff(from.x + out.x * (1 + k * 1.3), from.y + 0.1 + k * 0.2, from.z + out.z * (1 + k * 1.3), 0xe4dfd6, 1.7 + k * 0.8, 2.6 + k * 0.5, 0.5, 0.45, 0.75);
+      }, wait * 1000);
+    });
+  }
+
+  private tickShots(dt: number, t: number, sea: SeaState, host: LifeHost): void {
+    for (const b of this.shots) {
+      b.t += dt;
+      if (b.t < 0) continue;
+      b.m.visible = true;
+      const k = Math.min(1, b.t / SHOT_FLIGHT);
+      const wx = b.tx * S;
+      const wz = b.ty * S;
+      b.m.position.set(b.from.x + (wx - b.from.x) * k, b.from.y * (1 - k) + 1.2 * k + Math.sin(k * Math.PI) * 3.5, b.from.z + (wz - b.from.z) * k);
+      if (k < 1) continue;
+      this.scene.remove(b.m);
+      const s = this.sloops.find((o) => o.sink < 0 && Math.hypot(o.x - b.tx, o.y - b.ty) < (o.h.big ? BIG_TARGET : SLOOP_TARGET));
+      if (!s) {
+        this.plume(wx, waveHeight(wx, wz, t, sea), wz, 2.4, 1.1);
+        continue;
+      }
+      const y = s.g.position.y + (s.h.big ? 4 : 2);
+      const px = (wx + s.g.position.x) / 2;
+      const pz = (wz + s.g.position.z) / 2;
+      this.puff(px, y, pz, 0xffa040, 3.2, 0.35, 1, 0.5, 1, true);
+      this.puff(px, y + 0.6, pz, 0x4a4038, 3, 2.4, 1.6, 0.3, 0.7);
+      audio.sfx('rockHit', { strength: 0.7 });
+      s.hp -= 1;
+      if (s.hp <= 0) {
+        s.sink = 0;
+        host.sunk?.(!!s.h.big);
+      }
+    }
+    this.shots = this.shots.filter((b) => b.t < SHOT_FLIGHT);
+  }
+
+  /** Holed and going down: she stops, heels over, burns and slides under by the stern. */
+  private sinkSloop(s: Sloop, dt: number, t: number, sea: SeaState): void {
+    if (!s.g.visible) return;
+    s.sink += dt;
+    s.vx *= Math.exp(-dt);
+    s.vy *= Math.exp(-dt);
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    const k = Math.min(1, s.sink / 9);
+    const x = s.x * S;
+    const z = s.y * S;
+    const size = s.h.big ? 2.4 : 1;
+    s.g.position.set(x, waveHeight(x, z, t, sea) - 0.4 - k * k * 15 * size, z);
+    s.g.rotation.x = -0.55 * k;
+    s.g.rotation.z = 0.5 * k;
+    s.nextSmoke -= dt;
+    if (s.nextSmoke <= 0 && k < 0.8) {
+      s.nextSmoke = 0.22;
+      const a = Math.random() * 6;
+      this.puff(x + Math.cos(a) * 2 * size, 1.5 + Math.random() * 2 * size, z + Math.sin(a) * 2 * size, 0xff9a3a, 2.2 * size, 0.5, 2, 0.4, 0.9, true);
+      this.puff(x + Math.cos(a) * 2 * size, 3 * size, z + Math.sin(a) * 2 * size, 0x3a3532, 3 * size, 3.5, 2.6, 0.35, 0.65);
+    }
+    if (k >= 1) {
+      s.g.visible = false;
+      this.plume(x, waveHeight(x, z, t, sea), z, 5 * size, 2);
+    }
   }
 
   /** Siren rocks are solid: the caller treats them like rocks. */
@@ -621,6 +747,7 @@ export class SeaLife {
     this.tickWhales(dt, t, sea, host, on);
     this.tickSirens(dt, t, host, on);
     this.tickPirates(dt, t, sea, host, on);
+    this.tickShots(dt, t, sea, host);
     this.tickSharks(dt, t, sea, host, on);
     this.tickDuel(dt, t, sea, host, on);
     for (const p of this.puffs) {
@@ -813,6 +940,20 @@ export class SeaLife {
     this.pace += (ground - this.pace) * (1 - Math.exp(-1.5 * dt));
     for (const s of this.sloops) {
       const h = s.h;
+      if (s.sink >= 0) {
+        for (const m of s.smoke) this.scene.remove(m.s);
+        s.smoke = [];
+        this.sinkSloop(s, dt, t, sea);
+        continue;
+      }
+      // Badly holed, she trails smoke.
+      if (s.hp <= (h.big ? BIG_HP : SLOOP_HP) / 2) {
+        s.nextSmoke -= dt;
+        if (s.nextSmoke <= 0) {
+          s.nextSmoke = 0.5;
+          this.puff(s.x * S, h.big ? 6 : 3, s.y * S, 0x4a4540, h.big ? 5 : 2.6, 3, 2, 0.4, 0.55);
+        }
+      }
       // Left far astern she crowds on sail and keeps you in sight (stefanos: pirates must keep coming).
       const far = Math.hypot(s.x - bp.x, s.y - bp.y) > h.range * RANGE_SCALE * CHASE_FAR;
       // Keyed to how fast you are going now, not your best: slowed by a current, a whirlpool or
@@ -1215,6 +1356,8 @@ export class SeaLife {
     for (const p of this.puffs) this.scene.remove(p.s);
     if (this.duel) for (const sh of this.duel.shots) this.scene.remove(sh.m);
     if (this.duel) this.duel.shots = [];
+    for (const b of this.shots) this.scene.remove(b.m);
+    this.shots = [];
     this.balls = [];
     this.plumes = [];
     this.puffs = [];

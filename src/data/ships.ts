@@ -22,6 +22,8 @@ export interface ShipData {
   blurb: string;
   /** Hands she needs to sail well. Short-handed she is slow, and a missing sailor leaves the sail furled. */
   needs?: Partial<Record<CrewStat, number>>;
+  /** Guns along each side (they fire a broadside with G). */
+  guns?: number;
 }
 
 export const SHIPS: ShipData[] = [
@@ -33,12 +35,12 @@ export const SHIPS: ShipData[] = [
   { grade: 4, name: 'Sailing coble', seats: 3, minCrew: 0, speed: 2.2, hull: 7, price: 450, hold: 12, oars: true, sail: true, texture: 'ship-4', blurb: 'A clinker fishing boat with a square sail. She needs a sailor to set it.', needs: { sailing: 1 } },
   { grade: 5, name: 'Balinger', seats: 5, minCrew: 0, speed: 2.6, hull: 8, price: 900, hold: 16, oars: true, sail: true, texture: 'ship-5', blurb: 'A long oared coaster with a square sail. Two rowers and a sailor at least; a helmsman holds her steady.', needs: { rowing: 2, sailing: 1 } },
   // Ships for later islands (no model yet, so no shipwright sells them).
-  { grade: 6, name: 'Cog', seats: 7, minCrew: 3, speed: 2.8, hull: 12, price: 1800, hold: 28, oars: false, sail: true, texture: 'ship-6', blurb: 'A broad merchant ship with castles fore and aft. Shrugs off waves.', needs: { sailing: 2, helm: 1 } },
-  { grade: 7, name: 'Hulk', seats: 9, minCrew: 4, speed: 3.0, hull: 15, price: 3000, hold: 38, oars: false, sail: true, texture: 'ship-7', blurb: 'A great round-bellied trader with a cavernous hold.', needs: { sailing: 3, helm: 1, carpenter: 1 } },
-  { grade: 8, name: 'Carrack', seats: 12, minCrew: 6, speed: 3.6, hull: 20, price: 5500, hold: 50, oars: false, sail: true, texture: 'ship-8', blurb: 'The newest kind of ship: three masts, high castles, built for the ocean.', needs: { sailing: 4, helm: 1, carpenter: 1 } },
+  { grade: 6, name: 'Cog', seats: 7, minCrew: 3, speed: 2.8, hull: 12, price: 1800, hold: 28, oars: false, sail: true, texture: 'ship-6', blurb: 'Your first real ship: one great sail, a wheel, and castles fore and aft. Shrugs off waves.', needs: { sailing: 2, helm: 1 } },
+  { grade: 7, name: 'Hulk', seats: 9, minCrew: 4, speed: 3.3, hull: 15, price: 3000, hold: 38, oars: false, sail: true, texture: 'ship-7', blurb: 'A great round-bellied trader with a cavernous hold and two guns a side.', guns: 2, needs: { sailing: 3, helm: 1, carpenter: 1 } },
+  { grade: 8, name: 'Carrack', seats: 12, minCrew: 6, speed: 4.0, hull: 20, price: 5500, hold: 50, oars: false, sail: true, texture: 'ship-8', blurb: 'The newest kind of ship: three masts, high castles, a gilded stern and four guns a side.', guns: 4, needs: { sailing: 4, helm: 1, carpenter: 1 } },
   // The top of the ladder: a royal "great ship" like Henry V's Grace Dieu (1418), about 66 m,
   // clinker-built, towering castles, three masts, bombards and swivel guns, a crew of hundreds.
-  { grade: 9, name: 'Great ship', seats: 16, minCrew: 10, speed: 3.8, hull: 30, price: 12000, hold: 70, oars: false, sail: true, texture: 'ship-9', blurb: 'A king\'s warship: towering castles, three masts and bombards on her decks.', needs: { sailing: 6, helm: 1, carpenter: 2, gunner: 3 } },
+  { grade: 9, name: 'Great ship', seats: 16, minCrew: 10, speed: 4.7, hull: 30, price: 12000, hold: 70, oars: false, sail: true, texture: 'ship-9', blurb: 'A king\'s warship: four masts, a golden lion at the bow and eight bombards a side.', guns: 8, needs: { sailing: 6, helm: 1, carpenter: 2, gunner: 3 } },
 ];
 
 export function shipByGrade(grade: number): ShipData {

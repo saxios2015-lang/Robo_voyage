@@ -28,6 +28,7 @@ import { SeaLife, type LifeHost } from './creatures';
 import { NorthSea } from './northsea';
 import { FireSea } from './firesea';
 import { WindSea } from './windsea';
+import { Breeze, arrowDeg } from './breeze';
 import { HailSea } from './hail';
 import { excursionById, type Excursion } from '../data/excursions';
 import { WarmSea } from './warmsea';
@@ -67,6 +68,29 @@ const HOARD_ID = 'crevice-hoard';
 /** A hand in the water can be hauled in from this close (px), holding S for HAUL_TIME seconds. */
 const HAUL_REACH = 55;
 const HAUL_TIME = 3;
+
+/**
+ * The big ships (grade 6 and up) sail: the wind drives them, a wheel steers them, and the
+ * long oars add to it (stefanos: keep some oar component). `turn` is the top rate the
+ * wheel turns her, rad/s, by grade.
+ */
+const SAIL = {
+  push: 15,
+  /** With a full sail, each pull on the oars counts this much; in a calm it counts whole. */
+  oarsUnderSail: 0.6,
+  oarsBurst: 0.65,
+  /** A tap on one side still swings her, this share of a small boat's turn. */
+  tapTurn: 0.45,
+  /** Holding a side longer than this (s) puts the wheel over. */
+  hold: 0.16,
+  turn: { 6: 0.72, 7: 0.64, 8: 0.6, 9: 0.52 } as Record<number, number>,
+  /** Seconds to load a broadside; every gunner saves GUNNER of them, down to the floor. */
+  reload: 9.5,
+  gunner: 1.3,
+  reloadMin: 5,
+  /** Coin fished out of a sunk pirate's wreckage. */
+  plunder: { sloop: 40, big: 120 },
+};
 
 const TUNE = {
   strokeImpulse: 24 * PACE,
@@ -215,7 +239,14 @@ class Game {
   private hull = TUNE.maxHull;
   private maxHull = TUNE.maxHull;
   /** What the boat carries this crossing: speed from the ship, help from the crew. */
-  private outfit = { key: '1|', speedMul: 1, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
+  private outfit = { key: '1|', speedMul: 1, grade: 1, gunners: 0, guns: 0, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
+  /** Big ships: the wind, the wheel (-1 port .. 1 starboard), whether the sails are set, and the guns. */
+  private breeze = new Breeze();
+  private wheel = 0;
+  private held: Record<Side, number | null> = { left: null, right: null };
+  private sailsSet = true;
+  private loading = 0;
+  private toldGuns = false;
   /** Planks the carpenters can still patch this crossing, and when the next patch is done. */
   private patches = 0;
   /** F held with a hammer: seconds spent mending the hull (10 patches a plank). */
@@ -347,6 +378,11 @@ class Game {
       splash: (at, k) => this.bladeSplash(at, k),
       shake: (k) => (this.shake = Math.max(this.shake, k)),
       sheltered: () => this.inGorge(),
+      sunk: (big) => {
+        const coin = big ? SAIL.plunder.big : SAIL.plunder.sloop;
+        this.encHost.reward(coin, big ? `The great pirate ship is going down! +${coin} coin from the wreckage` : `Pirate sloop sunk! +${coin} coin from the wreckage`);
+        this.logCloseCall(big ? 'Sank a great pirate ship with a broadside' : 'Sank a pirate sloop with a broadside');
+      },
     };
     this.enc = new Encounters(this.scene);
     this.caveMode = new CaveMode(this.renderer);
@@ -530,7 +566,10 @@ class Game {
     window.addEventListener('keyup', (e) => {
       if (e.code === 'KeyF') this.stopHammer(false);
       if (e.code === 'KeyS') this.stopHaul();
+      if (left.includes(e.code)) this.held.left = null;
+      if (right.includes(e.code)) this.held.right = null;
     });
+    window.addEventListener('blur', () => (this.held = { left: null, right: null }));
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       // L opens the captain's log, at sea or ashore.
@@ -544,8 +583,10 @@ class Game {
         return;
       }
       if (this.mode !== 'sea') return;
-      if (left.includes(e.code)) this.stroke('left');
-      else if (right.includes(e.code)) this.stroke('right');
+      if (left.includes(e.code)) this.press('left');
+      else if (right.includes(e.code)) this.press('right');
+      else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && this.state === 'sailing' && this.boat.ship) this.toggleSails();
+      else if (e.code === 'KeyG' && this.state === 'sailing' && this.boat.ship) this.fireGuns();
       else if (e.code === 'KeyJ' && this.state === 'sailing' && !this.fishing) this.startFishing();
       else if (e.code === 'KeyX' && this.state === 'sailing' && !this.fishing) this.throwBack();
       else if (e.code === 'KeyF' && this.state === 'sailing' && !this.fishing) this.startHammer();
@@ -563,11 +604,13 @@ class Game {
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         el.classList.add('press');
-        this.stroke(side);
+        this.press(side);
       });
-      const up = () => el.classList.remove('press');
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointerleave', up);
+      const up = () => {
+        el.classList.remove('press');
+        this.held[side] = null;
+      };
+      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, up);
     };
     const burst = this.hud.burstButton;
     burst.addEventListener('pointerdown', (e) => {
@@ -644,7 +687,7 @@ class Game {
     const key = `${ship.grade}|${aboard.join(',')}`;
     if (key !== this.outfit.key) {
       const old = this.boat;
-      this.boat = new BoatModel({ grade: ship.grade, crew: crew.map((c) => ({ look: crewLook(c), rowing: c.stat === 'rowing' })), dog: true });
+      this.boat = new BoatModel({ grade: ship.grade, crew: crew.map((c) => ({ look: crewLook(c), rowing: c.stat === 'rowing', stat: c.stat })), dog: true });
       this.scene.remove(old.root);
       this.scene.add(this.boat.root);
       this.boat.onDip = (p, k) => this.bladeSplash(p, k);
@@ -656,12 +699,15 @@ class Game {
     // Every hand short of what she needs makes her slower and slower to answer the oars.
     const missing = Object.entries(ship.needs ?? {}).reduce((n, [k, want]) => n + Math.max(0, want - count(k)), 0);
     const sailors = count('sailing');
-    const rowers = ship.oars ? count('rowing') : 0;
+    const rowers = count('rowing');
     this.sulkers = sulkers.map((c) => c.name);
     this.outfit = {
       key,
       // 10% slower for each missing hand (stefanos).
       speedMul: (1 + (ship.speed - 1) * 0.5) * Math.pow(0.9, missing),
+      grade: ship.grade,
+      gunners: count('gunner'),
+      guns: ship.guns ?? 0,
       rowers,
       lookout: stats.includes('lookout'),
       // The square sail needs a sailor to set it; a second trims it better.
@@ -673,6 +719,7 @@ class Game {
     };
     this.maxHull = ship.hull;
     this.hud.setMaxHull(ship.hull);
+    this.hud.setShip(this.boat.ship ? (ship.guns ?? 0) : null);
   }
 
   private startSailing(): void {
@@ -756,6 +803,13 @@ class Game {
     const kept = loadSave()?.hull;
     this.hull = washedBack ? Math.max(1, Math.ceil(this.maxHull / 2)) : Math.max(1, Math.min(this.maxHull, kept ?? this.maxHull));
     this.savedHull = -1;
+    // Ships start under sail, unless you only came out to fish.
+    this.breeze.reset(this.homeBearing());
+    this.sailsSet = !this.homeWaters || !!this.trip || !!this.quest;
+    this.wheel = 0;
+    this.held = { left: null, right: null };
+    this.loading = 0;
+    this.toldGuns = false;
     this.patches = this.outfit.carpenters * 2;
     this.patchAt = Infinity;
     this.warnedWhirls.clear();
@@ -960,6 +1014,94 @@ class Game {
     (o.ring.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.25 * Math.sin(this.elapsed * 4);
   }
 
+  /** Which way the crossing (or trip) wants you to go, rad clockwise from north. */
+  private homeBearing(): number {
+    const t = this.questTarget() ?? this.islandTarget();
+    return Math.atan2(t.x - this.pos.x, -(t.y - this.pos.y));
+  }
+
+  /** A side key or button goes down: one pull of the oars, and (on a ship, if held) the wheel. */
+  private press(side: Side): void {
+    this.held[side] = this.elapsed;
+    this.stroke(side);
+  }
+
+  /** W on a big ship: let the sails fall, or haul them up to lie to. */
+  private toggleSails(): void {
+    if (this.outfit.sail <= 0) {
+      this.hud.showBanner('No sailor aboard to set the sails. Pull the oars!', 2200);
+      return;
+    }
+    this.sailsSet = !this.sailsSet;
+    this.hud.showBanner(this.sailsSet ? 'Sails set!' : 'Sails furled. She lies to.', 1500);
+    audio.sfx('select');
+  }
+
+  /** G on an armed ship: a broadside at the nearest pirate off your beam. */
+  private fireGuns(): void {
+    if (!this.outfit.guns || this.fishing) {
+      if (!this.outfit.guns) this.hud.showBanner('She carries no guns', 1400);
+      return;
+    }
+    if (this.loading > 0) return;
+    const at = this.life.target(this.pos.x, this.pos.y, this.heading);
+    if (!at) {
+      this.hud.showBanner('No pirate in range', 1200);
+      return;
+    }
+    if (!at.bears) {
+      this.hud.showBanner('The guns don\'t bear! Turn your side to them', 1600);
+      return;
+    }
+    this.loading = 1;
+    const muzzles = this.boat.fire(at.side);
+    this.life.broadside(muzzles, at, this.outfit.gunners ? Math.max(0.6, 0.85 - 0.08 * this.outfit.gunners) : 1.1);
+    const pan = at.side === 'left' ? -0.4 : 0.4;
+    muzzles.forEach((_, i) => i < 4 && window.setTimeout(() => audio.sfx('cannon', { pan, strength: 0.8 }), i * 95));
+    // The whole ship rolls back from the blow.
+    this.roll += (at.side === 'left' ? -1 : 1) * 0.03 * Math.sqrt(muzzles.length);
+    this.shake = Math.max(this.shake, 0.25 + muzzles.length * 0.05);
+  }
+
+  /** Wind, wheel and guns on a big ship. */
+  private tickShip(dt: number, along: number, fwdX: number, fwdY: number): void {
+    const ship = this.boat.ship!;
+    const changed = this.breeze.tick(dt, this.homeBearing(), this.storm);
+    const off = this.breeze.offBow(this.heading);
+    // The crevice funnels whatever wind there is along its channel.
+    const drive = this.inGorge() ? Math.max(0.6, this.breeze.drive(this.heading)) : this.breeze.drive(this.heading);
+    const lying = !!this.fishing || !!this.grab || this.hauling;
+    const set = this.sailsSet && this.outfit.sail > 0 && !lying;
+    if (set) {
+      const trim = 0.8 + 0.25 * Math.min(1, (this.outfit.sail - 1) / 0.8);
+      const push = SAIL.push * trim * drive * this.outfit.speedMul * (1 - this.north.kelpAt(this.pos.x, this.pos.y) * 0.4) * dt;
+      this.vel.x += fwdX * push;
+      this.vel.y += fwdY * push;
+    } else if (lying) this.vel.multiplyScalar(Math.exp(-0.9 * dt)); // hove to
+    // The wheel answers a held side; the rudder needs way on her to bite.
+    const over = (s: Side): number => (this.held[s] !== null && this.elapsed - this.held[s]! > SAIL.hold ? 1 : 0);
+    const want = lying ? 0 : over('right') - over('left');
+    this.wheel += (want - this.wheel) * (1 - Math.exp(-4 * dt));
+    const bite = 0.4 + 0.6 * Math.min(1, Math.abs(along) / 16);
+    this.spin += this.wheel * SAIL.turn[ship.grade] * TUNE.spinDrag * bite * (this.outfit.helm ? 1.2 : 1) * this.outfit.turnMul * dt;
+    this.loading = Math.max(0, this.loading - dt / Math.max(SAIL.reloadMin, SAIL.reload - SAIL.gunner * this.outfit.gunners));
+    if (changed && !this.waves.length) {
+      const st = this.breeze.state;
+      this.hud.showBanner(
+        st === 'calm' ? 'The wind has died. Tap both sides in turn: pull the oars!' : st === 'head' ? 'The wind has swung round against you. Pull the oars, or steer across it' : 'A fair wind again!',
+        st === 'fair' ? 1800 : 3200,
+      );
+    }
+    const target = this.outfit.guns ? this.life.target(this.pos.x, this.pos.y, this.heading) : null;
+    if (target?.bears && !this.toldGuns) {
+      this.toldGuns = true;
+      this.hud.showBanner(isTouch ? 'Pirates off your side. Tap FIRE for a broadside!' : 'Pirates off your side. Press G for a broadside!', 2800);
+    }
+    const word = !this.sailsSet ? 'Sails furled' : this.outfit.sail <= 0 ? 'No sailor' : this.breeze.force < 0.3 ? 'Calm: row!' : drive < 0.4 ? 'Headwind' : drive < 0.75 ? 'Fair' : 'Full sail';
+    this.hud.setSailing({ deg: arrowDeg(off), word, bad: drive < 0.4 || !this.sailsSet, loaded: 1 - this.loading, inRange: !!target });
+    Object.assign(this.boat.trim, { set: set ? 1 : 0, fill: Math.min(1, drive), wind: off, wheel: this.wheel });
+  }
+
   private stroke(side: Side): void {
     if (this.state !== 'sailing' || this.fishing || this.hammering || this.hauling) return;
     if (this.grab) {
@@ -992,13 +1134,17 @@ class Game {
     // In kelp the blades foul in the weed: a burst tears through it better.
     const weed = this.north.kelpAt(this.pos.x, this.pos.y) * (this.burstOn ? 0.25 : 0.45);
     this.north.stroke(this.pos.x, this.pos.y);
-    const thrust = TUNE.strokeImpulse * quality * tired * this.outfit.speedMul * (1 + 0.22 * this.outfit.rowers) * (1 - weed);
+    // On a ship under sail the oars only add to the wind; becalmed or furled they do it all.
+    const ship = this.boat.ship;
+    const carried = ship && this.sailsSet && this.outfit.sail > 0 ? Math.min(1, this.breeze.drive(this.heading)) : 0;
+    const share = ship ? 1 - (1 - (this.burstOn ? SAIL.oarsBurst : SAIL.oarsUnderSail)) * carried : 1;
+    const thrust = TUNE.strokeImpulse * quality * tired * share * this.outfit.speedMul * (1 + (ship ? 0.1 : 0.22) * this.outfit.rowers) * (1 - weed);
     this.vel.x += Math.sin(this.heading) * thrust;
     this.vel.y += -Math.cos(this.heading) * thrust;
 
     const dir = side === 'left' ? -1 : 1;
     // A helmsman holds her straight; a short-handed boat answers sluggishly.
-    const turn = (quality === 1 ? TUNE.wobblePerStroke * (this.outfit.helm ? 0.5 : 1) : TUNE.turnPerStroke) * this.outfit.turnMul;
+    const turn = (quality === 1 ? TUNE.wobblePerStroke * (this.outfit.helm ? 0.5 : 1) : TUNE.turnPerStroke) * this.outfit.turnMul * (ship ? SAIL.tapTurn : 1);
     this.spin += dir * turn;
     this.boat.stroke(side);
     audio.sfx(quality > 0.5 ? 'oar' : 'oarWeak', { pan: side === 'left' ? -0.35 : 0.35 });
@@ -1085,7 +1231,8 @@ class Game {
     }
     this.skyDome.position.copy(this.camera.position);
     // Night falls over whatever the weather is doing; a lantern hangs over the boat.
-    const lamp = this.boat.root.position.clone().add(new THREE.Vector3(0, 2.2, 0));
+    const lamp = this.boat.lampAt();
+    this.boat.ship?.setNight(1 - daylight().day);
     this.dayNight.apply(this.camera, this.state === 'title' ? null : lamp, this.storm);
     post(this.renderer).setMood(Math.max(this.storm ? 1 : 0, this.hail.depth() * 0.8), 1 - daylight().day);
     post(this.renderer).render(this.scene, this.camera);
@@ -1109,7 +1256,7 @@ class Game {
 
     // Burst: hold the key to spend stamina on a surge of speed; it refills when you let go.
     if (this.burstOn) {
-      this.stamina = Math.max(0, this.stamina - TUNE.burstDrain * (1 - 0.15 * this.outfit.rowers) * dt);
+      this.stamina = Math.max(0, this.stamina - TUNE.burstDrain * Math.max(0.4, 1 - 0.15 * this.outfit.rowers) * dt);
       if (this.stamina <= 0) {
         this.exhausted = true;
         this.bursting = false;
@@ -1126,7 +1273,8 @@ class Game {
 
     // Under sail: while the boat is being rowed along, the sailors keep the square sail
     // full and it adds its own push. Stop rowing (to fish, say) and they let it fly.
-    const underSail = this.outfit.sail > 0 && !this.fishing && !this.grab && this.elapsed - this.lastStroke.time < 2.5;
+    if (this.boat.ship) this.tickShip(dt, a, fwdX, fwdY);
+    const underSail = !this.boat.ship && this.outfit.sail > 0 && !this.fishing && !this.grab && this.elapsed - this.lastStroke.time < 2.5;
     this.boat.setSail(underSail);
     if (underSail) {
       const push = 4.5 * this.outfit.sail * this.outfit.speedMul * dt;
@@ -1335,7 +1483,7 @@ class Game {
     // Rock is hard (stefanos): the stone you see is about 1.25x the rock's radius at the
     // waterline, and the whole hull hits it, bow and stern too, not just the middle.
     const rr = r.r * 1.25 + 5;
-    const half = (this.boat.length / S) * 0.45;
+    const half = (this.boat.hitLength / S) * 0.45;
     if (Math.hypot(this.pos.x - r.x, this.pos.y - r.y) > rr + half + 4) return;
     const fx = Math.sin(this.heading);
     const fy = -Math.cos(this.heading);
@@ -1900,6 +2048,7 @@ class Game {
     this.fishAround(leg.islandId);
     const h = leg.hazards.find((x): x is Gorge => x.kind === 'gorge')!;
     this.quest = { stage: 'out', h };
+    this.sailsSet = true;
     this.hud.setRoute(this.isle.name, "The Devil's Crevice");
     window.setTimeout(() => this.quest && this.state === 'sailing' && this.hud.showBanner("To the Devil's Crevice! Follow the compass south.", 4200), 3800);
   }
@@ -2044,7 +2193,7 @@ class Game {
   /** At sea: stop rowing and J casts straight away. The boat keeps drifting while the line is out. */
   private startFishing(): void {
     // Cast as soon as you stop rowing (stefanos): the boat may still be gliding.
-    if (this.elapsed - this.lastStroke.time < 0.4) {
+    if (!this.boat.ship && this.elapsed - this.lastStroke.time < 0.4) {
       this.hud.showBanner('Stop rowing to fish', 1400);
       return;
     }
@@ -2055,6 +2204,9 @@ class Game {
       return;
     }
     this.boat.setFishing(true);
+    // A ship heaves to for it, and stays put until you set sail again.
+    const wasUnderWay = this.boat.ship && this.sailsSet;
+    if (wasUnderWay) this.sailsSet = false;
     // Island shallows hold crabs, small fish and the odd bass; tuna and sharks are out in the ocean.
     const shallows = this.inShallows();
     // Under a pod of gulls the big fish they're following takes the hook.
@@ -2071,6 +2223,7 @@ class Game {
     this.fishing = new Fishing(shallows ? 'island' : 'sea', { baited, gear: this.save.gear, forced: forced ?? undefined }, (r) => {
       this.fishing = null;
       this.boat.setFishing(false);
+      if (wasUnderWay && this.state === 'sailing') window.setTimeout(() => !this.fishing && !this.sailsSet && this.state === 'sailing' && this.hud.showBanner(isTouch ? 'Tap SAILS to get under way' : 'W sets the sails again', 2000), 2600);
       if (r.shark && this.state === 'sailing') {
         this.hud.showBanner('Shark! It rammed the boat', 2000);
         this.damage(1);
@@ -2165,6 +2318,16 @@ class Game {
     m.scale.setScalar(0.4 + Math.random() * 0.6);
     const p = this.boat.root.position;
     m.position.set(p.x + (Math.random() - 0.5) * spread * 2, p.y + 0.2, p.z + (Math.random() - 0.5) * spread * 2);
+    if (this.boat.ship) {
+      // Off a big ship's side, not up through her deck.
+      const s = Math.random() < 0.5 ? -1 : 1;
+      const k = (Math.random() - 0.7) * this.boat.length * 0.7;
+      const w = s * this.boat.beam * 0.5;
+      const c = Math.cos(this.heading);
+      const sn = Math.sin(this.heading);
+      m.position.set(p.x + c * w - sn * k, p.y + 0.6, p.z + sn * w + c * k);
+      m.scale.multiplyScalar(1.8);
+    }
     m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 3, up * (0.5 + Math.random()), (Math.random() - 0.5) * 3);
     this.scene.add(m);
     this.foam.push({ mesh: m, life: 1 });
@@ -2174,23 +2337,32 @@ class Game {
     const x = this.pos.x * S;
     const z = this.pos.y * S;
     const t = this.elapsed;
-    const y = waveHeight(x, z, t, this.sea);
+    // Small boats bob on every wave; a big ship spans them and rides slow and steady.
+    const fx = Math.sin(this.heading);
+    const fz = -Math.cos(this.heading);
+    const reach = this.boat.ship ? this.boat.length * 0.32 : 2;
+    const wide = this.boat.ship ? this.boat.beam * 0.6 : 1.2;
+    const fore = waveHeight(x + fx * reach, z + fz * reach, t, this.sea);
+    const aft = waveHeight(x - fx * reach, z - fz * reach, t, this.sea);
+    const mid = waveHeight(x, z, t, this.sea);
+    const y = this.boat.ship ? mid * 0.4 + (fore + aft) * 0.3 : mid;
     this.boat.root.position.set(x, y - 0.32, z);
     this.boat.root.rotation.y = -this.heading;
     // Pitch and roll follow the sea surface, plus tilt from waves and whirlpools.
-    const fx = Math.sin(this.heading);
-    const fz = -Math.cos(this.heading);
-    const ahead = waveHeight(x + fx * 2, z + fz * 2, t, this.sea) - waveHeight(x - fx * 2, z - fz * 2, t, this.sea);
-    const side = waveHeight(x - fz * 1.2, z + fx * 1.2, t, this.sea) - waveHeight(x + fz * 1.2, z - fx * 1.2, t, this.sea);
+    const ahead = fore - aft;
+    const side = waveHeight(x - fz * wide, z + fx * wide, t, this.sea) - waveHeight(x + fz * wide, z - fx * wide, t, this.sea);
     this.roll *= Math.exp(-3 * dt);
     const tiltRoll = (this.tilt / 100) * 0.55 * Math.sin(t * 5);
+    // Under a press of sail she leans away from the wind.
+    const tr = this.boat.trim;
+    const heel = this.boat.ship ? -Math.sin(tr.wind) * tr.fill * tr.set * 0.07 : 0;
     if (this.capsizeT > 0) {
       this.capsizeT += dt;
       this.boat.body.rotation.z = Math.min(Math.PI, this.capsizeT * 2.5);
-      this.boat.root.position.y -= Math.min(1.2, this.capsizeT * 0.8);
+      this.boat.root.position.y -= Math.min(1.2, this.capsizeT * 0.8) * (this.boat.beam / 1.6);
     } else {
-      this.boat.body.rotation.x = Math.atan(ahead / 4) * 0.8;
-      this.boat.body.rotation.z = Math.atan(side / 2.4) * 0.8 + this.roll + tiltRoll;
+      this.boat.body.rotation.x = Math.atan(ahead / (reach * 2)) * 0.8;
+      this.boat.body.rotation.z = Math.atan(side / (wide * 2)) * (this.boat.ship ? 0.5 : 0.8) + this.roll + tiltRoll * (this.boat.ship ? 0.6 : 1) + heel;
     }
     const blink = this.invulnerable > 0 && this.state === 'sailing' && this.hull < this.maxHull && Math.floor(t * 10) % 2 === 0;
     this.boat.root.visible = !blink;
@@ -2239,17 +2411,25 @@ class Game {
     this.deepLift += ((this.deep.active ? 1 : 0) - this.deepLift) * (1 - Math.exp(-0.8 * dt));
     // Longer boats (and ones with a mast) pull the camera back and up to keep them in frame.
     const big = Math.max(0, this.boat.length - 4.2);
-    // Sailing ships (castles at the stern) need the camera well up to see over them.
-    const ship = this.save.shipGrade >= 6 ? 1 : 0;
-    const back = 9 + big * (0.6 + 0.25 * ship) + this.deepLift * 2;
-    const up = 4.2 + big * (0.35 + 0.4 * ship) + this.deepLift * 7;
+    const back = 9 + big * 0.6 + this.deepLift * 2;
+    const up = 4.2 + big * 0.35 + this.deepLift * 7;
     const desired = new THREE.Vector3(b.x - fx * back, Math.max(b.y, 0) + up, b.z - fz * back);
+    // Big ships are seen whole, from off the starboard quarter, so the sails don't hide the
+    // sea ahead. A tall phone screen is narrow: stand further back and closer astern.
+    const cam = title ? undefined : this.boat.ship?.plan.camera;
+    const tall = Math.max(0, 1 - this.camera.aspect);
+    if (cam) {
+      const k = 1 + tall * 0.35;
+      const off = cam.side * (1 - tall * 0.35);
+      desired.set(b.x - fx * cam.back * k - fz * off, Math.max(b.y, 0) + cam.up * k + this.deepLift * 7, b.z - fz * cam.back * k + fx * off);
+    }
     if (title) {
       // Slow orbit around the boat on the title screen.
       const a = this.elapsed * 0.15 + 2.4;
       desired.set(b.x + Math.sin(a) * 9, 3, b.z + Math.cos(a) * 9);
     }
     const look = title ? new THREE.Vector3(b.x, b.y + 1, b.z) : new THREE.Vector3(b.x + fx * (8 + this.deepLift * 3), b.y + 1.2 - this.deepLift * 2, b.z + fz * (8 + this.deepLift * 3));
+    if (cam) look.set(b.x + fx * cam.ahead, b.y + cam.lookUp, b.z + fz * cam.ahead);
     const k = snap ? 1 : 1 - Math.exp(-3.5 * dt);
     this.camPos.lerp(desired, k);
     this.camLook.lerp(look, snap ? 1 : 1 - Math.exp(-5 * dt));
@@ -2423,6 +2603,8 @@ class Game {
     if (this.grab) {
       this.tentacles.position.copy(b);
       this.tentacles.rotation.y = this.boat.root.rotation.y;
+      const wide = this.boat.beam / 1.6;
+      this.tentacles.scale.set(wide, 1 + (wide - 1) * 0.75, this.boat.length / 4.2);
       const rise = Math.min(1, this.grab.t * 2);
       this.tentacles.children.forEach((c, i) => {
         c.position.y = -2.6 + rise * 2.4 + Math.sin(this.elapsed * 2.4 + i) * 0.15;
