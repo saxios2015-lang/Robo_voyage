@@ -192,6 +192,13 @@ export class Encounters {
     this.serpentDone = false;
   }
 
+  /** The omens with whatever has already come and gone struck out, for a save made at sea. */
+  left(): Omens | undefined {
+    const o = this.omens;
+    if (!o || this.lair) return undefined;
+    return { ...o, serpent: o.serpent && !this.serpentDone, ghost: o.ghost && !this.ghostDone };
+  }
+
   marks(): EncounterMarks {
     return {
       ghost: this.ghost && this.ghost.fade > 0.2 ? { x: this.ghost.x, y: this.ghost.y } : undefined,

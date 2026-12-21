@@ -72,6 +72,8 @@ html.touch .tbtn { display: flex; }
 #hud .tbtn.throwb { left: calc(33px + env(safe-area-inset-left)); bottom: calc(190px + env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 9px; }
 #hud .tbtn.logb, .isle-hud .tbtn.logb { right: calc(14px + env(safe-area-inset-right)); top: calc(250px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 10px; }
 #hud .tbtn.crewb, .isle-hud .tbtn.crewb { right: calc(14px + env(safe-area-inset-right)); top: calc(300px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 10px; }
+/* MENU (save, exit) sits in the gap between the stats and the chart. */
+#hud .tbtn.menub { left: calc(160px + env(safe-area-inset-left)); top: calc(56px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 10px; }
 #hud .tbtn.harpb { right: calc(24px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 66px; height: 66px; font-size: 10px; background: rgba(40,90,60,0.85); }
 #hud .tbtn.haulb { left: calc(100px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: rgba(170,40,25,0.85); }
 /* Big ships: set or furl the sails, and fire the guns when a pirate is in range. */
@@ -121,6 +123,7 @@ html.touch .fish .title { padding: 0 36px; }
   html.compact #chart { width: 100px; height: 116px; }
   html.compact #chart canvas { width: 100px; height: 100px; }
   html.compact .audio-toggle { top: calc(54px + env(safe-area-inset-top)); left: calc(164px + env(safe-area-inset-left)); }
+  #hud:not(.cave-hud) .tbtn.menub { top: calc(94px + env(safe-area-inset-top)); }
   html.compact .fish { bottom: 8px; }
   html.compact .say { bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
@@ -175,5 +178,7 @@ export function keyButton(code: string, label: string, cls: string): HTMLDivElem
     key('keyup');
   };
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, up);
+  // No click after the tap: it would land on whatever menu line just opened under the finger.
+  el.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
   return el;
 }

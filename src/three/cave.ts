@@ -385,6 +385,11 @@ export class CaveMode {
     audio.sfx('deep');
   }
 
+  /** The way out has begun: too late for the menu. */
+  get leaving(): boolean {
+    return this.ending > 0;
+  }
+
   leave(): void {
     this.renderer.toneMappingExposure = this.seaExposure;
     window.removeEventListener('keydown', this.onKeyDown);
@@ -419,14 +424,15 @@ export class CaveMode {
         #hud.cave-hud .tbtn.swordb { right: calc(22px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 86px; height: 86px; font-size: 13px; background: rgba(150,40,30,0.85); }
         #hud.cave-hud .tbtn.useb { right: calc(120px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 60px; height: 60px; }
         #hud.cave-hud .tbtn.logb { top: calc(12px + env(safe-area-inset-top)) !important; bottom: auto !important; right: calc(14px + env(safe-area-inset-right)) !important; }
+        #hud.cave-hud .tbtn.menub { top: calc(64px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); left: auto; }
         .cave-hud .fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.2s; z-index: 7; }
       </style>
       <div class="hpbox">HEALTH<div class="hpbar"><div class="hpfill"></div></div><div class="foes"></div></div>
       <div class="cmsg"></div>
       <div class="cprompt"></div>
-      <div class="help">W/S walk · A/D turn · Space swing (turns to nearest) · Q hold shield · E open / row out · L log</div>
+      <div class="help">W/S walk · A/D turn · Space swing (turns to nearest) · Q hold shield · E open / row out · L log · Esc save, exit</div>
       <div class="fade"></div>`;
-    if (isTouch) ui.append(keyButton('Space', this.opts.sword ? 'SWORD' : 'PUNCH', 'swordb'), ...(this.opts.sword ? [keyButton('KeyQ', 'SHIELD', 'shieldb')] : []), keyButton('KeyE', 'USE', 'useb'), keyButton('KeyL', 'LOG', 'logb'));
+    if (isTouch) ui.append(keyButton('Space', this.opts.sword ? 'SWORD' : 'PUNCH', 'swordb'), ...(this.opts.sword ? [keyButton('KeyQ', 'SHIELD', 'shieldb')] : []), keyButton('KeyE', 'USE', 'useb'), keyButton('KeyL', 'LOG', 'logb'), keyButton('Escape', 'MENU', 'menub'));
     document.body.append(ui);
     this.ui = ui;
     this.hpBar = ui.querySelector('.hpfill');
