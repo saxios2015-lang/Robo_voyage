@@ -441,7 +441,11 @@ const CHASE_SHARE = 0.7;
 /** Pirate sighting and gun range, 10% under the leg figures (stefanos). */
 const RANGE_SCALE = 0.9;
 /** Slowest a chaser creeps (px/s), so a boat lying still is still caught. */
-const CHASE_CREEP = 40;
+const CHASE_CREEP = 10;
+/** Every pirate, patrolling, chasing or ramming, goes 15% slower than the figures here (stefanos). */
+const PIRATE_PACE = 0.85;
+/** Slowest a ram run goes (px/s), so a boat lying dead in the water can still be rammed. */
+const RAM_CREEP = 20;
 /** A chaser this close (px) may go for a ram. */
 const RAM_START = 320;
 /** Seconds a ram run lasts, and her speed then as a share of your best (stefanos: 1.05). */
@@ -529,7 +533,8 @@ export class SeaLife {
         this.sirens.push({ h, singers: r.singers, light: r.light, nextSong: 0, warned: false });
       } else if (h.kind === 'pirate') {
         // A pack works the same beat a little apart, so you can't slip past all of them.
-        const n = h.count ?? 1;
+        // One ship fewer in every pack (stefanos), but never none.
+        const n = Math.max(1, (h.count ?? 1) - 1);
         for (let i = 0; i < n; i++) {
           const g = h.big ? warshipMesh() : sloopMesh();
           g.rotation.y = Math.PI / 2;
@@ -538,7 +543,7 @@ export class SeaLife {
           const beatY = h.y + off * 150;
           const x0 = h.x0 + ((h.x1 - h.x0) * (i + 0.5)) / n;
           const dir = i % 2 ? -1 : 1;
-          this.sloops.push({ h, x: x0, y: beatY, beatY, x0, slot: off, dir, chase: 0, ram: -4 - i * 2, vx: dir * h.speed, vy: 0, g, reload: 2 + i * 1.7, warned: false, smoke: [] });
+          this.sloops.push({ h, x: x0, y: beatY, beatY, x0, slot: off, dir, chase: 0, ram: -4 - i * 2, vx: dir * h.speed * PIRATE_PACE, vy: 0, g, reload: 2 + i * 1.7, warned: false, smoke: [] });
         }
       } else if (h.kind === 'sharks') {
         const sharks: Shark[] = [];
@@ -560,7 +565,7 @@ export class SeaLife {
     this.clearTransient();
     this.distracted = 0;
     this.pace = 0;
-    this.topPace = 0;
+    this.lastPos = null;
     for (const p of this.pods) {
       p.breach = null;
       p.whale.visible = false;
@@ -573,7 +578,7 @@ export class SeaLife {
       s.warned = false;
       s.chase = 0;
       s.ram = -4;
-      s.vx = s.dir * s.h.speed;
+      s.vx = s.dir * s.h.speed * PIRATE_PACE;
       s.vy = 0;
       s.y = s.beatY;
       s.x = s.x0;
@@ -796,20 +801,23 @@ export class SeaLife {
 
   /** Your speed over the last second or two (px/s), which chasing pirates key off. */
   private pace = 0;
-  /** Your best recent speed: it fades only slowly, so slowing down or stopping lets a chaser close in. */
-  private topPace = 0;
+  private lastPos: { x: number; y: number } | null = null;
 
   private tickPirates(dt: number, t: number, sea: SeaState, host: LifeHost, on: boolean): void {
     const bp = host.pos;
-    this.pace += (host.vel.length() - this.pace) * (1 - Math.exp(-1.5 * dt));
-    this.topPace = Math.max(this.pace, this.topPace - dt * 0.6);
+    // Your speed over the ground: currents and gusts carry the boat without touching its
+    // velocity, so read it from how far you really moved (a head current slows the chase too).
+    const moved = this.lastPos && dt > 0 ? Math.hypot(bp.x - this.lastPos.x, bp.y - this.lastPos.y) / dt : host.vel.length();
+    this.lastPos = { x: bp.x, y: bp.y };
+    const ground = Math.min(moved, host.vel.length() + 80);
+    this.pace += (ground - this.pace) * (1 - Math.exp(-1.5 * dt));
     for (const s of this.sloops) {
       const h = s.h;
-      // She keys off your best speed, not how fast you are going right now, so lying to,
-      // fishing or fighting a whirlpool lets her close. Left far astern she crowds on sail
-      // and keeps you in sight (stefanos: pirates must keep coming).
+      // Left far astern she crowds on sail and keeps you in sight (stefanos: pirates must keep coming).
       const far = Math.hypot(s.x - bp.x, s.y - bp.y) > h.range * RANGE_SCALE * CHASE_FAR;
-      const chaseSpeed = Math.max(CHASE_CREEP, this.topPace * (far ? CHASE_CATCHUP : h.chaseShare ?? CHASE_SHARE));
+      // Keyed to how fast you are going now, not your best: slowed by a current, a whirlpool or
+      // the wind, she slows too, so outside a ram she never outpaces you (stefanos).
+      const chaseSpeed = Math.max(CHASE_CREEP, this.pace * (far ? CHASE_CATCHUP : h.chaseShare ?? CHASE_SHARE));
       // Pass too close and she comes about and follows you for the rest of the crossing.
       const near = Math.hypot(s.x - bp.x, s.y - bp.y);
       if (on && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START * (h.sight ?? 1)) {
@@ -845,7 +853,7 @@ export class SeaLife {
         const dx = tx - s.x;
         const dy = ty - s.y;
         const dd = Math.hypot(dx, dy) || 1;
-        const sp = ramming ? Math.max(CHASE_CREEP, this.topPace * RAM_SHARE) : chaseSpeed * Math.min(1, dd / 60);
+        const sp = (ramming ? Math.max(RAM_CREEP, this.pace * RAM_SHARE) : chaseSpeed * Math.min(1, dd / 60)) * PIRATE_PACE;
         const steer = ramming ? 2.2 : 0.7;
         s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-steer * dt));
         s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-steer * dt));
@@ -855,8 +863,8 @@ export class SeaLife {
         // Back to her beat: sail across, drifting back to her line.
         if (s.x > h.x1) s.dir = -1;
         if (s.x < h.x0) s.dir = 1;
-        s.vx += (s.dir * h.speed - s.vx) * (1 - Math.exp(-0.6 * dt));
-        s.vy += (THREE.MathUtils.clamp((s.beatY - s.y) * 0.3, -h.speed, h.speed) - s.vy) * (1 - Math.exp(-0.6 * dt));
+        s.vx += (s.dir * h.speed * PIRATE_PACE - s.vx) * (1 - Math.exp(-0.6 * dt));
+        s.vy += (THREE.MathUtils.clamp((s.beatY - s.y) * 0.3, -h.speed * PIRATE_PACE, h.speed * PIRATE_PACE) - s.vy) * (1 - Math.exp(-0.6 * dt));
       }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
@@ -909,10 +917,11 @@ export class SeaLife {
       s.reload -= dt;
       if (d < h.range * RANGE_SCALE && s.reload <= 0) {
         // The big ship fires a broadside of three: a wider spread, a little slower to reload.
-        s.reload = h.big ? 6 : 5;
+        // Slower to reload than before (stefanos: they hit too often).
+        s.reload = h.big ? 10 : 8;
         const shots = h.big ? 3 : 1;
         // The gunner aims where the boat is now: keep rowing and the shot falls astern.
-        const spread = (8 + 18 * (d / (h.range * RANGE_SCALE))) * (h.big ? 1.6 : 1);
+        const spread = (16 + 22 * (d / (h.range * RANGE_SCALE))) * (h.big ? 1.6 : 1);
         const gx = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
         const side = Math.sign(bp.y - s.y) || 1;
         for (let k = 0; k < shots; k++) {
