@@ -209,7 +209,8 @@ export const EXCURSIONS: Excursion[] = [
     reward: 'double',
     hazards: [
       strewn(91, B9, { x: 260, y: 3800 }, 26, 280),
-      { kind: 'whirlpool', x: 450, y: 2900, radius: 260, core: 17, pull: 160 },
+      // Much stronger (stefanos: "the whirlpool is so easy").
+      { kind: 'whirlpool', x: 450, y: 2900, radius: 380, core: 22, pull: 280 },
       { kind: 'spout', x: 600, y: 2200, radius: 250, speed: 40, x0: 150, x1: 1300, chase: 0.6, tossAt: { x: 450, y: 2900 }, keepOff: 300 },
       // One sloop, slower than leg 9's packs (stefanos: too fast, too many).
       { kind: 'pirate', y: 3400, x0: 150, x1: 1400, speed: 90, range: 520, chaseShare: 0.6 },

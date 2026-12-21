@@ -1072,8 +1072,8 @@ export const LEGS: LegData[] = [
       { kind: 'spout', x: 500, y: 6800, radius: 250, speed: 44, x0: 200, x1: 1600 },
       { kind: 'spout', x: 1300, y: 6000, radius: 250, speed: -44, x0: 200, x1: 1600 },
       // 11. Twin whirlpools, the Maelstrom's children (stronger than any before, per stefanos).
-      { kind: 'whirlpool', x: 450, y: 5200, radius: 330, core: 22, pull: 156 },
-      { kind: 'whirlpool', x: 1350, y: 5050, radius: 320, core: 22, pull: 153 },
+      { kind: 'whirlpool', x: 450, y: 5200, radius: 420, core: 24, pull: 240 },
+      { kind: 'whirlpool', x: 1350, y: 5050, radius: 410, core: 24, pull: 235 },
       // A drawing wind between the twins, toward the west one.
       { kind: 'gust', y0: 4650, y1: 5550, every: [2, 3.5], strength: 85, toward: { x: 450, y: 5200 } },
       { kind: 'wave', triggerY: 5600, from: 'north', speed: 86, strength: 2.0 },
@@ -1117,6 +1117,9 @@ export const LEGS: LegData[] = [
       { kind: 'rocks', rocks: [{ x: 250, y: 23000, r: 120 }, { x: 1500, y: 21300, r: 140 }, { x: 300, y: 19300, r: 130 }, { x: 1550, y: 14300, r: 150 }, { x: 300, y: 11000, r: 125 }, { x: 1500, y: 6300, r: 140 }, { x: 250, y: 2300, r: 120 }, { x: 1550, y: 1900, r: 110 }] },
       // 1. Out of the calm: a cold current setting west.
       { kind: 'current', y: 23500, height: 260, dx: -1, dy: 0.1, strength: 44, bend: { amp: 200, len: 1700, phase: 0.3 } },
+      // A long head current (stefanos: "a decent stretch of current"): 1600 px of sea running
+      // back south against you, leaning east, between the hail and the southern whirlpools.
+      { kind: 'current', y: 13800, height: 1600, dx: 0.35, dy: 1, strength: 24, bend: { amp: 180, len: 1900, phase: 0.8 } },
       // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each with the wind blowing into it.
       // A carrack fights free from 0.7 of the way in; deeper than half way, nothing does.
       { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 24, pull: 310 },
