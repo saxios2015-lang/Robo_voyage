@@ -9,7 +9,7 @@ const CSS = `
 .say b { color: #f0cf7a; font-weight: 600; }
 .prompt { position: fixed; transform: translate(-50%, -100%); background: rgba(12,20,30,0.72); backdrop-filter: blur(6px); color: #fff; font: 600 12px "Segoe UI", Arial, sans-serif; letter-spacing: 0.04em; padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); white-space: nowrap; pointer-events: auto; cursor: pointer; display: none; }
 .prompt kbd { background: #f3f1ea; color: #14202c; border-radius: 3px; padding: 0 5px; margin-right: 5px; font: inherit; }
-.menu-wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5,12,20,0.35); font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+.menu-wrap { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(5,12,20,0.35); font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
 .menu { width: min(560px, 92vw); max-height: 86vh; overflow: auto; background: rgba(14,22,32,0.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #f3f1ea; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,0.45); padding: 18px 20px; }
 .menu h2 { margin: 0 0 2px; font: 400 26px Georgia, "Times New Roman", serif; letter-spacing: 0.04em; }
 .menu .sub { margin: 0 0 12px; font-size: 13px; opacity: 0.75; font-style: italic; font-family: Georgia, serif; }
@@ -22,9 +22,49 @@ const CSS = `
 .menu .item .txt { flex: 1; }
 .menu .item .t { font-weight: 600; font-size: 15px; }
 .menu .item .d { font-size: 12px; opacity: 0.75; margin-top: 2px; }
-.menu .item .p { font-weight: 600; font-size: 15px; white-space: nowrap; color: #f0cf7a; }
+.menu .item .p { text-align: right; font-weight: 600; font-size: 15px; white-space: nowrap; color: #f0cf7a; }
 .menu .msg { min-height: 20px; margin-top: 10px; font-size: 14px; color: #f0cf7a; }
 .menu .keys { margin-top: 4px; font-size: 11px; opacity: 0.5; letter-spacing: 0.04em; }
+.menu .pn { font-size: 11px; opacity: 0.8; margin-top: 2px; text-align: right; white-space: nowrap; }
+.menu .item.armed { border-color: #d9705a; background: rgba(200,70,50,0.22); }
+.menu .item.armed .p { color: #ffb3a0; }
+.menu .sect { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 18px 2px 6px; }
+.menu .sect:first-child { margin-top: 4px; }
+.menu .sect b { font: 400 18px Georgia, "Times New Roman", serif; letter-spacing: 0.03em; }
+.menu .sect .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 9px; background: rgba(255,255,255,0.14); }
+.menu .sect .badge.want { background: #f0cf7a; color: #2a1e08; }
+.menu .sect .sn { flex: 1 0 100%; font-size: 12px; opacity: 0.75; }
+/* A menu with tabs keeps its head and foot in place and scrolls only the list between them. */
+.menu.tabbed { display: flex; flex-direction: column; box-sizing: border-box; width: min(600px, 94vw); height: min(680px, 88vh); height: min(680px, 88dvh); overflow: hidden; background: rgba(14,22,32,0.92); }
+.menu.tabbed .top { display: flex; align-items: center; gap: 14px; }
+.menu.tabbed .top h2 { flex: 1; }
+.menu.tabbed .x { width: 36px; height: 36px; margin: -4px -6px -4px 0; border: 0; border-radius: 8px; background: rgba(255,255,255,0.1); color: inherit; font: 20px/1 Arial, sans-serif; cursor: pointer; }
+.menu.tabbed .sub { margin-bottom: 8px; }
+.menu .quick { display: flex; gap: 8px; }
+.menu .quick .item { flex: 1; margin: 4px 0; padding: 8px 12px; border-color: rgba(240,207,122,0.45); }
+.menu .quick .item.sel { border-color: #f0cf7a; }
+.menu .tabs { display: flex; gap: 4px; margin-top: 8px; border-bottom: 1px solid rgba(255,255,255,0.2); }
+.menu .tabs button { flex: 1; min-height: 40px; padding: 6px 4px; border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font: 600 14px "Segoe UI", "Helvetica Neue", Arial, sans-serif; opacity: 0.7; cursor: pointer; }
+.menu .tabs button.on { opacity: 1; border-bottom-color: #f0cf7a; }
+.menu .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 6px 8px 0; }
+.menu .note { margin: 2px 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(240,207,122,0.12); font-size: 13px; line-height: 1.4; }
+.menu .note b { color: #f0cf7a; }
+.menu.tabbed .msg { flex: 0 0 auto; margin-top: 0; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.2); max-height: 24vh; overflow: auto; }
+.menu.tabbed .msg:empty { display: none; }
+@media (max-width: 480px) {
+  .menu .quick .item { flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 10px; }
+  .menu .quick .t { font-size: 13px; }
+  .menu .quick .d { display: none; }
+  .menu .quick .pr { display: flex; gap: 8px; align-items: baseline; }
+}
+@media (max-height: 520px) {
+  .menu.tabbed { width: min(760px, 94vw); height: 94vh; height: 94dvh; }
+  .menu.tabbed .sub, .menu .quick .d { display: none; }
+  .menu.tabbed .bar { display: flex; gap: 12px; align-items: center; }
+  .menu.tabbed .bar > * { flex: 1; margin-top: 0; }
+  .menu .quick .item { padding: 5px 8px; gap: 6px; }
+  .menu .quick .t, .menu .quick .p, .menu .tabs button { font-size: 12px; }
+}
 `;
 
 let styled = false;
@@ -87,28 +127,59 @@ export interface MenuItem {
   price?: string;
   icon?: string; // inline SVG or HTML
   disabled?: boolean;
+  /** A small line under the price. */
+  priceNote?: string;
+  /** Items next to each other with the same section title share one heading. */
+  section?: MenuSection;
+  /** In a tabbed menu: pinned above the tabs, so it's there whichever tab is open. */
+  quick?: boolean;
+  /** Ask before doing it: the first pick shows this in place of the price, a second one goes ahead. */
+  confirm?: string;
   /** Return a message to show, or 'close' to close the menu. */
   pick: () => string | void;
+}
+
+export interface MenuSection {
+  title: string;
+  note?: string;
+  badge?: string;
+  /** Light the badge up: this is what the player is looking for. */
+  want?: boolean;
+}
+
+export interface MenuTab {
+  id: string;
+  label: string;
+  /** Advice at the top of the tab's list. */
+  note?: string;
 }
 
 export interface MenuSpec {
   title: string;
   sub?: string;
   coin: () => number;
-  items: () => MenuItem[];
+  /** `tab`: the id of the open tab, or '' in a menu without tabs. */
+  items: (tab: string) => MenuItem[];
+  tabs?: () => MenuTab[];
+  /** The tab to open on; the first if left out. */
+  tab?: string;
   onClose: () => void;
 }
 
-/** A modal menu. Up/Down or W/S to move, Enter/Space/E to pick, Esc to close. */
+/** A modal menu. Up/Down or W/S to move, Left/Right or A/D to change tab, Enter/Space/E to pick, Esc to close. */
 export class Menu {
   private wrap: HTMLDivElement;
   private sel = 0;
   private items: MenuItem[] = [];
   private msg = '';
+  private tab = '';
+  /** The item waiting for a second pick (see MenuItem.confirm), or -1. */
+  private armed = -1;
   private onKey: (e: KeyboardEvent) => void;
 
   constructor(private spec: MenuSpec) {
     style();
+    this.tab = spec.tab ?? spec.tabs?.()[0]?.id ?? '';
     this.wrap = document.createElement('div');
     this.wrap.className = 'menu-wrap';
     this.wrap.addEventListener('pointerdown', (e) => {
@@ -120,6 +191,8 @@ export class Menu {
       if (e.code === 'Escape') this.close();
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') this.move(1);
       else if (e.code === 'ArrowUp' || e.code === 'KeyW') this.move(-1);
+      else if (spec.tabs && (e.code === 'ArrowRight' || e.code === 'KeyD')) this.turn(1);
+      else if (spec.tabs && (e.code === 'ArrowLeft' || e.code === 'KeyA')) this.turn(-1);
       else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') this.choose(this.sel);
       else return;
       e.preventDefault();
@@ -134,12 +207,41 @@ export class Menu {
     if (!n) return;
     audio.sfx('click');
     this.sel = (this.sel + d + n) % n;
+    this.armed = -1;
     this.render();
+    // The first item brings any heading or advice above it back into view too.
+    const first = this.items.findIndex((it) => !it.quick);
+    if (this.sel <= first) this.scroller().scrollTop = 0;
+    else this.wrap.querySelector('.item.sel')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private turn(d: number): void {
+    const tabs = this.spec.tabs!();
+    const i = tabs.findIndex((t) => t.id === this.tab);
+    this.openTab(tabs[(i + d + tabs.length) % tabs.length].id);
+  }
+
+  private openTab(id: string): void {
+    if (id === this.tab) return;
+    audio.sfx('click');
+    this.tab = id;
+    this.msg = '';
+    this.armed = -1;
+    this.sel = Math.max(0, this.spec.items(id).findIndex((it) => !it.quick));
+    this.render();
+    this.scroller().scrollTop = 0;
   }
 
   private choose(i: number): void {
     const it = this.items[i];
     if (!it || it.disabled) return;
+    if (it.confirm && this.armed !== i) {
+      audio.sfx('click');
+      this.armed = i;
+      this.msg = '';
+      return this.render();
+    }
+    this.armed = -1;
     audio.sfx('select');
     const r = it.pick();
     if (r === 'close') return this.close();
@@ -147,25 +249,73 @@ export class Menu {
     this.render();
   }
 
+  /** The part that scrolls: the list in a tabbed menu, else the whole panel. */
+  private scroller(): HTMLElement {
+    return this.wrap.querySelector<HTMLElement>('.body') ?? this.wrap.querySelector<HTMLElement>('.menu')!;
+  }
+
+  private itemHtml(it: MenuItem, i: number): string {
+    const armed = i === this.armed;
+    const price = armed ? it.confirm : it.price;
+    return `<div class="item${i === this.sel ? ' sel' : ''}${it.disabled ? ' off' : ''}${armed ? ' armed' : ''}" data-i="${i}">
+      ${it.icon ? `<div class="icon">${it.icon}</div>` : ''}
+      <div class="txt"><div class="t">${it.title}</div>${it.detail ? `<div class="d">${it.detail}</div>` : ''}</div>
+      ${price ? `<div class="pr"><div class="p">${price}</div>${it.priceNote ? `<div class="pn">${it.priceNote}</div>` : ''}</div>` : ''}
+    </div>`;
+  }
+
+  private listHtml(): string {
+    let last: string | undefined;
+    return this.items
+      .map((it, i) => {
+        if (it.quick) return '';
+        const s = it.section;
+        const head = s && s.title !== last
+          ? `<div class="sect"><b>${s.title}</b>${s.badge ? `<span class="badge${s.want ? ' want' : ''}">${s.badge}</span>` : ''}${s.note ? `<span class="sn">${s.note}</span>` : ''}</div>`
+          : '';
+        last = s?.title;
+        return head + this.itemHtml(it, i);
+      })
+      .join('');
+  }
+
   render(): void {
-    this.items = this.spec.items();
+    // Rebuilding the panel must not throw the reader back to the top of a long list.
+    const scroll = this.wrap.firstElementChild ? this.scroller().scrollTop : 0;
+    const pinned = this.items.filter((it) => it.quick).length;
+    this.items = this.spec.items(this.tab);
+    // Pinned items come and go (your first hand, your last): keep the cursor on the row it was on.
+    if (pinned || this.msg) this.sel = Math.max(0, this.sel + this.items.filter((it) => it.quick).length - pinned);
     this.sel = Math.min(this.sel, Math.max(0, this.items.length - 1));
     const s = this.spec;
-    this.wrap.innerHTML = `<div class="menu">
-      <span class="coins"><i></i>${s.coin()}</span>
-      <h2>${s.title}</h2>${s.sub ? `<p class="sub">${s.sub}</p>` : ''}
-      ${this.items
-        .map(
-          (it, i) => `<div class="item${i === this.sel ? ' sel' : ''}${it.disabled ? ' off' : ''}" data-i="${i}">
-            ${it.icon ? `<div class="icon">${it.icon}</div>` : ''}
-            <div class="txt"><div class="t">${it.title}</div>${it.detail ? `<div class="d">${it.detail}</div>` : ''}</div>
-            ${it.price ? `<div class="p">${it.price}</div>` : ''}
-          </div>`,
-        )
-        .join('')}
-      <div class="msg">${this.msg}</div>
-      <div class="keys">Up/Down to choose, Enter to pick, Esc to leave</div>
-    </div>`;
+    const coins = `<span class="coins"><i></i>${s.coin()}</span>`;
+    const sub = s.sub ? `<p class="sub">${s.sub}</p>` : '';
+    const tabs = s.tabs?.();
+    if (tabs) {
+      const quick = this.items.map((it, i) => (it.quick ? this.itemHtml(it, i) : '')).join('');
+      const note = tabs.find((t) => t.id === this.tab)?.note;
+      this.wrap.innerHTML = `<div class="menu tabbed">
+        <div class="top"><h2>${s.title}</h2>${coins}<button class="x" aria-label="Leave">×</button></div>${sub}
+        <div class="bar">
+          ${quick ? `<div class="quick">${quick}</div>` : ''}
+          <div class="tabs">${tabs.map((t) => `<button data-tab="${t.id}"${t.id === this.tab ? ' class="on"' : ''}>${t.label}</button>`).join('')}</div>
+        </div>
+        <div class="body">${note ? `<div class="note">${note}</div>` : ''}${this.listHtml()}</div>
+        <div class="msg">${this.msg}</div>
+        <div class="keys">Left/Right to change tab, Up/Down to choose, Enter to pick, Esc to leave</div>
+      </div>`;
+      this.wrap.querySelector('.x')!.addEventListener('click', () => this.close());
+      this.wrap.querySelectorAll<HTMLElement>('.tabs button').forEach((b) => b.addEventListener('click', () => this.openTab(b.dataset.tab!)));
+    } else {
+      this.wrap.innerHTML = `<div class="menu">
+        ${coins}
+        <h2>${s.title}</h2>${sub}
+        ${this.listHtml()}
+        <div class="msg">${this.msg}</div>
+        <div class="keys">Up/Down to choose, Enter to pick, Esc to leave</div>
+      </div>`;
+    }
+    this.scroller().scrollTop = scroll;
     this.wrap.querySelectorAll<HTMLElement>('.item').forEach((el) => {
       el.addEventListener('pointerenter', () => {
         this.sel = Number(el.dataset.i);
