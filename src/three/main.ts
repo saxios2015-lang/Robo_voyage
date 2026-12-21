@@ -2885,5 +2885,6 @@ function stormCellArt(r: number): { g: THREE.Group; rain: THREE.LineSegments; bo
   return { g, rain, bolt };
 }
 
-// Last, once every texture cache above exists.
+// Last in the file on purpose: starting the game builds leg 1 at once, and that uses the
+// textures and other `let`s declared above. Anything declared below this line would crash it.
 new Game();
