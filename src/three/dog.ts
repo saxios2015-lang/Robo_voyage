@@ -1,59 +1,50 @@
 import * as THREE from 'three';
 import { inked, toon } from './toon';
 import { audio } from './audio';
+import { makeSculpt, mesh, skin, type Prim, type V3 } from './dogbody';
 
 /** Her name (stefanos's dog). */
 export const DOG_NAME = 'Penny';
 
-// Penny, the hero's dog (stefanos's own dog). She's a Labrador and shepherd mix: a ginger
-// coat that is darker and redder along the back and paler underneath, a white chest
-// and throat, a greying white muzzle, a big black nose, warm brown eyes, soft folded
-// ears a shade darker than the coat and a thick otter tail that never stops wagging.
-// She goes everywhere with you: she rides in the boat, trots at your side on every
-// island and follows you into the cave. Nothing in the game can hurt her, and she is
-// always happy.
+// Penny, the hero's dog (stefanos's own dog): a Labrador mix with a short, sleek ginger
+// coat, a white throat and chest, a white muzzle with a thin blaze up between the eyes,
+// a dusky chin, half-pricked ears that fold over at the tips, white toes and a tail that
+// never stops wagging. She goes everywhere with you: she rides in the boat, trots at
+// your side on every island and follows you into the cave. Nothing in the game can hurt
+// her, and she is always happy.
 //
-// Everything is built and animated in code (no model file): smooth lofted shapes with
-// painted-in markings, a coat of shell fur (layers of strands pushed out along the
-// surface), a tail bent on the CPU each frame, springy ears, blinking eyes, breathing,
-// and poses blended together: standing, trotting, galloping, sitting, lying down and
-// a play bow. Faces +Z like a Person; the root sits on the ground under her paws.
+// Her body is one sculpted, skinned surface (see dogbody.ts) built on a skeleton with
+// Labrador proportions, under a short coat of shell fur that lies back along the body.
+// The skeleton is animated in code: standing, trotting, galloping, sitting, lying down
+// and a play bow, with springy ears, blinking eyes, breathing, panting and wagging.
+// Faces +Z like a Person; the root sits on the ground under her paws.
 
-const COAT = new THREE.Color(0xc98642);
-const COAT_DARK = new THREE.Color(0xa05a26);
-const COAT_LIGHT = new THREE.Color(0xdda66c);
+const COAT = new THREE.Color(0xcf9a62);
+const COAT_DARK = new THREE.Color(0xb0703a);
+const COAT_LIGHT = new THREE.Color(0xe0b884);
 const CREAM = new THREE.Color(0xecd8b8);
-const WHITE = new THREE.Color(0xf6ead8);
-const MUZZLE = new THREE.Color(0xeee6da);
-const CHIN = new THREE.Color(0x6a5446);
-const EAR = new THREE.Color(0xa45c28);
+const WHITE = new THREE.Color(0xf4e9d8);
+const CHIN = new THREE.Color(0x5e4a3e);
+const LIP = new THREE.Color(0x2a1d18);
+const NOSE = new THREE.Color(0x1a1513);
+const PAD = new THREE.Color(0x2e2420);
+const EAR = new THREE.Color(0xb27442);
 const EAR_INNER = new THREE.Color(0xc98a76);
-const HARNESS = 0xd81b6e;
-const TRIM = 0x18161a;
-const NOSE = 0x121010;
-const TONGUE = 0xdf6a78;
-const PAD = 0x2a221e;
-const NAIL = 0x2e2824;
+const TONGUE = 0xd8687a;
 
-const SHELLS = 9;
+const SHELLS = 6;
+const FUR_LEN = 0.0042;
 const BALL_R = 0.045;
 
 type Mode = 'free' | 'boat';
 
 interface Leg {
-  hip: THREE.Group;
-  knee: THREE.Group;
-  paw: THREE.Group;
+  hip: THREE.Bone;
+  knee: THREE.Bone;
+  paw: THREE.Bone;
   front: boolean;
   side: number;
 }
-
-/** A cross-section along a loft: centre (y, z in the part's own space), half width and half height. */
-type Station = [y: number, z: number, w: number, h: number];
-/** Colours a loft vertex: local position, v (-1 underside .. 1 top/back), u (0 .. 1 along), side (-1 .. 1). */
-type Paint = (p: THREE.Vector3, v: number, u: number, side: number) => THREE.Color;
-/** Fur length multiplier at a loft vertex (same arguments). */
-type Pile = (p: THREE.Vector3, v: number, u: number, side: number) => number;
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const smooth = (a: number, b: number, x: number): number => {
@@ -61,157 +52,208 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
-const crKnot = (p0: number, p1: number, p2: number, p3: number, t: number): number =>
-  0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
 const tmp = new THREE.Color();
 const mix = (a: THREE.Color, b: THREE.Color, k: number): THREE.Color => tmp.copy(a).lerp(b, clamp01(k));
-/** Ginger, darker and redder along the back, paler and creamier underneath. */
-const coatShade = (v: number): THREE.Color => (v > 0 ? mix(COAT, COAT_DARK, v * v * 0.85) : mix(COAT, CREAM, -v * 0.55));
 
-/**
- * A smooth, closed tube through `stations` (Catmull-Rom between them), with
- * superelliptic cross-sections square to the path, colours painted per vertex and a
- * per-vertex fur length. The path lies in the YZ plane; "up" in each section is the
- * path tangent crossed with +X.
- */
-function loft(stations: Station[], paint: Paint, pile: Pile | number = 1, steps = 28, ring = 18): THREE.BufferGeometry {
-  const n = stations.length;
-  const at = (s: number): Station => {
-    const f = s * (n - 1);
-    const i = Math.min(n - 2, Math.floor(f));
-    const t = f - i;
-    const k = (j: number) => stations[Math.max(0, Math.min(n - 1, j))];
-    return [0, 1, 2, 3].map((c) => crKnot(k(i - 1)[c], k(i)[c], k(i + 1)[c], k(i + 2)[c], t)) as Station;
-  };
-  const pos: number[] = [];
-  const col: number[] = [];
-  const fur: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-  const X = new THREE.Vector3(1, 0, 0);
-  const p = new THREE.Vector3();
-  let arc = 0;
-  let prev: Station | null = null;
-  for (let i = 0; i <= steps; i++) {
-    const u = i / steps;
-    const [cy, cz, w0, h0] = at(u);
-    if (prev) arc += Math.hypot(cy - prev[0], cz - prev[1]);
-    prev = [cy, cz, w0, h0];
-    // Fur strands are laid out in (along, around) metres on the surface.
-    const perim = Math.PI * 2 * Math.sqrt((w0 * w0 + h0 * h0) / 2);
-    const [ay, az] = at(Math.max(0, u - 0.01));
-    const [by, bz] = at(Math.min(1, u + 0.01));
-    const T = new THREE.Vector3(0, by - ay, bz - az).normalize();
-    const up = new THREE.Vector3().crossVectors(T, X).normalize();
-    // Round the ends off into soft caps.
-    const cap = i === 0 || i === steps ? 0.02 : 1;
-    const w = Math.max(0.002, w0 * cap);
-    const h = Math.max(0.002, h0 * cap);
-    for (let j = 0; j < ring; j++) {
-      const a = (j / ring) * Math.PI * 2;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      const sx = Math.sign(ca) * Math.abs(ca) ** 0.85;
-      const sy = Math.sign(sa) * Math.abs(sa) ** 0.85;
-      p.set(sx * w, cy, cz).addScaledVector(up, sy * h);
-      pos.push(p.x, p.y, p.z);
-      const c = paint(p, sa, u, sx);
-      col.push(c.r, c.g, c.b);
-      fur.push(typeof pile === 'number' ? pile : pile(p, sa, u, sx));
-      uv.push(arc, (j / ring) * perim);
+// ---------------------------------------------------------------- skeleton
+
+/** Bone indices in the skeleton. */
+const B = { torso: 0, chest: 1, neck: 2, head: 3, jaw: 4, legs: 5, tail: 17 } as const;
+const TAIL_SEGS = 9;
+const TAIL_SEG = 0.046;
+/** Where the four legs join the body (torso space): front left, front right, hind left, hind right. */
+const LEG_AT: [number, number, number, boolean][] = [
+  [-0.078, -0.02, 0.21, true],
+  [0.078, -0.02, 0.21, true],
+  [-0.072, 0.03, -0.24, false],
+  [0.072, 0.03, -0.24, false],
+];
+// Segment lengths: shoulder to elbow, elbow to wrist; hip to stifle, stifle to hock.
+const ARM = 0.134;
+const FOREARM = 0.19;
+const THIGH = 0.19;
+const SHIN = 0.145;
+const NECK_LEN = 0.195;
+const JAW_AT: V3 = [0, -0.014, 0.085];
+const EYE_AT: V3 = [0.031, 0.042, 0.118];
+
+/** Joint angles for one pose. Leg angles are relative to the body; `pitch` < 0 lifts the chest. */
+interface Pose {
+  y: number;
+  pitch: number;
+  fHip: number;
+  fKnee: number;
+  hHip: number;
+  hKnee: number;
+  neck: number;
+  head: number;
+  tail: number;
+  /** Extra tilt of the hind feet: lying or sitting she rests on her hocks. */
+  hPaw: number;
+}
+// Standing square like a Lab: the upper arm laid back to the elbow under the chest, the
+// forearm straight down; the thigh forward to the stifle, the shin back to the hock.
+const STAND: Pose = { y: 0.4, pitch: 0, fHip: 0.46, fKnee: -0.46, hHip: -0.37, hKnee: 0.99, neck: -0.75, head: 0.78, tail: -2.3, hPaw: 0 };
+const SIT: Pose = { y: 0.27, pitch: -0.7, fHip: 0.85, fKnee: -0.15, hHip: -0.4, hKnee: 2.6, neck: -0.2, head: 0.9, tail: -1.25, hPaw: -1.4 };
+const LIE: Pose = { y: 0.14, pitch: 0.04, fHip: 0.75, fKnee: -2.3, hHip: -1.45, hKnee: 2.85, neck: -0.35, head: 0.5, tail: -1.55, hPaw: -1.45 };
+const BOW: Pose = { y: 0.3, pitch: 0.4, fHip: 0.6, fKnee: -2.1, hHip: -0.6, hKnee: 1.05, neck: -1.0, head: 0.95, tail: -0.55, hPaw: 0 };
+
+// ---------------------------------------------------------------- the sculpt
+
+const P = (bone: number, c: V3, r: V3, k = 0.02, rot?: V3): Prim => ({ kind: 'ell', bone, c, r, k, rot });
+const C = (bone: number, a: V3, b: V3, ra: number, rb: number, k = 0.02): Prim => ({ kind: 'cone', bone, a, b, ra, rb, k });
+const S = (bone: number, c: V3, r: V3, k = 0.006): Prim => ({ kind: 'ell', bone, c, r, k, sub: true });
+
+/** Her masses, bone by bone. Units are metres before the root's scale. */
+function sculpt(): Prim[] {
+  const t = B.chest;
+  const n = B.neck;
+  const h = B.head;
+  const j = B.jaw;
+  const out: Prim[] = [
+    // Body: a well-sprung rib cage whose brisket reaches the elbows, laid-back shoulder
+    // blades, a short strong loin with a tuck-up under it, and a broad croup.
+    P(t, [0, 0.0, 0.08], [0.095, 0.128, 0.19], 0.05),
+    P(t, [0, -0.04, 0.2], [0.066, 0.08, 0.07], 0.05),
+    P(t, [-0.04, 0.055, 0.16], [0.026, 0.065, 0.05], 0.05, [-0.55, 0, 0.1]),
+    P(t, [0.04, 0.055, 0.16], [0.026, 0.065, 0.05], 0.05, [-0.55, 0, -0.1]),
+    P(t, [0, 0.035, -0.12], [0.082, 0.082, 0.14], 0.07),
+    P(t, [0, -0.03, -0.03], [0.082, 0.078, 0.13], 0.07),
+    P(t, [0, 0.055, -0.235], [0.088, 0.07, 0.09], 0.05),
+    P(t, [-0.05, 0.02, -0.25], [0.046, 0.08, 0.075], 0.04),
+    P(t, [0.05, 0.02, -0.25], [0.046, 0.08, 0.075], 0.04),
+    // Neck: strong and clean, set into the shoulders, rising forward to the head.
+    C(n, [0, -0.06, 0.0], [0, NECK_LEN, -0.005], 0.07, 0.048, 0.04),
+    P(n, [0, 0.07, 0.02], [0.042, 0.09, 0.04], 0.035),
+    P(n, [0, 0.08, -0.022], [0.04, 0.095, 0.036], 0.035),
+    // Head: a broad skull and a muzzle of the same length on parallel planes, joined by a
+    // moderate stop; cheeks, brows, soft hanging upper lips and a big leather nose.
+    P(h, [0, 0.035, 0.055], [0.056, 0.05, 0.07], 0.035),
+    P(h, [-0.036, 0.012, 0.085], [0.032, 0.033, 0.04], 0.03),
+    P(h, [0.036, 0.012, 0.085], [0.032, 0.033, 0.04], 0.03),
+    P(h, [-0.026, 0.054, 0.104], [0.021, 0.016, 0.024], 0.02),
+    P(h, [0.026, 0.054, 0.104], [0.021, 0.016, 0.024], 0.02),
+    P(h, [0, 0.012, 0.172], [0.0285, 0.03, 0.068], 0.03),
+    P(h, [-0.018, -0.009, 0.175], [0.017, 0.021, 0.054], 0.015),
+    P(h, [0.018, -0.009, 0.175], [0.017, 0.021, 0.054], 0.015),
+    P(h, [0, 0.018, 0.232], [0.0172, 0.0132, 0.012], 0.012),
+    // Lower jaw (hinged at the cheek, open as she pants).
+    P(j, [0, -0.012, 0.06], [0.026, 0.013, 0.07], 0.012),
+  ];
+  // Legs.
+  LEG_AT.forEach(([, , , front], i) => {
+    const hip = B.legs + i * 3;
+    const knee = hip + 1;
+    const paw = hip + 2;
+    if (front) {
+      out.push(
+        P(hip, [0, 0.03, 0.005], [0.03, 0.052, 0.04], 0.04),
+        C(hip, [0, 0, 0], [0, -ARM, 0], 0.04, 0.03, 0.03),
+        P(hip, [0, -0.075, -0.026], [0.028, 0.05, 0.03], 0.035),
+        P(knee, [0, 0.0, -0.02], [0.024, 0.026, 0.024], 0.02),
+        C(knee, [0, 0, 0], [0, -FOREARM, 0.004], 0.028, 0.02, 0.02),
+        P(knee, [0, -0.05, 0.008], [0.027, 0.055, 0.026], 0.02),
+        C(paw, [0, 0, 0], [0, -0.04, 0.014], 0.02, 0.019, 0.012),
+        P(paw, [0, -0.052, 0.028], [0.028, 0.017, 0.033], 0.012),
+      );
+      for (const [x, z] of [[-0.016, 0.052], [-0.006, 0.059], [0.006, 0.059], [0.016, 0.052]]) out.push(P(paw, [x, -0.058, z], [0.0105, 0.011, 0.012], 0.008));
+    } else {
+      out.push(
+        P(hip, [0, -0.05, 0.005], [0.046, 0.092, 0.072], 0.05),
+        C(hip, [0, 0, 0], [0, -THIGH, 0], 0.045, 0.03, 0.03),
+        P(knee, [0, -0.05, -0.024], [0.027, 0.055, 0.03], 0.025),
+        C(knee, [0, 0, 0], [0, -SHIN, 0], 0.03, 0.017, 0.02),
+        P(paw, [0, 0.004, -0.018], [0.017, 0.02, 0.016], 0.015),
+        C(paw, [0, 0, -0.008], [0, -0.1, 0.012], 0.018, 0.017, 0.012),
+        P(paw, [0, -0.113, 0.028], [0.027, 0.017, 0.031], 0.012),
+      );
+      for (const [x, z] of [[-0.015, 0.05], [-0.005, 0.056], [0.005, 0.056], [0.015, 0.05]]) out.push(P(paw, [x, -0.119, z], [0.01, 0.0105, 0.0115], 0.008));
     }
+  });
+  // An otter tail: thick at the root and tapering to the tip.
+  for (let i = 0; i < TAIL_SEGS; i++) {
+    const s = i / TAIL_SEGS;
+    out.push(C(B.tail + i, [0, 0, 0], [0, TAIL_SEG, 0], lerp(0.028, 0.01, s), lerp(0.028, 0.01, s + 1 / TAIL_SEGS), 0.03));
   }
-  for (let i = 0; i < steps; i++) {
-    for (let j = 0; j < ring; j++) {
-      const a = i * ring + j;
-      const b = i * ring + ((j + 1) % ring);
-      idx.push(a, b, a + ring, b, b + ring, a + ring);
-    }
+  // Carved out: the eye sockets, the nostrils and the gap of the open mouth.
+  for (const s of [-1, 1]) {
+    out.push(S(h, [s * EYE_AT[0], EYE_AT[1], EYE_AT[2]], [0.0115, 0.0085, 0.011], 0.004));
+    out.push(S(h, [s * 0.008, 0.013, 0.245], [0.0045, 0.003, 0.004], 0.002));
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setAttribute('fur', new THREE.Float32BufferAttribute(fur, 1));
-  geo.setAttribute('furUv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  return geo;
+  out.push(S(h, [0, -0.027, 0.165], [0.022, 0.008, 0.08], 0.006));
+  return out;
 }
 
-// ---------------------------------------------------------------- fur
+// ---------------------------------------------------------------- materials
+
+const furHead = `
+  attribute float fur;
+  attribute vec3 flow;
+  varying vec3 vFurP;
+  uniform float uShell;`;
 
 let skinMat: THREE.MeshStandardMaterial | null = null;
-/** The skin under the coat: the root colour of the hair, a little darker. */
-const skin = (): THREE.MeshStandardMaterial => (skinMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0xd8d0c8 }));
-
-let shellMat: THREE.MeshStandardMaterial | null = null;
-let earMat: THREE.MeshStandardMaterial | null = null;
-/**
- * Shell fur: one instanced draw per part, each instance a layer pushed out along the
- * normal. Strands are cells of 3D noise in the part's own space; a cell survives up to
- * its own random height and thins toward the tip. Layers darken toward the roots and
- * droop a little under their own weight.
- */
-function shellMaterial(): THREE.MeshStandardMaterial {
-  if (shellMat) return shellMat;
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
+/** The skin under the coat (the hair's own colour, its roots) and the leather of nose and pads. */
+function skinMaterial(): THREE.MeshStandardMaterial {
+  if (skinMat) return skinMat;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute float fur;
-        attribute vec2 furUv;
-        varying float vShell;
-        varying vec2 vFurP;`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vShell = float(gl_InstanceID + 1) / ${SHELLS}.0;
-        vFurP = furUv * 300.0;
-        float len = 0.0058 * fur * vShell;
-        transformed += normalize(objectNormal) * len;
-        transformed.y -= len * vShell * 0.45;`,
-      );
+      .replace('#include <common>', '#include <common>\nattribute float gloss;\nvarying float vGloss;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGloss = gloss;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vGloss;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, vGloss);\ndiffuseColor.rgb *= 0.86 + 0.14 * vGloss;');
+  };
+  skinMat = m;
+  return m;
+}
+
+/**
+ * Shell fur: the body drawn again a few times, each layer pushed out along the normal
+ * and combed back along the lie of the coat. Strands are cells of a fine 3D lattice
+ * taken at the bind-pose surface, so each strand stays put through every layer and
+ * every pose; a strand survives up to its own random height and thins to the tip.
+ */
+const shellMats: THREE.MeshStandardMaterial[] = [];
+function shellMaterial(i: number): THREE.MeshStandardMaterial {
+  if (shellMats[i]) return shellMats[i];
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
+  const shell = (i + 1) / SHELLS;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uShell = { value: shell };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${furHead}`).replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vFurP = position * 420.0;
+      float len = ${FUR_LEN.toFixed(4)} * fur * uShell;
+      transformed += normalize(normal) * len * 0.75 + flow * len * 1.4;
+      transformed.y -= len * uShell * 0.3;`,
+    );
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        varying float vShell;
-        varying vec2 vFurP;
-        float furHash(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }`,
+        uniform float uShell;
+        varying vec3 vFurP;
+        float furHash(vec3 c) { return fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         {
-          vec2 cell = floor(vFurP);
-          vec2 jit = vec2(furHash(cell + 3.1), furHash(cell + 5.7)) - 0.5;
-          vec2 f = fract(vFurP) - 0.5 - jit * 0.4;
-          float h = 0.4 + 0.6 * furHash(cell);
-          float thin = 1.0 - vShell / h;
-          if (thin <= 0.0 || length(f) > 0.12 + 0.55 * thin) discard;
-          float tone = 0.9 + 0.2 * furHash(cell + 7.0);
-          diffuseColor.rgb *= mix(0.72, 1.08, vShell) * tone;
+          vec3 cell = floor(vFurP);
+          vec3 f = fract(vFurP) - 0.5;
+          float h = 0.35 + 0.65 * furHash(cell);
+          float thin = 1.0 - uShell / h;
+          if (thin <= 0.0 || length(f) > 0.18 + 0.5 * thin) discard;
+          diffuseColor.rgb *= mix(0.8, 1.07, uShell) * (0.92 + 0.16 * furHash(cell + 7.0));
         }`,
       );
   };
-  shellMat = m;
+  m.customProgramCacheKey = () => 'penny-fur';
+  shellMats[i] = m;
   return m;
-}
-
-/** A furred part: the skin mesh plus its instanced fur layers. */
-function furred(geo: THREE.BufferGeometry, dynamic = false): THREE.Group {
-  const g = new THREE.Group();
-  const base = inked(geo, skin());
-  const shells = new THREE.InstancedMesh(geo, shellMaterial(), SHELLS);
-  shells.castShadow = false;
-  shells.receiveShadow = true;
-  // Instance matrices stay identity: the shader does the offset.
-  if (dynamic) base.frustumCulled = shells.frustumCulled = false;
-  g.add(base, shells);
-  return g;
 }
 
 const ell = (rx: number, ry: number, rz: number, colour: number | THREE.Color, rough = 0.85): THREE.Mesh => {
@@ -222,31 +264,31 @@ const ell = (rx: number, ry: number, rz: number, colour: number | THREE.Color, r
 
 /**
  * Her ears, as in stefanos's photos: half-pricked "rose" ears set high on the skull.
- * The lower part stands up and a little outward, then the top half folds over
- * forward and out so the tip hangs down beside the eye. A broad base tapering to a
- * rounded tip, cupped at the base. Two skins: the coat outside, the paler inner ear.
+ * The lower part stands up and out, then the top half folds over outward and down so
+ * the tip hangs beside the eye. A broad base tapering to a rounded tip, cupped at the
+ * base, with a little thickness at the rim. Two skins: the coat outside, the paler
+ * inner ear.
  */
 function earGeometry(len: number, wide: number, side: number): THREE.BufferGeometry {
   const cols = 9;
   const rows = 16;
   const pos: number[] = [];
   const col: number[] = [];
-  const fur: number[] = [];
-  const uv: number[] = [];
   const idx: number[] = [];
-  // Frame: the base rises up and out from the top of the skull; the flap folds over
-  // outward and down. The width runs front to back, the front edge turned in a little.
-  const be = 0.7;
-  const Up = new THREE.Vector3(side * Math.sin(be), Math.cos(be), 0.12).normalize();
-  const N = new THREE.Vector3(side * Math.cos(be), -Math.sin(be), 0.1).normalize();
-  const Wd = new THREE.Vector3(-side * 0.25, 0, 0.97).normalize();
-  // The spine: up from the base, folding over forward and out past the crease.
+  const be = 0.95;
+  const Up = new THREE.Vector3(side * Math.sin(be), Math.cos(be), 0.15).normalize();
+  // The flap faces forward and out, so from the front you see its folded face.
+  const Wd = new THREE.Vector3(-side * 0.72, 0.1, 0.69).normalize();
+  const N = new THREE.Vector3().crossVectors(Up, Wd).normalize();
+  if (N.x * side < 0) N.negate();
+  N.y -= 0.35;
+  N.normalize();
   const spine: THREE.Vector3[] = [];
   const norm: THREE.Vector3[] = [];
   const p = new THREE.Vector3();
   for (let r = 0; r <= rows; r++) {
     const v = r / rows;
-    const th = 0.05 + 1.95 * smooth(0.18, 0.5, v);
+    const th = 0.1 + 2.1 * smooth(0.06, 0.32, v);
     const dir = Up.clone().multiplyScalar(Math.cos(th)).addScaledVector(N, Math.sin(th));
     spine.push(p.clone());
     norm.push(Up.clone().multiplyScalar(-Math.sin(th)).addScaledVector(N, Math.cos(th)));
@@ -258,15 +300,14 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
       const half = wide * 0.5 * (1 - v ** 2.6) ** 0.5 * (0.8 + 0.2 * smooth(0, 0.15, v)) * (1 - 0.25 * v);
       for (let c = 0; c <= cols; c++) {
         const u = (c / cols) * 2 - 1;
-        // Cupped near the base, flatter in the folded flap.
-        const cup = 0.014 * u * u * (1 - smooth(0.2, 0.55, v));
-        const q = spine[r].clone().addScaledVector(Wd, u * half).addScaledVector(norm[r], cup + (face ? 0.003 : 0));
+        const cup = 0.012 * u * u * (1 - smooth(0.2, 0.55, v));
+        // The leather is thicker toward the base and the middle.
+        const thick = 0.0045 * (1 - 0.5 * v) * (1 - u * u * 0.6) * (face ? 1 : 0);
+        const q = spine[r].clone().addScaledVector(Wd, u * half).addScaledVector(norm[r], cup + thick);
         pos.push(q.x, q.y, q.z);
         const edge = smooth(0.7, 1, Math.abs(u)) * 0.5 + smooth(0.6, 1, v) * 0.3;
-        const cc = face ? mix(EAR_INNER, EAR, 0.3 + edge) : mix(mix(COAT, EAR, smooth(0.1, 0.5, v)).clone(), COAT_DARK.clone().multiplyScalar(0.75), edge);
+        const cc = face ? mix(EAR_INNER, EAR, 0.3 + edge) : mix(mix(COAT, EAR, smooth(0.1, 0.5, v)).clone(), COAT_DARK.clone().multiplyScalar(0.8), edge);
         col.push(cc.r, cc.g, cc.b);
-        fur.push(face ? 0 : 0.5);
-        uv.push(v * len, u * half);
       }
     }
   }
@@ -282,143 +323,220 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setAttribute('fur', new THREE.Float32BufferAttribute(fur, 1));
-  geo.setAttribute('furUv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
 }
 
-// ---------------------------------------------------------------- the tail
-
-const TAIL_SEGS = 9;
-const TAIL_LEN = 0.44;
-
-/** The tail: a lofted otter tail, thick at the root and tapering, re-bent every frame. */
-class Tail {
-  readonly geo: THREE.BufferGeometry;
-  private rest: { ring: number; ox: number; oz: number }[] = [];
-  private q: THREE.Quaternion[] = [];
-  private p: THREE.Vector3[] = [];
-
-  constructor() {
-    const ring = 14;
-    const rings = TAIL_SEGS * 2 + 1;
-    const pos: number[] = [];
-    const col: number[] = [];
-    const fur: number[] = [];
-    const uv: number[] = [];
-    const idx: number[] = [];
-    for (let r = 0; r < rings; r++) {
-      const s = r / (rings - 1);
-      const rad = r === rings - 1 ? 0.004 : lerp(0.03, 0.009, s ** 0.8);
-      for (let j = 0; j < ring; j++) {
-        const a = (j / ring) * Math.PI * 2;
-        this.rest.push({ ring: r, ox: Math.cos(a) * rad, oz: Math.sin(a) * rad * 1.05 });
-        pos.push(0, 0, 0);
-        // Darker on top, paler under, a lighter flag at the tip.
-        const c = mix(mix(COAT, COAT_DARK, Math.max(0, -Math.sin(a)) * 0.5 + 0.15), COAT_LIGHT, smooth(0.75, 1, s) * 0.6);
-        col.push(c.r, c.g, c.b);
-        fur.push(0.9 + Math.max(0, -Math.sin(a)) * 0.9 * smooth(0.2, 0.7, s));
-        uv.push(s * TAIL_LEN, (j / ring) * Math.PI * 2 * rad);
+/** Her tongue: broad and thin, curling out over the lower lip and hanging down, with a groove. */
+function tongueGeometry(): THREE.BufferGeometry {
+  const path: [number, number, number][] = [
+    // y, z, half width (jaw space)
+    [0.002, 0.03, 0.015],
+    [0.0, 0.08, 0.018],
+    [-0.002, 0.115, 0.019],
+    [-0.01, 0.135, 0.019],
+    [-0.024, 0.146, 0.018],
+    [-0.038, 0.148, 0.015],
+    [-0.045, 0.145, 0.009],
+    [-0.047, 0.142, 0.003],
+  ];
+  const cols = 10;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let r = 0; r < path.length; r++) {
+    const [y, z, w] = path[r];
+    const [y2, z2] = path[Math.min(path.length - 1, r + 1)];
+    const [y0, z0] = path[Math.max(0, r - 1)];
+    // Normal to the path in the YZ plane (out of the tongue's top).
+    const ty = y2 - y0;
+    const tz = z2 - z0;
+    const tl = Math.hypot(ty, tz) || 1;
+    const ny = tz / tl;
+    const nz = -ty / tl;
+    for (const face of [0, 1]) {
+      for (let c = 0; c <= cols; c++) {
+        const u = (c / cols) * 2 - 1;
+        const groove = (1 - Math.abs(u)) * 0.002;
+        const th = (face ? -1 : 1) * 0.0035 * Math.sqrt(1 - u * u) - groove * (face ? 0 : 1);
+        pos.push(u * w, y + ny * th, z + nz * th);
       }
     }
-    for (let r = 0; r < rings - 1; r++) {
-      for (let j = 0; j < ring; j++) {
-        const a = r * ring + j;
-        const b = r * ring + ((j + 1) % ring);
-        idx.push(a, a + ring, b, b, a + ring, b + ring);
-      }
-    }
-    this.geo = new THREE.BufferGeometry();
-    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    this.geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    this.geo.setAttribute('fur', new THREE.Float32BufferAttribute(fur, 1));
-    this.geo.setAttribute('furUv', new THREE.Float32BufferAttribute(uv, 2));
-    this.geo.setIndex(idx);
-    for (let i = 0; i <= TAIL_SEGS; i++) {
-      this.q.push(new THREE.Quaternion());
-      this.p.push(new THREE.Vector3());
-    }
-    this.bend(-0.8, -0.05, () => 0);
   }
-
-  /**
-   * Bend: `lift` is the root's angle back from straight up (about X), `curl` how much
-   * each joint bends further, and `wag(i)` the sideways angle at joint i.
-   */
-  bend(lift: number, curl: number, wag: (i: number) => number): void {
-    const seg = TAIL_LEN / TAIL_SEGS;
-    const e = new THREE.Euler();
-    const step = new THREE.Quaternion();
-    const acc = new THREE.Quaternion();
-    this.p[0].set(0, 0, 0);
-    for (let i = 0; i < TAIL_SEGS; i++) {
-      e.set(i === 0 ? lift : curl, 0, wag(i));
-      step.setFromEuler(e);
-      acc.multiply(step);
-      this.q[i].copy(acc);
-      this.p[i + 1].set(0, seg, 0).applyQuaternion(acc).add(this.p[i]);
-    }
-    const pos = this.geo.attributes.position as THREE.BufferAttribute;
-    const frame = new THREE.Quaternion();
-    const v = new THREE.Vector3();
-    const centre = new THREE.Vector3();
-    for (let k = 0; k < this.rest.length; k++) {
-      const { ring, ox, oz } = this.rest[k];
-      const joint = ring >> 1;
-      if (ring % 2 === 0) {
-        // On a joint: halfway between the two segments' turns.
-        frame.copy(this.q[Math.max(0, joint - 1)]).slerp(this.q[Math.min(TAIL_SEGS - 1, joint)], 0.5);
-        centre.copy(this.p[joint]);
-      } else {
-        frame.copy(this.q[joint]);
-        centre.copy(this.p[joint]).add(this.p[joint + 1]).multiplyScalar(0.5);
+  const row = (cols + 1) * 2;
+  for (let r = 0; r < path.length - 1; r++) {
+    for (let c = 0; c < cols; c++) {
+      for (const face of [0, 1]) {
+        const a = r * row + face * (cols + 1) + c;
+        const d = a + row;
+        if (face) idx.push(a, a + 1, d, a + 1, d + 1, d);
+        else idx.push(a, d, a + 1, a + 1, d, d + 1);
       }
-      v.set(ox, 0, oz).applyQuaternion(frame).add(centre);
-      pos.setXYZ(k, v.x, v.y, v.z);
     }
-    pos.needsUpdate = true;
-    this.geo.computeVertexNormals();
   }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
 }
 
-// ---------------------------------------------------------------- poses
+// ---------------------------------------------------------------- her body, built once
 
-/** Joint angles for one pose. Leg angles are relative to the body; `pitch` < 0 lifts the chest. */
-interface Pose {
-  y: number;
-  pitch: number;
-  fHip: number;
-  fKnee: number;
-  hHip: number;
-  hKnee: number;
-  neck: number;
-  head: number;
-  tail: number;
+let bodyCache: THREE.BufferGeometry | null = null;
+
+/**
+ * Mesh, skin and paint the sculpt in the bind pose. `boneRoot` are the bones' matrices
+ * in root space; the result is shared by every Penny in the game.
+ */
+function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
+  if (bodyCache) return bodyCache;
+  const s = makeSculpt(sculpt(), boneRoot);
+  const m = mesh(s, new THREE.Vector3(-0.2, -0.01, -0.72), new THREE.Vector3(0.2, 0.74, 0.62), 0.0062);
+  const sk = skin(s, m.pos);
+  const n = m.pos.length / 3;
+  const inv = boneRoot.map((b) => b.clone().invert());
+  const col = new Float32Array(n * 3);
+  const fur = new Float32Array(n);
+  const gloss = new Float32Array(n);
+  const flow = new Float32Array(n * 3);
+  const p = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+  const f = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const local = (b: number): THREE.Vector3 => p.clone().applyMatrix4(inv[b]);
+  // The lie of the coat in each bone's space: back along the body, down the neck and
+  // legs, back over the skull, out along the tail.
+  const lie = (b: number): THREE.Vector3 => {
+    if (b === B.torso || b === B.chest) dir.set(0, -0.35, -1);
+    else if (b === B.neck) dir.set(0, -1, -0.2);
+    else if (b === B.head) dir.set(0, 0.1, -1);
+    else if (b === B.jaw) dir.set(0, -0.3, -1);
+    else if (b >= B.tail) dir.set(0, 1, 0);
+    else dir.set(0, -1, 0);
+    return dir.normalize().transformDirection(boneRoot[b]);
+  };
+  for (let v = 0; v < n; v++) {
+    p.set(m.pos[v * 3], m.pos[v * 3 + 1], m.pos[v * 3 + 2]);
+    nrm.set(m.nrm[v * 3], m.nrm[v * 3 + 1], m.nrm[v * 3 + 2]);
+    const b0 = sk.index[v * 4];
+    let c = COAT.clone();
+    let pile = 1;
+    let gl = 0;
+    // Body: darker and redder along the back, pale underneath; a white bib down the chest.
+    const tq = local(B.chest);
+    c = mix(c, COAT_DARK, smooth(0.05, 0.13, tq.y) * 0.55).clone();
+    if (b0 <= B.chest) c = mix(c, CREAM, smooth(-0.07, -0.13, tq.y) * smooth(0.12, -0.05, tq.z) * 0.6).clone();
+    if (b0 <= B.chest || (b0 < B.tail && b0 >= B.legs && sk.index[v * 4 + 1] <= B.chest && sk.weight[v * 4 + 1] > 0.3)) {
+      const bib = smooth(0.17, 0.25, tq.z) * smooth(0.05, -0.03, tq.y) * smooth(-0.13, -0.07, tq.y) * smooth(0.042, 0.018, Math.abs(tq.x));
+      c = mix(c, WHITE, bib).clone();
+    }
+    if (b0 === B.neck) {
+      const nq = local(B.neck);
+      // A white throat running down into the bib.
+      const throat = smooth(0.01, 0.035, nq.z) * smooth(0.04, 0.018, Math.abs(nq.x)) * smooth(0.16, 0.1, nq.y);
+      c = mix(mix(COAT, COAT_DARK, smooth(-0.01, -0.04, nq.z) * 0.4).clone(), WHITE, throat).clone();
+      pile = 1.1;
+    }
+    if (b0 === B.head || b0 === B.jaw) {
+      const hq = local(B.head);
+      c = COAT.clone();
+      // Forehead a touch darker; white over the front of the muzzle and a thin blaze.
+      c = mix(c, COAT_DARK, smooth(0.06, 0.09, hq.y) * smooth(0.11, 0.06, hq.z) * 0.35).clone();
+      const ax = Math.abs(hq.x);
+      const tipWhite = smooth(0.18, 0.21, hq.z) * smooth(-0.02, 0.01, hq.y);
+      const topWhite = smooth(0.14, 0.18, hq.z) * smooth(0.025, 0.04, hq.y) * smooth(0.03, 0.015, ax);
+      const blaze = smooth(0.09, 0.12, hq.z) * smooth(0.035, 0.05, hq.y) * smooth(0.007, 0.003, ax);
+      c = mix(c, WHITE, Math.max(tipWhite, topWhite, blaze)).clone();
+      // Dusky chin and lower lips, a black lip line along the edges of the mouth.
+      if (b0 === B.jaw) c = mix(mix(CHIN, WHITE, 0.25).clone(), CHIN, smooth(0.08, 0.13, local(B.jaw).z)).clone();
+      const lip = hq.z > 0.12 ? smooth(-0.022, -0.03, hq.y) : 0;
+      c = mix(c, LIP, lip).clone();
+      // Dark lids round the eyes.
+      for (const s2 of [-1, 1]) {
+        const e = Math.hypot(hq.x - s2 * EYE_AT[0], hq.y - EYE_AT[1], hq.z - EYE_AT[2]);
+        c = mix(c, LIP, smooth(0.0155, 0.012, e)).clone();
+      }
+      pile = lerp(0.55, 0.15, smooth(0.1, 0.19, hq.z)) * (1 - lip);
+      // The nose: black leather, a little wet.
+      const nose = Math.hypot(hq.x / 0.0192, (hq.y - 0.018) / 0.0152, (hq.z - 0.232) / 0.015);
+      if (nose < 1.25) {
+        const k = smooth(1.25, 1.0, nose);
+        c = mix(c, NOSE, k).clone();
+        gl = k;
+        pile *= 1 - k;
+      }
+    }
+    if (b0 >= B.legs && b0 < B.tail) {
+      const leg = Math.floor((b0 - B.legs) / 3);
+      const front = LEG_AT[leg][3];
+      const pq = local(B.legs + leg * 3 + 2);
+      const ground = front ? -0.07 : -0.132;
+      c = mix(c, COAT_LIGHT, 0.12).clone();
+      // White toes; dark pads underneath.
+      const toes = smooth(ground + 0.04, ground + 0.025, pq.y) * smooth(-0.005, 0.015, pq.z);
+      c = mix(c, WHITE, toes).clone();
+      const pad = smooth(ground + 0.008, ground + 0.002, pq.y);
+      c = mix(c, PAD, pad).clone();
+      pile = lerp(0.8, 0.4, smooth(ground + 0.1, ground + 0.03, pq.y)) * (1 - pad);
+      gl = pad * 0.3;
+    }
+    if (b0 >= B.tail) {
+      const s2 = (b0 - B.tail) / TAIL_SEGS;
+      // Darker along the top, paler under (the tail hangs back from the croup, so its
+      // top faces back and up); a slight feather under the tip half.
+      const up = nrm.y * 0.7 - nrm.z * 0.7;
+      c = mix(COAT, COAT_DARK, smooth(0, 0.7, up) * 0.4).clone();
+      c = mix(c, COAT_LIGHT, smooth(0, -0.7, up) * 0.5).clone();
+      pile = 1.1 + smooth(0.3, 0.8, s2) * smooth(0, -0.6, up) * 0.9;
+    }
+    col[v * 3] = c.r;
+    col[v * 3 + 1] = c.g;
+    col[v * 3 + 2] = c.b;
+    fur[v] = pile;
+    gloss[v] = gl;
+    // The lie of the coat, blended over the vertex's bones and laid flat on the skin.
+    f.set(0, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const w = sk.weight[v * 4 + k];
+      if (w > 0) f.addScaledVector(lie(sk.index[v * 4 + k]), w);
+    }
+    f.addScaledVector(nrm, -f.dot(nrm)).normalize();
+    flow[v * 3] = f.x;
+    flow[v * 3 + 1] = f.y;
+    flow[v * 3 + 2] = f.z;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(m.nrm, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('fur', new THREE.BufferAttribute(fur, 1));
+  geo.setAttribute('gloss', new THREE.BufferAttribute(gloss, 1));
+  geo.setAttribute('flow', new THREE.BufferAttribute(flow, 3));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(sk.index, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sk.weight, 4));
+  geo.setIndex(new THREE.BufferAttribute(m.index, 1));
+  geo.computeBoundingSphere();
+  bodyCache = geo;
+  return geo;
 }
-const STAND: Pose = { y: 0.49, pitch: 0, fHip: 0.02, fKnee: 0.04, hHip: -0.32, hKnee: 0.62, neck: -0.62, head: 0.58, tail: -2.3 };
-const SIT: Pose = { y: 0.39, pitch: -0.6, fHip: 0.62, fKnee: 0, hHip: -0.72, hKnee: 2.0, neck: -0.3, head: 0.88, tail: -1.2 };
-const LIE: Pose = { y: 0.205, pitch: 0.04, fHip: -1.32, fKnee: 0.1, hHip: -1.2, hKnee: 2.55, neck: -0.25, head: 0.5, tail: -1.55 };
-const BOW: Pose = { y: 0.38, pitch: 0.45, fHip: -1.45, fKnee: 0.32, hHip: -0.75, hKnee: 0.62, neck: -0.95, head: 0.95, tail: -0.55 };
 
 export class Dog {
   readonly root = new THREE.Group();
   /** Rises and pitches for the gait and poses; the legs stay planted under it. */
-  private torso = new THREE.Group();
-  private chest = new THREE.Group();
-  private neck = new THREE.Group();
-  private head = new THREE.Group();
-  private jaw = new THREE.Group();
-  private tongue!: THREE.Mesh;
+  private torso = new THREE.Bone();
+  private chest = new THREE.Bone();
+  private neck = new THREE.Bone();
+  private head = new THREE.Bone();
+  private jaw = new THREE.Bone();
+  private tongue = new THREE.Group();
   private eyes: THREE.Object3D[] = [];
   private ears: THREE.Group[] = [];
   private earState = [
     { a: 0, v: 0, b: 0, bv: 0 },
     { a: 0, v: 0, b: 0, bv: 0 },
   ];
-  private tailRoot = new THREE.Group();
-  private tail = new Tail();
+  private tailBones: THREE.Bone[] = [];
   private legs: Leg[] = [];
   private gait = 0;
   // Pose weights.
@@ -463,264 +581,125 @@ export class Dog {
   /** Seconds of extra delight after a pat. */
   private joy = 0;
 
-  constructor(opts: { harness?: boolean } = {}) {
+  constructor() {
     this.ball = inked(new THREE.SphereGeometry(BALL_R, 16, 12), toon(0xb0662e, { roughness: 0.7 }));
     const seam = new THREE.Mesh(new THREE.TorusGeometry(BALL_R * 1.005, BALL_R * 0.08, 4, 24), toon(0xe8dcc0, { roughness: 0.8 }));
     this.ball.add(seam);
     this.ball.visible = false;
-    this.root.add(this.torso);
-    // About 58 cm at the shoulder.
+    // About 56 cm at the withers.
     this.root.scale.setScalar(1.08);
-    this.torso.position.y = STAND.y;
+
+    // The skeleton.
+    this.root.add(this.torso);
     this.torso.add(this.chest);
-
-    // Body, rump to chest: a sturdy Lab barrel with a shepherd's length and a topline
-    // that falls slightly from the withers to the croup. A white bib down the front of
-    // the chest, a cream belly, and a longer coat over the shoulders and rump.
-    const body: Station[] = [
-      [0.035, -0.385, 0.048, 0.048],
-      [0.03, -0.345, 0.1, 0.11],
-      [0.027, -0.265, 0.124, 0.138],
-      [0.03, -0.17, 0.12, 0.132],
-      [0.045, -0.07, 0.108, 0.114],
-      [0.03, 0.04, 0.126, 0.152],
-      [0.012, 0.14, 0.134, 0.172],
-      [0.022, 0.23, 0.122, 0.16],
-      [0.055, 0.295, 0.104, 0.142],
-      [0.075, 0.345, 0.074, 0.098],
-      [0.085, 0.372, 0.03, 0.04],
-    ];
-    this.chest.add(
-      furred(
-        loft(
-          body,
-          (p, v, _u, side) => {
-            // A white bib down the chest, and a white patch on the front of her right
-            // shoulder (her left one stays ginger), as in the photos.
-            const bib = smooth(0.22, 0.31, p.z) * smooth(-0.05, -0.4, v) * smooth(0.34, 0.14, Math.abs(side));
-            const patch = side < 0 ? smooth(0.2, 0.27, p.z) * smooth(0.1, -0.35, v) * smooth(0.2, 0.55, -side) * smooth(0.98, 0.8, -side) : 0;
-            const belly = smooth(-0.82, -0.97, v) * smooth(-0.15, 0.0, p.z) * smooth(0.22, 0.12, p.z);
-            return mix(coatShade(v), WHITE, Math.max(bib, patch * 0.95, belly * 0.4));
-          },
-          (p, v) => 1 + 0.15 * smooth(0.2, 0.32, p.z) * (v > -0.2 ? 1 : 0.5) - 0.3 * smooth(-0.5, -0.9, v),
-          36,
-          22,
-        ),
-      ),
-    );
-
-    // Neck rising from the shoulders, a thick ruff, white at the throat.
-    this.neck.position.set(0, 0.075, 0.28);
-    this.neck.rotation.x = STAND.neck;
+    this.neck.position.set(0, 0.07, 0.2);
     this.torso.add(this.neck);
-    const neck: Station[] = [
-      [-0.12, -0.06, 0.08, 0.07],
-      [-0.04, -0.03, 0.088, 0.092],
-      [0.05, 0.0, 0.078, 0.086],
-      [0.14, 0.01, 0.068, 0.076],
-      [0.22, 0.02, 0.064, 0.07],
-    ];
-    // In neck space the path runs up +Y, so the section's "up" is -Z: v > 0 is the nape.
-    this.neck.add(furred(loft(neck, (_p, v, _u, side) => mix(coatShade(v), WHITE, smooth(-0.2, -0.65, v) * smooth(0.6, 0.3, Math.abs(side))), 1.05, 14, 18)));
-    if (opts.harness) this.buildHarness();
+    this.head.position.set(0, NECK_LEN, 0);
+    // A broad Lab head.
+    this.head.scale.setScalar(1.3);
+    this.neck.add(this.head);
+    this.jaw.position.set(...JAW_AT);
+    this.head.add(this.jaw);
+    const bones: THREE.Bone[] = [this.torso, this.chest, this.neck, this.head, this.jaw];
+    for (const [x, y, z, front] of LEG_AT) {
+      const hip = new THREE.Bone();
+      hip.position.set(x, y, z);
+      const knee = new THREE.Bone();
+      knee.position.set(0, front ? -ARM : -THIGH, 0);
+      const paw = new THREE.Bone();
+      paw.position.set(0, front ? -FOREARM : -SHIN, 0);
+      hip.add(knee);
+      knee.add(paw);
+      this.torso.add(hip);
+      this.legs.push({ hip, knee, paw, front, side: Math.sign(x) });
+      bones.push(hip, knee, paw);
+    }
+    let parent: THREE.Object3D = this.torso;
+    for (let i = 0; i < TAIL_SEGS; i++) {
+      const b = new THREE.Bone();
+      if (i === 0) b.position.set(0, 0.075, -0.31);
+      else b.position.set(0, TAIL_SEG, 0);
+      parent.add(b);
+      this.tailBones.push(b);
+      bones.push(b);
+      parent = b;
+    }
 
-    this.buildHead();
-    this.buildLegs();
+    // Bind pose: standing, mouth a little open, tail low.
+    this.torso.position.y = STAND.y;
+    this.neck.rotation.x = STAND.neck;
+    this.head.rotation.x = STAND.head;
+    this.jaw.rotation.x = 0.14;
+    for (const leg of this.legs) {
+      leg.hip.rotation.x = leg.front ? STAND.fHip : STAND.hHip;
+      leg.knee.rotation.x = leg.front ? STAND.fKnee : STAND.hKnee;
+      leg.paw.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x);
+    }
+    this.bendTail(STAND.tail, 0.06, () => 0);
+    this.root.updateMatrixWorld(true);
+    const rootInv = this.root.matrixWorld.clone().invert();
+    const boneRoot = bones.map((b) => rootInv.clone().multiply(b.matrixWorld));
+    const geo = buildBody(boneRoot);
+    const skeleton = new THREE.Skeleton(bones);
+    const body = new THREE.SkinnedMesh(geo, skinMaterial());
+    body.castShadow = true;
+    body.receiveShadow = true;
+    body.frustumCulled = false;
+    this.root.add(body);
+    body.bind(skeleton);
+    for (let i = 0; i < SHELLS; i++) {
+      const sh = new THREE.SkinnedMesh(geo, shellMaterial(i));
+      sh.frustumCulled = false;
+      sh.receiveShadow = true;
+      this.root.add(sh);
+      sh.bind(skeleton);
+    }
 
-    // Tail: hung from the croup, bent each frame.
-    this.tailRoot.position.set(0, 0.075, -0.355);
-    this.torso.add(this.tailRoot);
-    this.tailRoot.add(furred(this.tail.geo, true));
-
-    this.root.traverse((o) => {
-      if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) o.castShadow = true;
-    });
+    this.buildFace();
   }
 
-  private buildHead(): void {
-    this.head.position.set(0, 0.2, 0.012);
-    this.head.rotation.x = STAND.head;
-    this.head.scale.setScalar(1.2);
-    this.neck.add(this.head);
-    // Her head from the photos: a flat-topped skull with broad cheeks, a clear stop and
-    // a longish shepherd muzzle. Ginger all over, a white muzzle running up between
-    // the eyes in a thin blaze, and a dusky grey chin and lips.
-    const head: Station[] = [
-      [0.03, -0.11, 0.03, 0.03],
-      [0.034, -0.085, 0.082, 0.072],
-      [0.03, -0.04, 0.1, 0.076],
-      [0.02, 0.015, 0.104, 0.076],
-      [0.002, 0.065, 0.084, 0.068],
-      [-0.016, 0.1, 0.066, 0.058],
-      [-0.022, 0.145, 0.06, 0.053],
-      [-0.024, 0.19, 0.053, 0.047],
-      [-0.022, 0.222, 0.042, 0.037],
-      [-0.02, 0.236, 0.016, 0.016],
-    ];
-    this.head.add(
-      furred(
-        loft(
-          head,
-          (p, v, _u, side) => {
-            const as = Math.abs(side);
-            // White over the front of the muzzle, wider toward the nose.
-            const tipWhite = smooth(0.15, 0.2, p.z) * smooth(0.95, 0.6, as) * (v > -0.4 ? 1 : 0);
-            const topWhite = smooth(0.1, 0.17, p.z) * smooth(0.2, 0.55, v) * smooth(0.55, 0.3, as);
-            // The blaze: a thin white line up the bridge to between the eyes.
-            const blaze = smooth(0.0, 0.07, p.z) * smooth(0.35, 0.75, v) * smooth(0.16, 0.06, as);
-            // Dusky chin and lips underneath the muzzle.
-            const dusk = smooth(0.08, 0.15, p.z) * smooth(-0.35, -0.75, v);
-            const brow = v > 0.5 && p.z < 0.06 ? (v - 0.5) * 0.6 : 0;
-            const base = mix(mix(COAT, COAT_DARK, brow).clone(), COAT_LIGHT, smooth(0.08, 0.16, p.z) * 0.35).clone();
-            return mix(mix(base, WHITE, Math.max(tipWhite, topWhite, blaze)).clone(), CHIN, dusk * 0.8);
-          },
-          (p) => lerp(0.6, 0.18, smooth(-0.02, 0.15, p.z)),
-          32,
-          22,
-        ),
-      ),
-    );
-    // Flews: the soft upper lips over the jaw, white with a dark lip line, turned up
-    // at the corners in a smile.
+  /** Bend the tail: `lift` is the root's angle back from straight up, `curl` each joint's further bend, `wag(i)` the sideways swing. */
+  private bendTail(lift: number, curl: number, wag: (i: number) => number): void {
+    this.tailBones.forEach((b, i) => b.rotation.set(i === 0 ? lift : curl, 0, wag(i)));
+  }
+
+  private buildFace(): void {
+    // Eyes: dark brown, almond-shaped, set forward in their sockets; they blink.
+    const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x4a2810, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04 });
     for (const s of [-1, 1]) {
-      const lip = ell(0.02, 0.018, 0.06, mix(MUZZLE, CHIN, 0.25).clone(), 0.75);
-      lip.position.set(s * 0.03, -0.05, 0.158);
-      lip.rotation.set(-0.12, s * 0.1, 0);
-      this.head.add(lip);
-    }
-    // A big, wet black nose with nostrils.
-    const nose = ell(0.032, 0.024, 0.022, NOSE, 0.22);
-    nose.position.set(0, -0.006, 0.236);
-    this.head.add(nose);
-    for (const s of [-1, 1]) {
-      const nostril = ell(0.008, 0.005, 0.004, 0x000000, 0.6);
-      nostril.position.set(s * 0.013, -0.012, 0.255);
-      this.head.add(nostril);
-    }
-    const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x3a200c, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
-    for (const s of [-1, 1]) {
-      // Dark brown almond eyes, set forward, with dark lids; they blink.
       const eye = new THREE.Group();
-      eye.position.set(s * 0.058, 0.03, 0.082);
-      eye.rotation.set(0, s * 0.36, s * -0.18);
-      const ball = inked(new THREE.SphereGeometry(0.02, 16, 12), eyeMat);
-      ball.scale.set(1.12, 0.74, 0.6);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), toon(0x050302, { roughness: 0.2 }));
-      pupil.position.z = 0.009;
-      pupil.scale.z = 0.4;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.0195, 0.0038, 6, 20), toon(0x1c120c, { roughness: 0.6 }));
-      rim.scale.set(1.12, 0.72, 1);
-      rim.position.z = 0.002;
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0034, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      glint.position.set(0.006, 0.004, 0.012);
-      eye.add(ball, pupil, rim, glint);
+      eye.position.set(s * EYE_AT[0], EYE_AT[1], EYE_AT[2] - 0.002);
+      eye.rotation.set(0.05, s * 0.32, s * -0.12);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 16, 12), eyeMat);
+      ball.scale.set(1.12, 0.72, 0.8);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 10, 8), toon(0x050302, { roughness: 0.15 }));
+      pupil.position.z = 0.0072;
+      pupil.scale.z = 0.35;
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0013, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      glint.position.set(0.003, 0.002, 0.0085);
+      eye.add(ball, pupil, glint);
       this.head.add(eye);
       this.eyes.push(eye);
       // Half-pricked ears set high on the skull; the folded tips bounce on springs.
       const ear = new THREE.Group();
-      ear.position.set(s * 0.07, 0.085, -0.04);
-      const earGeo = earGeometry(0.15, 0.13, s);
-      const flap = new THREE.Mesh(earGeo, earMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+      ear.position.set(s * 0.042, 0.062, 0.05);
+      const earGeo = earGeometry(0.13, 0.1, s);
+      const flap = new THREE.Mesh(earGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
       flap.castShadow = true;
-      const earFur = new THREE.InstancedMesh(earGeo, shellMaterial(), SHELLS);
-      ear.add(flap, earFur);
+      ear.add(flap);
       this.head.add(ear);
       this.ears.push(ear);
     }
-    // Open, smiling mouth: a dusky lower jaw and a pink tongue lolling out.
-    this.jaw.position.set(0, -0.062, 0.088);
-    const chin = ell(0.032, 0.015, 0.08, mix(CHIN, MUZZLE, 0.35).clone());
-    chin.position.set(0, -0.002, 0.066);
-    const mouth = ell(0.034, 0.012, 0.074, 0x5a2a2c, 0.6); // the dark inside of the mouth
-    mouth.position.set(0, 0.012, 0.074);
-    this.tongue = ell(0.031, 0.009, 0.06, TONGUE, 0.3);
-    this.tongue.position.set(0.004, 0.014, 0.105);
-    this.mouth.position.set(0, 0.014, 0.125);
-    this.jaw.add(chin, mouth, this.tongue, this.mouth);
-    this.head.add(this.jaw);
-  }
-
-  /**
-   * Her pink harness with black trim, as in every photo: a padded pink plate down her
-   * chest, a black strap round her neck and a black girth strap behind her front legs,
-   * with a steel ring at the front.
-   */
-  private buildHarness(): void {
-    const pink = toon(HARNESS, { roughness: 0.75 });
-    const black = toon(TRIM, { roughness: 0.6 });
-    // Girth strap round the ribs, just behind the elbows.
-    const girth = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 8, 36), black);
-    girth.scale.set(0.135, 0.172, 0.14);
-    girth.rotation.set(0.12, 0, 0);
-    girth.position.set(0, 0.012, 0.115);
-    this.chest.add(girth);
-    // Neck strap at the base of the neck.
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 8, 30), black);
-    collar.scale.set(0.098, 0.11, 0.12);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.set(0, -0.06, -0.012);
-    this.neck.add(collar);
-    // The padded chest plate with its black edging, and the ring.
-    const plate = new THREE.Group();
-    plate.position.set(0, -0.045, 0.27);
-    plate.rotation.x = 0.75;
-    this.chest.add(plate);
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pink);
-    pad.scale.set(0.075, 0.11, 0.05);
-    const edge = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), black);
-    edge.scale.set(0.083, 0.118, 0.045);
-    edge.position.z = -0.004;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0035, 6, 16), toon(0xc8ccd0, { roughness: 0.3, metalness: 0.9 }));
-    ring.position.set(0, 0.05, 0.05);
-    plate.add(edge, pad, ring);
-    for (const m of [girth, collar, pad, edge]) m.castShadow = true;
-  }
-
-  private buildLegs(): void {
-    // Legs: a muscled upper leg from the shoulder or hip, a slim lower leg, a paw that
-    // stays flat on the ground.
-    const legAt: [number, number, number, boolean][] = [
-      [-0.07, -0.03, 0.2, true],
-      [0.07, -0.03, 0.2, true],
-      [-0.074, -0.02, -0.235, false],
-      [0.074, -0.02, -0.235, false],
-    ];
-    for (const [x, y, z, front] of legAt) {
-      const side = Math.sign(x);
-      const hip = new THREE.Group();
-      hip.position.set(x, y, z);
-      const U = front ? 0.222 : 0.226;
-      const upper: Station[] = front
-        ? [[0.1, 0.0, 0.034, 0.044], [0.02, 0.0, 0.058, 0.084], [-0.07, 0.006, 0.05, 0.064], [-0.15, 0.0, 0.039, 0.046], [-U - 0.03, 0.0, 0.031, 0.033]]
-        : [[0.11, -0.01, 0.034, 0.054], [0.03, -0.01, 0.066, 0.11], [-0.06, 0.0, 0.062, 0.094], [-0.15, 0.012, 0.044, 0.054], [-U - 0.03, 0.015, 0.031, 0.033]];
-      hip.add(furred(loft(upper, (_p, v, u) => mix(coatShade(v * 0.6).clone(), COAT_LIGHT, u * 0.35), (_p, _v, u) => lerp(1.2, 0.6, u), 16, 14)));
-      const knee = new THREE.Group();
-      knee.position.set(0, -U, front ? 0 : 0.015);
-      const L = front ? 0.21 : 0.232;
-      const lower: Station[] = [[0.045, 0, 0.031, 0.033], [0.0, 0, 0.036, 0.039], [-0.08, front ? 0.004 : -0.006, 0.03, 0.034], [-L + 0.01, 0.006, 0.029, 0.03], [-L, 0.006, 0.025, 0.025]];
-      knee.add(furred(loft(lower, (_p, _v, u) => mix(mix(COAT, COAT_LIGHT, 0.3 + u * 0.3).clone(), WHITE, smooth(0.8, 1, u)), 0.45, 12, 12)));
-      // The paw: a pad and four toes with dark nails, pale like her toes in the photo.
-      const paw = new THREE.Group();
-      paw.position.set(0, -L, 0.004);
-      const toeCol = WHITE.clone();
-      const pawBase = ell(0.034, 0.022, 0.04, toeCol);
-      pawBase.position.set(0, -0.006, 0.012);
-      paw.add(pawBase);
-      for (const [tx, tz] of [[-0.021, 0.038], [-0.008, 0.048], [0.008, 0.048], [0.021, 0.038]]) {
-        const toe = ell(0.012, 0.012, 0.015, toeCol);
-        toe.position.set(tx, -0.014, tz);
-        const nail = ell(0.004, 0.005, 0.008, NAIL, 0.3);
-        nail.position.set(tx, -0.018, tz + 0.014);
-        paw.add(toe, nail);
-      }
-      const pads = ell(0.026, 0.006, 0.03, PAD, 0.5);
-      pads.position.set(0, -0.026, 0.01);
-      paw.add(pads);
-      knee.add(paw);
-      hip.add(knee);
-      this.torso.add(hip);
-      this.legs.push({ hip, knee, paw, front, side });
-    }
+    // Inside the mouth: dark gums and palate, with the tongue lolling out over the lip.
+    const palate = ell(0.022, 0.008, 0.06, 0x4a2226, 0.6);
+    palate.position.set(0, -0.022, 0.155);
+    this.head.add(palate);
+    const floor = ell(0.022, 0.007, 0.06, 0x4a2226, 0.6);
+    floor.position.set(0, -0.004, 0.06);
+    const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
+    this.tongue.add(tongue);
+    this.mouth.position.set(0, 0.004, 0.12);
+    this.jaw.add(floor, this.tongue, this.mouth);
   }
 
   /** In the boat: lying on the floorboards, head up, rocking with the hull. */
@@ -1031,7 +1010,7 @@ export class Dog {
         leg.knee.rotation.x = pose('hKnee') - lift * 0.55 + Math.max(0, -Math.sin(ph)) * 0.25 * stride;
       }
       // Keep the paw level with the ground (curled under at the lift).
-      leg.paw.rotation.x = -(pitch + leg.hip.rotation.x + leg.knee.rotation.x) + (moving ? lift * 0.6 : 0);
+      leg.paw.rotation.x = -(pitch + leg.hip.rotation.x + leg.knee.rotation.x) + (moving ? lift * 0.6 : 0) + (leg.front ? 0 : pose('hPaw'));
     }
 
     // Body: bob with the stride, little happy hops, breathing, and a wiggle with each wag.
@@ -1067,8 +1046,8 @@ export class Dog {
     const pant = Math.sin(t * pantRate);
     this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : 0.13 + pant * 0.05 + (moving ? 0.05 : 0);
     this.tongue.visible = this.fetch !== 'carry';
-    this.tongue.position.z = 0.105 + pant * 0.008;
-    this.tongue.scale.z = 0.06 + (moving ? 0.014 : 0.005) * (1 + pant);
+    this.tongue.rotation.x = pant * 0.06 + (moving ? 0.08 : 0);
+    this.tongue.scale.set(1, 1, 1 + (moving ? 0.12 : 0.04) * (1 + pant));
 
     // Blinks.
     this.nextBlink -= dt;
@@ -1078,7 +1057,7 @@ export class Dog {
     }
     this.blinkT = Math.min(1, this.blinkT + dt * 7);
     const lid = this.blinkT < 1 ? Math.abs(Math.cos(this.blinkT * Math.PI)) : 1;
-    for (const eye of this.eyes) eye.scale.y = 0.12 + 0.88 * lid;
+    for (const eye of this.eyes) eye.scale.y = 0.1 + 0.9 * lid;
 
     // Ears on springs: they flop with the stride, stream back at a run, swing as she
     // turns her head, and lift a little when she's excited.
@@ -1106,7 +1085,7 @@ export class Dog {
     const wagAmp = (0.5 + this.hop * 0.3 + wb * 0.2 + (this.joy > 0 ? 0.2 : 0)) * (moving ? 0.8 : 1);
     const ph = this.wagPhase;
     // Standing she carries it low with the tip curving up; sitting or lying it trails out.
-    this.tail.bend(pose('tail') + (moving ? 0.3 - 0.15 * gallop : 0), lerp(0.06, -0.06, Math.max(ws, wl)) + wl * 0.04, (i) => Math.sin(ph - i * 0.5) * wagAmp * (i === 0 ? 1 : 0.22 + i * 0.015));
+    this.bendTail(pose('tail') + (moving ? 0.3 - 0.15 * gallop : 0), lerp(0.06, -0.06, Math.max(ws, wl)) + wl * 0.04, (i) => Math.sin(ph - i * 0.5) * wagAmp * (i === 0 ? 1 : 0.22 + i * 0.015));
     // The whole rear sways a little with each wag (a happy wiggle).
     this.torso.rotation.y = -Math.sin(ph) * (0.04 + wb * 0.04) * (1 - wl * 0.6);
     this.torso.rotation.z = Math.sin(ph) * 0.015 * (1 - wl);
