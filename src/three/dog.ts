@@ -147,8 +147,11 @@ function sculpt(): Prim[] {
     P(h, [0, 0.012, 0.169], [0.011, 0.009, 0.009], 0.01),
     // Lower jaw (hinged at the cheek, open as she pants).
     // Lower jaw follows the upper jaw's outline, a little narrower, with a rounded chin.
-    P(j, [0, -0.011, 0.012], [0.0175, 0.0095, 0.042], 0.02),
-    P(j, [0, -0.01, 0.052], [0.0135, 0.009, 0.02], 0.016),
+    // About nine tenths of the upper jaw's width all along: broad at the mouth corners,
+    // tapering to a rounded chin that stops a little behind the nose.
+    P(j, [0, -0.005, 0.0], [0.027, 0.0105, 0.028], 0.02),
+    P(j, [0, -0.007, 0.03], [0.0195, 0.0095, 0.032], 0.02),
+    P(j, [0, -0.007, 0.056], [0.0145, 0.0085, 0.018], 0.016),
   ];
   // Legs.
   LEG_AT.forEach(([, , , front], i) => {
@@ -465,7 +468,14 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       // Grey-white lips and chin.
       const lipsGrey = smooth(0.1, 0.13, hq.z) * smooth(-0.002, -0.014, hq.y);
       c = mix(c, mix(CHIN, WHITE, 0.45).clone(), lipsGrey * 0.85).clone();
-      if (b0 === B.jaw) c = mix(mix(COAT, CHIN, 0.4).clone(), mix(CHIN, WHITE, 0.4).clone(), smooth(0.02, 0.07, local(B.jaw).z)).clone();
+      if (b0 === B.jaw) {
+        // Ginger at the sides like the rest of the face, fading to white at the chin,
+        // with a dark rim along the lower lip.
+        const jq = local(B.jaw);
+        const white = Math.min(1, smooth(0.04, 0.075, jq.z) * 0.75 + smooth(0.012, 0.003, Math.abs(jq.x)) * smooth(-0.014, -0.02, jq.y) * smooth(0.0, 0.04, jq.z) * 0.4);
+        c = mix(mix(COAT, COAT_DARK, 0.25).clone(), mix(CHIN, WHITE, 0.6).clone(), white).clone();
+        c = mix(c, LIP, smooth(-0.001, 0.003, jq.y) * smooth(0.01, 0.03, jq.z) * 0.9).clone();
+      }
       // The mouth closes to a thin dark line that turns up at the corners.
       const lineY = -0.017 + 0.35 * Math.max(0, 0.118 - hq.z);
       const lip = hq.z > 0.085 && b0 === B.head ? smooth(0.004, 0.0012, Math.abs(hq.y - lineY)) * smooth(0.085, 0.095, hq.z) : 0;
@@ -476,6 +486,7 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
         c = mix(c, LIP, smooth(0.017, 0.0095, e) * 0.8).clone();
       }
       pile = lerp(0.55, 0.15, smooth(0.09, 0.17, hq.z)) * (1 - lip);
+      if (b0 === B.jaw) pile = lerp(0.6, 0.35, smooth(0.03, 0.07, local(B.jaw).z));
       // The nose: black leather, a little wet.
       const nose = Math.hypot(hq.x / 0.0165, (hq.y - 0.012) / 0.012, (hq.z - 0.169) / 0.0125);
       if (nose < 1.25) {
@@ -712,11 +723,11 @@ export class Dog {
       this.ears.push(ear);
     }
     // Inside the mouth: dark gums and palate, with the tongue lolling out over the lip.
-    const palate = ell(0.011, 0.004, 0.02, 0x8a4448, 0.6);
-    palate.position.set(0, -0.009, 0.108);
+    const palate = ell(0.015, 0.004, 0.03, 0x3a1a1c, 0.6);
+    palate.position.set(0, -0.007, 0.118);
     this.head.add(palate);
-    const floor = ell(0.012, 0.004, 0.03, 0x8a4448, 0.6);
-    floor.position.set(0, -0.008, 0.03);
+    const floor = ell(0.016, 0.0035, 0.036, 0x3a1a1c, 0.6);
+    floor.position.set(0, 0.002, 0.03);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
     tongue.scale.setScalar(0.62);
     this.tongue.add(tongue);
@@ -1074,7 +1085,7 @@ export class Dog {
     const out = smooth(0.45, 0.9, open);
     this.tongue.visible = this.fetch !== 'carry' && out > 0.02;
     this.tongue.rotation.x = (pant * 0.05 + (moving ? 0.06 : 0)) * out;
-    this.tongue.position.set(0, 0.002 * (1 - out), -0.04 * (1 - out));
+    this.tongue.position.set(0, 0.008 - 0.006 * (1 - out), -0.04 * (1 - out));
     this.tongue.scale.setScalar(0.7 + 0.12 * out + (moving ? 0.06 : 0.02) * (1 + pant) * out);
 
     // Blinks.
