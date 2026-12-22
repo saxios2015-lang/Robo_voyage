@@ -30,7 +30,6 @@ const NOSE = new THREE.Color(0x1a1513);
 const PAD = new THREE.Color(0x2e2420);
 const EAR = new THREE.Color(0xa45e2c);
 const EAR_INNER = new THREE.Color(0xb27a58);
-const TONGUE = 0xd8687a;
 
 const SHELLS = 6;
 const FUR_LEN = 0.0058;
@@ -358,53 +357,77 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
   return geo;
 }
 
-/** Her tongue: broad and thin, curling out over the lower lip and hanging down, with a groove. */
+/**
+ * Her tongue, measured from the rooftop and bench photos: a spatula, about 1.4 noses wide at its
+ * widest and a little narrower where it leaves the mouth, with a centre crease, both halves raised,
+ * softly wavy edges and a broad round tip. It lies on the floor of the mouth, bends over the front
+ * teeth, rests against the chin and drifts a little to one side as it hangs.
+ */
 function tongueGeometry(): THREE.BufferGeometry {
-  // One soft curve: along the floor of the mouth, over the lower lip and down.
+  // The midline in (y, z): along the floor of the mouth, over the lip and down the chin.
   const ctrl = [
-    new THREE.Vector3(0.015, 0.003, 0.02),
-    new THREE.Vector3(0.018, 0.002, 0.07),
-    new THREE.Vector3(0.019, -0.002, 0.11),
-    new THREE.Vector3(0.019, -0.014, 0.135),
-    new THREE.Vector3(0.018, -0.025, 0.149),
-    new THREE.Vector3(0.018, -0.033, 0.153),
-    new THREE.Vector3(0.018, -0.039, 0.156),
-    new THREE.Vector3(0.018, -0.042, 0.157),
+    new THREE.Vector3(0, 0.003, 0.02),
+    new THREE.Vector3(0, 0.002, 0.07),
+    new THREE.Vector3(0, -0.001, 0.11),
+    new THREE.Vector3(0, -0.011, 0.131),
+    new THREE.Vector3(0, -0.023, 0.135),
+    new THREE.Vector3(0, -0.033, 0.134),
+    new THREE.Vector3(0, -0.041, 0.132),
+    new THREE.Vector3(0, -0.046, 0.130),
   ];
   const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
-  const path: [number, number, number][] = curve.getPoints(22).map((q) => [q.y, q.z, q.x]);
-  const cols = 10;
+  const pts = curve.getSpacedPoints(28);
+  const n = pts.length;
+  // Half-width along the length (s = 0 at the root, 1 at the tip).
+  const half = (s: number) => {
+    const body = 1.12 * (0.0145 + 0.0035 * smooth(0.1, 0.45, s) - 0.0015 * smooth(0.45, 0.58, s) * (1 - smooth(0.58, 0.8, s))
+      + 0.006 * smooth(0.6, 0.86, s));
+    const t = Math.max(0, (s - 0.86) / 0.14);
+    return body * Math.max(0.06, Math.sqrt(1 - t * t));
+  };
+  const cols = 14;
   const pos: number[] = [];
+  const col: number[] = [];
   const idx: number[] = [];
-  for (let r = 0; r < path.length; r++) {
-    const [y, z, w0] = path[r];
-    // Round the tip: the last stretch narrows along a quarter circle, so no square corners.
-    const t = Math.min(1, Math.max(0, (-0.029 - y) / 0.013));
-    const w = w0 * Math.max(0.05, Math.sqrt(1 - t * t));
-    const [y2, z2] = path[Math.min(path.length - 1, r + 1)];
-    const [y0, z0] = path[Math.max(0, r - 1)];
-    // Normal to the path in the YZ plane (out of the tongue's top).
-    const ty = y2 - y0;
-    const tz = z2 - z0;
+  const back = new THREE.Color(0xc4607a);
+  const front = new THREE.Color(0xec9aa8);
+  const c = new THREE.Color();
+  for (let r = 0; r < n; r++) {
+    const s = r / (n - 1);
+    const { y, z } = pts[r];
+    const p2 = pts[Math.min(n - 1, r + 1)];
+    const p0 = pts[Math.max(0, r - 1)];
+    const ty = p2.y - p0.y;
+    const tz = p2.z - p0.z;
     const tl = Math.hypot(ty, tz) || 1;
     const ny = tz / tl;
     const nz = -ty / tl;
+    const hang = smooth(0.45, 1, s);
+    const drift = 0.005 * hang * hang; // falls a little to one side
+    const w = half(s);
+    c.copy(back).lerp(front, smooth(0.1, 0.6, s));
     for (const face of [0, 1]) {
-      for (let c = 0; c <= cols; c++) {
-        const u = (c / cols) * 2 - 1;
-        const groove = (1 - Math.abs(u)) * 0.0025;
-        const th = (face ? -1 : 1) * 0.0075 * Math.pow(1 - u * u, 0.6) - groove * (face ? 0 : 1);
-        // The sides curl up a little around the groove.
-        const curl = 0.0035 * u * u;
-        pos.push(u * w, y + ny * (th + curl), z + nz * (th + curl));
+      for (let k = 0; k <= cols; k++) {
+        const u = (k / cols) * 2 - 1;
+        const au = Math.abs(u);
+        // Both halves raised either side of a centre crease, thinning to the edges.
+        const crease = 0.0011 * Math.exp(-(u * u) / 0.06);
+        const raise = 0.0006 * Math.sin(Math.PI * au);
+        const top = 0.0045 * Math.pow(1 - u * u, 0.5) + raise - crease;
+        const th = face ? -0.0035 * Math.pow(1 - u * u, 0.5) : top;
+        // Edges curl up a touch, with a soft wave.
+        const curl = 0.002 * au * au * au + 0.0006 * au * Math.sin(s * 40);
+        const ww = w * (1 + 0.03 * Math.sin(s * 31 + u));
+        pos.push(u * ww + drift, y + ny * (th + curl), z + nz * (th + curl));
+        col.push(c.r, c.g, c.b);
       }
     }
   }
   const row = (cols + 1) * 2;
-  for (let r = 0; r < path.length - 1; r++) {
-    for (let c = 0; c < cols; c++) {
+  for (let r = 0; r < n - 1; r++) {
+    for (let k = 0; k < cols; k++) {
       for (const face of [0, 1]) {
-        const a = r * row + face * (cols + 1) + c;
+        const a = r * row + face * (cols + 1) + k;
         const d = a + row;
         if (face) idx.push(a, a + 1, d, a + 1, d + 1, d);
         else idx.push(a, d, a + 1, a + 1, d, d + 1);
@@ -413,6 +436,7 @@ function tongueGeometry(): THREE.BufferGeometry {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
@@ -763,8 +787,8 @@ export class Dog {
     this.head.add(palate);
     const floor = ell(0.02, 0.0035, 0.036, 0x3a1a1c, 0.6);
     floor.position.set(0, 0.002, 0.03);
-    const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
-    tongue.scale.set(1.6, 0.62, 0.78);
+    const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.35, side: THREE.DoubleSide }));
+    tongue.scale.set(1, 0.62, 0.78);
     this.tongue.add(tongue);
     this.mouth.position.set(0, 0.004, 0.08);
     this.jaw.add(floor, this.tongue, this.mouth);
