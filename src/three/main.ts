@@ -25,6 +25,7 @@ import { Encounters, type EncounterHost } from './encounters';
 import { CaveMode, type CaveResult } from './cave';
 import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
+import { afloat } from '../data/escorts';
 import { Fleet, type FleetHost } from './fleet';
 import { NorthSea } from './northsea';
 import { FireSea } from './firesea';
@@ -779,7 +780,7 @@ class Game {
     this.overlay?.remove();
     this.overlay = null;
     this.hud.setVisible(true);
-    this.fleet.muster(this.save.escorts ?? [], this.leg);
+    this.fleet.muster(afloat(this.save.escorts), this.leg);
     this.resetToStart(false);
     this.setAdriftLetter(at);
     this.rollEncounters();
@@ -2284,7 +2285,7 @@ class Game {
       const letter = this.adrift.find((a) => a.p.letter)?.p;
       if (letter) spot.letter = { x: letter.x, y: letter.y };
     }
-    if (this.save.escorts?.length) spot.escorts = this.fleet.spots();
+    if (afloat(this.save.escorts).length) spot.escorts = this.fleet.spots();
     this.save = loadSave() ?? this.save;
     this.save.sea = spot;
     writeSave(this.save);
@@ -2453,7 +2454,8 @@ class Game {
     this.save = loadSave() ?? this.save;
     for (const e of this.save.escorts ?? []) {
       const left = hulls[e.name];
-      if (left === undefined || left >= shipByGrade(e.grade).hull) delete e.hull;
+      if (left === 0) e.lost = true;
+      if (!left || left >= shipByGrade(e.grade).hull) delete e.hull;
       else e.hull = left;
     }
     writeSave(this.save);
