@@ -74,7 +74,7 @@ const FOREARM = 0.207;
 const THIGH = 0.198;
 const SHIN = 0.157;
 const NECK_LEN = 0.095;
-const JAW_AT: V3 = [0, -0.014, 0.085];
+const JAW_AT: V3 = [0, -0.009, 0.085];
 const EYE_AT: V3 = [0.033, 0.044, 0.112];
 
 /** Joint angles for one pose. Leg angles are relative to the body; `pitch` < 0 lifts the chest. */
@@ -139,14 +139,14 @@ function sculpt(): Prim[] {
     P(h, [0.028, 0.056, 0.094], [0.022, 0.013, 0.022], 0.035),
     P(h, [0.025, 0.028, 0.088], [0.016, 0.016, 0.026], 0.03),
     P(h, [0.021, -0.006, 0.088], [0.014, 0.013, 0.02], 0.03),
-    P(h, [0, 0.019, 0.124], [0.019, 0.022, 0.042], 0.025),
-    P(h, [0, 0.014, 0.15], [0.015, 0.017, 0.024], 0.02),
-    P(h, [0, 0.006, 0.124], [0.017, 0.02, 0.036], 0.025),
-    P(h, [-0.011, -0.006, 0.128], [0.0105, 0.013, 0.032], 0.012),
-    P(h, [0.011, -0.006, 0.128], [0.0105, 0.013, 0.032], 0.012),
-    P(h, [0, 0.014, 0.17], [0.012, 0.0102, 0.0095], 0.01),
+    P(h, [0, 0.016, 0.124], [0.019, 0.018, 0.042], 0.025),
+    P(h, [0, 0.012, 0.15], [0.015, 0.0135, 0.024], 0.02),
+    P(h, [0, 0.007, 0.124], [0.017, 0.015, 0.036], 0.025),
+    P(h, [-0.011, -0.002, 0.128], [0.0105, 0.0105, 0.032], 0.012),
+    P(h, [0.011, -0.002, 0.128], [0.0105, 0.0105, 0.032], 0.012),
+    P(h, [0, 0.012, 0.169], [0.011, 0.009, 0.009], 0.01),
     // Lower jaw (hinged at the cheek, open as she pants).
-    P(j, [0, -0.016, 0.022], [0.0155, 0.0105, 0.05], 0.022),
+    P(j, [0, -0.011, 0.022], [0.0155, 0.0085, 0.05], 0.02),
   ];
   // Legs.
   LEG_AT.forEach(([, , , front], i) => {
@@ -186,7 +186,7 @@ function sculpt(): Prim[] {
   // Carved out: the eye sockets, the nostrils and the gap of the open mouth.
   for (const s of [-1, 1]) {
     out.push(S(h, [s * EYE_AT[0], EYE_AT[1], EYE_AT[2]], [0.0118, 0.0082, 0.0098], 0.005));
-    out.push(S(h, [s * 0.007, 0.01, 0.181], [0.0045, 0.003, 0.004], 0.002));
+    out.push(S(h, [s * 0.0065, 0.008, 0.179], [0.0045, 0.003, 0.004], 0.002));
   }
   
   return out;
@@ -461,11 +461,11 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       const blaze = smooth(0.1, 0.13, hq.z) * smooth(0.04, 0.05, hq.y) * smooth(0.004, 0.0015, ax) * 0.45;
       c = mix(c, WHITE, Math.max(topWhite * 0.9, blaze)).clone();
       // Grey-white lips and chin.
-      const lipsGrey = smooth(0.1, 0.13, hq.z) * smooth(-0.006, -0.02, hq.y);
+      const lipsGrey = smooth(0.1, 0.13, hq.z) * smooth(-0.002, -0.014, hq.y);
       c = mix(c, mix(CHIN, WHITE, 0.45).clone(), lipsGrey * 0.85).clone();
       if (b0 === B.jaw) c = mix(mix(COAT, CHIN, 0.4).clone(), mix(CHIN, WHITE, 0.4).clone(), smooth(0.02, 0.07, local(B.jaw).z)).clone();
       // The mouth closes to a thin dark line that turns up at the corners.
-      const lineY = -0.024 + 0.35 * Math.max(0, 0.118 - hq.z);
+      const lineY = -0.017 + 0.35 * Math.max(0, 0.118 - hq.z);
       const lip = hq.z > 0.085 && b0 === B.head ? smooth(0.004, 0.0012, Math.abs(hq.y - lineY)) * smooth(0.085, 0.095, hq.z) : 0;
       c = mix(c, LIP, lip).clone();
       // Soft dark lids round the eyes.
@@ -475,7 +475,7 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       }
       pile = lerp(0.55, 0.15, smooth(0.09, 0.17, hq.z)) * (1 - lip);
       // The nose: black leather, a little wet.
-      const nose = Math.hypot(hq.x / 0.0165, (hq.y - 0.014) / 0.0135, (hq.z - 0.17) / 0.013);
+      const nose = Math.hypot(hq.x / 0.0165, (hq.y - 0.012) / 0.012, (hq.z - 0.169) / 0.0125);
       if (nose < 1.25) {
         const k = smooth(1.25, 1.0, nose);
         c = mix(c, NOSE, k).clone();
@@ -711,7 +711,7 @@ export class Dog {
     }
     // Inside the mouth: dark gums and palate, with the tongue lolling out over the lip.
     const palate = ell(0.011, 0.004, 0.02, 0x8a4448, 0.6);
-    palate.position.set(0, -0.019, 0.115);
+    palate.position.set(0, -0.013, 0.115);
     this.head.add(palate);
     const floor = ell(0.012, 0.004, 0.03, 0x8a4448, 0.6);
     floor.position.set(0, -0.004, 0.034);
