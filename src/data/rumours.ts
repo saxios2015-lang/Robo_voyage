@@ -78,8 +78,29 @@ export const RUMOURS: Record<number, string[]> = {
     'There is a hailstorm that sits over the sea out there, among the glaciers. Row round it if you can.',
   ],
   10: [
-    'You came through the hail? Then the sea has nothing left to show you.',
+    'You came through the hail? Most do not.',
     'The Venetian brothers drew this island on their chart. We drew them a better one.',
+    'West is Icaria. The whirlpools out there wander, they say: one hour here, the next a league off.',
+    'There is a fog on the way to Icaria with a siren in it, and whirlpools walking round her.',
+    'The great pirate ships out west are faster than the ones you have met.',
+  ],
+  11: [
+    'You came past the walking whirlpools? Then the sea likes you.',
+    'Beyond us is Estotiland. Between here and there the tide runs one way, then turns and runs the other.',
+    'Wait for slack water before the Narrows. Nobody fights that tide and wins.',
+    'Whales swim in the fog out there. You will not see them till you are on them.',
+    'Off Estotiland a giant squid waits. It grabs, and it does not let go easily.',
+  ],
+  12: [
+    'Through the Narrows on the turn? Well rowed.',
+    'Past us lies Drogeo, the last land on any chart. A burning mountain stands on it.',
+    'Out there fire falls on the ice. Burning rock, among the glaciers.',
+    'Two pods of dolphins run on the way to Drogeo. Each tries you once.',
+    'Three great pirate ships wait off Drogeo, all together.',
+  ],
+  13: [
+    'Through fire and ice? Then you can go anywhere.',
+    'This is the end of every chart. Nobody knows what lies past Drogeo.',
     'Home is close now. Closer than it has ever been.',
   ],
 };
