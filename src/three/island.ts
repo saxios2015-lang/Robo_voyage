@@ -33,6 +33,7 @@ import {
 } from '../data/pastimes';
 import { armWrestle, crabRace } from './pastimes';
 import { DAY_SECONDS, timeOfDay } from './daynight';
+import { Mooring } from './mooring';
 import { HORIZON, SeaState, Water } from './water';
 import { IsleCamera } from './islecam';
 import { ISLE_TILE, cloudLayer, clouds, grassField, grassWind, island, islandHeight, sky } from './world';
@@ -150,6 +151,8 @@ export class IslandMode {
   /** Your boat on the beach and your hired hands waiting beside it. */
   private boatProps: THREE.Object3D[] = [];
   private crewAshore: Person[] = [];
+  /** Every boat at this island, riding the sea. */
+  private moorings: Mooring[] = [];
   /** Islanders strolling about between the huts and the beach. */
   private folk: { person: Person; x: number; z: number; tx: number; tz: number; wait: number; line: string }[] = [];
   private keys = new Set<string>();
@@ -1245,7 +1248,10 @@ export class IslandMode {
     return this.spots().some((s) => s.col === t.col && s.row === t.row && !this.save.dug.includes(s.id));
   }
 
-  /** Your boat, pulled up on the beach bow onto the sand, with your crew standing by. */
+  /**
+   * Your boat at the edge of the beach, bow to the sand, with your crew standing by. Nobody is
+   * aboard any of the boats here.
+   */
   private placeBoat(): void {
     for (const o of this.boatProps) {
       this.scene.remove(o);
@@ -1253,34 +1259,34 @@ export class IslandMode {
     }
     this.boatProps = [];
     this.crewAshore = [];
+    this.moorings = [];
     const isle = this.isle;
-    const boat = new BoatModel({ grade: this.save.shipGrade });
+    const moor = (b: BoatModel | ShipModel, x: number, z: number, yaw: number) => {
+      const m = new Mooring(b);
+      m.root.position.set(x, 0, z);
+      m.root.rotation.y = yaw;
+      m.float(this.elapsed, this.sea, (gx, gz) => islandHeight(isle, gx, gz));
+      this.moorings.push(m);
+      this.boatProps.push(m.root);
+    };
+    const emptyBoat = (grade: number) => {
+      const b = new BoatModel({ grade, empty: true });
+      b.update(1, 0, false);
+      return b;
+    };
+    const boat = emptyBoat(this.save.shipGrade);
     // A ship is too big for the beach: she rides at anchor off to one side, and you come
     // ashore in her little boat.
     const out = (b: BoatModel) => (b.ship ? b.length / 2 + 2 : 0);
-    const landing = boat.ship ? new BoatModel({ grade: 1 }) : boat;
-    landing.root.position.set((isle.boat.col + 0.5) * T, -0.35, (isle.boat.row + 0.15) * T);
-    if (boat.ship) {
-      boat.root.position.set((isle.boat.col + 0.5) * T + 9 + boat.beam / 2, -0.32, (isle.boat.row + 1) * T + out(boat));
-      boat.root.rotation.y = -0.2;
-      landing.body.rotation.x = -0.06;
-      landing.update(1, 0, false);
-      this.boatProps.push(landing.root);
-    }
-    if (!boat.ship) boat.body.rotation.x = -0.06;
-    boat.update(1, 0, false);
-    this.boatProps.push(boat.root);
+    moor(boat.ship ? emptyBoat(1) : boat, (isle.boat.col + 0.5) * T, (isle.boat.row + 0.15) * T, 0);
+    if (boat.ship) moor(boat, (isle.boat.col + 0.5) * T + 9 + boat.beam / 2, (isle.boat.row + 1) * T + out(boat), -0.2);
     // Your other boats, drawn up on the beach either side.
     this.owned()
       .filter((g) => g !== this.save.shipGrade)
       .forEach((g, i) => {
-        const other = new BoatModel({ grade: g });
+        const other = emptyBoat(g);
         const side = i % 2 === 0 ? -1 : 1;
-        other.root.position.set((isle.boat.col + 0.5 + side * (4 + Math.floor(i / 2) * 4 + (boat.ship && side > 0 ? 1 : 0))) * T, -0.35, (isle.boat.row + 0.4) * T + out(other));
-        other.root.rotation.y = side * 0.25;
-        if (!other.ship) other.body.rotation.x = -0.05;
-        other.update(1, 0, false);
-        this.boatProps.push(other.root);
+        moor(other, (isle.boat.col + 0.5 + side * (4 + Math.floor(i / 2) * 4 + (boat.ship && side > 0 ? 1 : 0))) * T, (isle.boat.row + 0.4) * T + out(other), side * 0.25);
       });
     // Your escorts ride at anchor further out, either side of the bay.
     (this.save.escorts ?? []).forEach((e, i) => {
@@ -1288,9 +1294,7 @@ export class IslandMode {
       const ship = new ShipModel(e.grade);
       ship.escort();
       ship.update(1, 0, { swing: { left: 1, right: 1 }, idle: 9, set: 0, fill: 0, wind: 0.5, wheel: 0 });
-      ship.group.position.set((isle.boat.col + 0.5 + (i ? -7 : 8)) * T, -0.32, (isle.boat.row + 5) * T + ship.plan.length / 2);
-      ship.group.rotation.y = i ? 0.7 : -0.7;
-      this.boatProps.push(ship.group);
+      moor(ship, (isle.boat.col + 0.5 + (i ? -7 : 8)) * T, (isle.boat.row + 5) * T + ship.plan.length / 2, i ? 0.7 : -0.7);
     });
     this.chase.setBoats(this.boatProps);
     this.save.crew.forEach((id, i) => {
@@ -2643,6 +2647,7 @@ export class IslandMode {
 
     this.updateCamera(dt);
     this.water.update(t, this.camera.position, this.sea);
+    for (const m of this.moorings) m.float(t, this.sea, (gx, gz) => islandHeight(this.isle, gx, gz));
     grassWind.value = t;
     this.sun.position.set(hx, 0, hz).addScaledVector(this.sunDir, 120);
     this.sun.target.position.set(hx, 0, hz);
