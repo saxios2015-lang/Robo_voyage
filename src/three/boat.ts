@@ -132,6 +132,8 @@ export interface BoatOptions {
   crew?: { look: Look; rowing: boolean; stat?: CrewStat }[];
   /** The hero's dog rides along (the player's boat; not boats moored at the quay). */
   dog?: boolean;
+  /** Left at an island with nobody aboard: you are ashore. */
+  empty?: boolean;
 }
 
 /**
@@ -196,7 +198,8 @@ export class BoatModel {
   private fishingOn = false;
   /** Anchor at the rower's hips on the forward thwart; carries the rod when fishing. */
   private rower!: THREE.Group;
-  private hero!: Person;
+  /** You, at the oars or the wheel; null in a boat left at an island. */
+  private hero: Person | null = null;
   /** The hero's dog, standing on the floorboards just aft of the rower's feet. */
   dog: Dog | null = null;
   /** The big sailing ships (grades 6-9); null for the boats you row. */
@@ -365,11 +368,12 @@ export class BoatModel {
     const ship = this.ship;
     // The rower: sits on the forward thwart facing aft (+Z), hands on the oar grips.
     this.rower = new THREE.Group();
-    this.hero = new Person(HERO_LOOK);
+    const hero = opts.empty ? null : new Person(HERO_LOOK);
+    this.hero = hero;
     if (ship) {
       this.rower.position.copy(ship.rail).add(new THREE.Vector3(0.1, 0.95, 0));
-      this.hero.root.position.copy(ship.helm);
-      this.hero.root.rotation.y = Math.PI;
+      hero?.root.position.copy(ship.helm);
+      if (hero) hero.root.rotation.y = Math.PI;
       for (const c of opts.crew ?? []) {
         const at = ship.station(c.stat ?? 'sailing');
         const p = new Person(c.look);
@@ -385,10 +389,11 @@ export class BoatModel {
       }
     } else {
       this.rower.position.set(0, DEPTH * 0.62 + 0.03, -0.62);
-      this.hero.sit();
-      this.hero.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, -0.55 - SIT_HIP.z);
+      hero?.sit();
+      hero?.root.position.set(0, DEPTH * 0.62 + 0.03 - SIT_HIP.y, -0.55 - SIT_HIP.z);
     }
-    this.body.add(this.rower, this.hero.root);
+    this.body.add(this.rower);
+    if (hero) this.body.add(hero.root);
 
     if (opts.dog) {
       // Stands across the boat between your feet and the next thwart, looking out to
@@ -478,7 +483,7 @@ export class BoatModel {
   setFishing(on: boolean): void {
     this.fishingOn = on;
     this.line.visible = this.bob.visible = on;
-    if (this.ship) {
+    if (this.ship && this.hero) {
       // Leave the wheel for the rail to fish over the side.
       this.hero.root.position.copy(on ? this.ship.rail : this.ship.helm);
       this.hero.root.rotation.y = on ? Math.PI / 2 : Math.PI;
@@ -569,11 +574,11 @@ export class BoatModel {
   private animateShip(dt: number): void {
     this.body.updateMatrixWorld(true);
     const grips = this.ship!.grips;
-    this.hero.setRest(this.fishingOn ? 'rail' : 'idle');
+    this.hero?.setRest(this.fishingOn ? 'rail' : 'idle');
     // Facing forward, the hero's left hand is to port.
-    this.hero.reachFor('left', this.fishingOn ? this.rodHands[0] : grips.left);
-    this.hero.reachFor('right', this.fishingOn ? this.rodHands[1] : grips.right);
-    this.hero.update(dt, false);
+    this.hero?.reachFor('left', this.fishingOn ? this.rodHands[0] : grips.left);
+    this.hero?.reachFor('right', this.fishingOn ? this.rodHands[1] : grips.right);
+    this.hero?.update(dt, false);
     for (const c of this.crew) c.update(dt, false);
   }
 
@@ -590,10 +595,10 @@ export class BoatModel {
     // Hands follow the oar grips, or the rod when fishing. Facing the stern, the rower's
     // left hand is on the boat's starboard (+X, 'right') oar.
     this.body.updateMatrixWorld(true);
-    this.hero.sit(this.lean + 0.15);
-    this.hero.reachFor('left', this.fishingOn ? this.rodHands[0] : this.oarSets[0].grips.right);
-    this.hero.reachFor('right', this.fishingOn ? this.rodHands[1] : this.oarSets[0].grips.left);
-    this.hero.update(dt, false);
+    this.hero?.sit(this.lean + 0.15);
+    this.hero?.reachFor('left', this.fishingOn ? this.rodHands[0] : this.oarSets[0].grips.right);
+    this.hero?.reachFor('right', this.fishingOn ? this.rodHands[1] : this.oarSets[0].grips.left);
+    this.hero?.update(dt, false);
     this.crew.forEach((c, i) => {
       c.sit(this.lean + 0.15);
       // Hired rowers pull their own pair of oars.
