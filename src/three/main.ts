@@ -855,9 +855,9 @@ class Game {
     this.bursting = false;
     this.tilt = 0;
     // Damage carries over from crossing to crossing (stefanos): mend it with a hammer.
-    // Washed back after sinking, the boat is bailed out and half-patched.
+    // Washed back after sinking, the boat is whole again (stefanos): a retry is hard enough.
     const kept = loadSave()?.hull;
-    this.hull = washedBack ? Math.max(1, Math.ceil(this.maxHull / 2)) : Math.max(1, Math.min(this.maxHull, kept ?? this.maxHull));
+    this.hull = washedBack ? this.maxHull : Math.max(1, Math.min(this.maxHull, kept ?? this.maxHull));
     this.savedHull = -1;
     // You start under sail, unless you only came out to fish.
     this.sailsSet = !this.homeWaters || !!this.trip || !!this.quest;
@@ -2036,6 +2036,7 @@ class Game {
     this.save = loadSave() ?? this.save;
     // Sinking costs you the catch, never your coin (stefanos).
     delete this.save.sea; // Washed back: a save from further on is no way out.
+    delete this.save.hull; // You set out again with a full hull, even if the page is closed now.
     this.save.capsizes += 1;
     this.save.hold = [];
     adjustAll(this.save, -15);

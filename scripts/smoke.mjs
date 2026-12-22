@@ -102,6 +102,21 @@ try {
   check(raised === 'true,1,0/0/false/2', `a sunk escort is lost until a shipwright raises her for a fee (${raised})`);
   await convoy.close();
 
+  // Sinking washes you back with every plank whole, in the game and in the save.
+  const sinker = await start({ islandReached: 3, coin: 50, shipGrade: 4, hull: 1 });
+  const refloated = await sinker.evaluate(async (key) => {
+    game.isleMode.hooks.sail(3);
+    const before = game.hull;
+    game.invulnerable = 0;
+    game.damage(1);
+    game.advance(0.1);
+    const sunk = game.state;
+    await wait(2700);
+    return [before, sunk, game.state, game.hull === game.maxHull && game.maxHull > 1, JSON.parse(localStorage.getItem(key)).hull === undefined].join('/');
+  }, KEY);
+  check(refloated === '1/capsized/sailing/true/true', `sinking puts you back at the start with a full hull (${refloated})`);
+  await sinker.close();
+
   const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });
   // Counted from the leg data, so new islands are covered without touching this test.
   const legs = readFileSync(new URL('../src/data/legs.ts', import.meta.url), 'utf8').match(/^ {4}id: \d+,/gm).length;
