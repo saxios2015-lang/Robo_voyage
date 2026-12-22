@@ -358,24 +358,18 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
 }
 
 /**
- * Her tongue, measured from the rooftop and bench photos: a spatula, about 1.4 noses wide at its
- * widest and a little narrower where it leaves the mouth, with a centre crease, both halves raised,
- * softly wavy edges and a broad round tip. It lies on the floor of the mouth, bends over the front
- * teeth, rests against the chin and drifts a little to one side as it hangs.
+ * Her tongue: even sides with a centre crease and a plain round tip. It lies flat on the floor of
+ * the mouth and sticks straight out past the front of the lower jaw, in line with it, like any
+ * happy dog's (stefanos: no bend, no hanging down).
  */
 function tongueGeometry(): THREE.BufferGeometry {
   // The midline in (y, z): along the floor of the mouth, over the lip and down the chin.
   const ctrl = [
     new THREE.Vector3(0, 0.003, 0.02),
-    new THREE.Vector3(0, 0.002, 0.06),
-    new THREE.Vector3(0, 0.001, 0.093),
-    new THREE.Vector3(0, -0.005, 0.109),
-    new THREE.Vector3(0, -0.016, 0.115),
-    // The jaw is tipped open, so leaning these forward in its frame makes the tip hang plumb.
-    new THREE.Vector3(0, -0.028, 0.1205),
-    new THREE.Vector3(0, -0.038, 0.126),
-    new THREE.Vector3(0, -0.046, 0.1305),
-    new THREE.Vector3(0, -0.051, 0.133),
+    new THREE.Vector3(0, 0.003, 0.06),
+    new THREE.Vector3(0, 0.004, 0.095),
+    new THREE.Vector3(0, 0.005, 0.118),
+    new THREE.Vector3(0, 0.006, 0.14),
   ];
   const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
   const pts = curve.getSpacedPoints(28);
@@ -383,9 +377,9 @@ function tongueGeometry(): THREE.BufferGeometry {
   // Half-width along the length (s = 0 at the root, 1 at the tip).
   // Nearly parallel sides, a touch wider in the middle, then one half-round end.
   const half = (s: number) => {
-    const body = 0.0205 + 0.0018 * Math.sin(Math.PI * Math.min(1, s / 0.88));
-    const t = 0.96 * Math.max(0, (s - 0.88) / 0.12);
-    return body * Math.pow(1 - Math.pow(t, 2.6), 1 / 2.6);
+    const body = 0.0205 - 0.002 * s + 0.0015 * Math.sin(Math.PI * Math.min(1, s / 0.8));
+    const t = Math.max(0, (s - 0.8) / 0.2);
+    return body * Math.max(0.04, Math.pow(1 - Math.pow(t, 3), 1 / 3));
   };
   const cols = 14;
   const pos: number[] = [];
@@ -413,9 +407,11 @@ function tongueGeometry(): THREE.BufferGeometry {
         const u = (k / cols) * 2 - 1;
         const au = Math.abs(u);
         // Both halves raised either side of a centre crease, thinning to the edges.
-        const crease = 0.0011 * Math.exp(-(u * u) / 0.06) * (1 - smooth(0.75, 0.95, s));
-        const raise = 0.0006 * Math.sin(Math.PI * au);
-        const bulk = 1 + 0.25 * Math.exp(-((s - 0.38) ** 2) / 0.05);
+        const crease = 0.0011 * Math.exp(-(u * u) / 0.06) * (1 - smooth(0.55, 0.8, s));
+        const raise = 0.0006 * Math.sin(Math.PI * au) * (1 - smooth(0.55, 0.8, s));
+        const tt = Math.max(0, (s - 0.8) / 0.2);
+        // Thick at the root, a little thinner along it, and rounded off at the tip.
+        const bulk = (2.1 - 0.5 * s) * Math.max(0.25, Math.pow(1 - Math.pow(tt, 2.5), 1 / 2.5));
         const top = (0.0058 * Math.pow(1 - u * u, 0.5) + raise - crease) * bulk;
         const th = face ? -0.0045 * Math.pow(1 - u * u, 0.5) * bulk : top;
         // Edges curl up a touch, with a soft wave.
