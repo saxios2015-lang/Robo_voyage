@@ -29,7 +29,7 @@ export interface SeaSpot {
   omens?: Omens;
   /** A letter in a bottle still adrift. */
   letter?: { x: number; y: number };
-  /** Where each escort ship was, in the order of SaveData.escorts. */
+  /** Where each escort ship was, in the order of SaveData.escorts, leaving out any that are lost. */
   escorts?: { x: number; y: number }[];
 }
 

@@ -4,7 +4,7 @@
 // ashore; the game pauses while it's open. Reads the save; writes nothing.
 import { crewById, temperOf, type CrewStat } from '../data/crew';
 import { shipByGrade, STAT_NAME } from '../data/ships';
-import { breaksOff, escortHull } from '../data/escorts';
+import { breaksOff, escortHull, raiseFee } from '../data/escorts';
 import { isSulking, moodWord, moraleOf } from '../systems/crewlife';
 import type { SaveData } from '../systems/save';
 import { audio } from './audio';
@@ -84,6 +84,7 @@ export function openRoster(save: SaveData, overboard?: string): void {
     ${save.escorts?.length ? `<h2>Escort ships</h2><div class="needs">${save.escorts
       .map((e) => {
         const s = shipByGrade(e.grade);
+        if (e.lost) return `<span><b>${esc(e.name)}</b>, ${s.name}: sunk</span><span class="bad">A shipwright can raise her for ${raiseFee(e.grade)} coin</span>`;
         const hull = escortHull(e);
         const hurt = breaksOff(hull, s.hull);
         return `<span><b>${esc(e.name)}</b>, ${s.name}, ${s.guns} guns a side: hull ${hull} of ${s.hull}</span><span class="${hurt ? 'bad' : 'ok'}">${hurt ? 'Patching up' : 'Ready to fight'}</span>`;

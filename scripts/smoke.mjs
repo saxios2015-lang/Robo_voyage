@@ -83,6 +83,23 @@ try {
     return [saved().map((e) => e.grade).join(), fought, hurt, saved()[0].hull === undefined].join('/');
   }, KEY);
   check(escorts === '7,8/true/true/true', `escort ships can be bought, fight pirates, take damage and are mended ashore (${escorts})`);
+  const raised = await convoy.evaluate(async (key) => {
+    const saved = () => JSON.parse(localStorage.getItem(key));
+    game.isleMode.hooks.sail(10);
+    for (let i = 0; i < 15; i++) game.fleet.ships[0].struck();
+    game.advance(12);
+    const sunk = [saved().escorts[0].lost, game.fleet.ships.length, game.fleet.wrecks.length].join();
+    game.goIsland(10);
+    game.island.save.coin = 1000;
+    game.island.openShipwright();
+    await wait(20);
+    [...document.querySelectorAll('.menu .item')].find((i) => i.textContent.includes('Raise the')).click();
+    game.island.menu.close();
+    const paid = saved().coin;
+    game.isleMode.hooks.sail(10);
+    return [sunk, paid, saved().escorts.some((e) => e.lost), game.fleet.ships.length].join('/');
+  }, KEY);
+  check(raised === 'true,1,0/0/false/2', `a sunk escort is lost until a shipwright raises her for a fee (${raised})`);
   await convoy.close();
 
   const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });

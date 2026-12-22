@@ -14,7 +14,9 @@ import { ISLE_TILE, S } from './world';
 // Your escort ships (stefanos): up to two armed ships that sail beside you. Each holds a place
 // off one side of you as well as her own speed allows, goes round rocks, ice and whirlpools, and
 // goes for any pirate that is after you. While she fights one, that pirate leaves you alone.
-// She is never lost: badly holed, she breaks off and hangs back while her crew patch her.
+// Badly holed, she breaks off and hangs back while her crew patch her, but the pirate she was
+// fighting presses after her for a while: more hits then can sink her (stefanos), and a
+// shipwright has to raise her.
 //
 // Simulated in map px like the rest of the sea (see main.ts); drawn in world metres (px * S).
 
@@ -46,6 +48,13 @@ const RELOAD = 11;
 const AIM = 1.1;
 /** Seconds to patch a plank while she isn't fighting. */
 const MEND = 25;
+/** Seconds a pirate presses after her once she has broken off, and how far she must get to shake it off. */
+const PRESS = 24;
+const SHAKEN = 420;
+/** Half full of water, she can't run at her best until the pirate is off her. */
+const WALLOW = 0.8;
+/** Seconds she takes to go down. */
+const SINKING = 9;
 /** Top rate she turns at, rad/s. */
 const TURN = 0.55;
 
@@ -126,7 +135,11 @@ class EscortShip implements Consort {
   speed = 0;
   hull: number;
   foe: Raider | null = null;
+  hunter: Raider | null = null;
+  private pressed = 0;
   hurt: boolean;
+  /** Seconds since she was sunk, or -1 while she floats. */
+  going = -1;
   /** She has told you she can't keep up. */
   behind = false;
   /** On her way back from a fight, which isn't falling behind. */
@@ -194,15 +207,37 @@ class EscortShip implements Consort {
   }
 
   struck(): void {
-    if (this.hurt) return;
-    this.hull = Math.max(1, this.hull - 1);
+    if (this.going >= 0) return;
+    this.hull = Math.max(0, this.hull - 1);
     this.roll += 0.06 * (Math.random() < 0.5 ? -1 : 1);
     this.dirty = true;
     audio.sfx('rockHit', { strength: 0.5 });
-    if (breaksOff(this.hull, this.max)) {
+    if (this.hull === 0) {
+      this.going = 0;
+      this.foe = this.hunter = null;
+    } else if (!this.hurt && breaksOff(this.hull, this.max)) {
       this.hurt = this.justHurt = true;
+      this.hunter = this.foe;
+      this.pressed = PRESS;
       this.foe = null;
     }
+  }
+
+  /** Is the pirate she ran from still after her? */
+  shake(dt: number, raiders: Raider[]): void {
+    const h = this.hunter;
+    if (!h) return;
+    this.pressed -= dt;
+    if (this.pressed <= 0 || !raiders.includes(h) || Math.hypot(h.x - this.x, h.y - this.y) > SHAKEN) this.hunter = null;
+  }
+
+  /** Going down: she loses way as she fills. True once she is under. */
+  founder(dt: number): boolean {
+    this.going += dt;
+    this.speed *= Math.exp(-0.5 * dt);
+    this.x += Math.sin(this.heading) * this.speed * dt;
+    this.y -= Math.cos(this.heading) * this.speed * dt;
+    return this.going > SINKING;
   }
 
   private get half(): number {
@@ -236,7 +271,7 @@ class EscortShip implements Consort {
   /** A fresh start: nothing under way. */
   halt(): void {
     this.speed = this.vx = this.vy = 0;
-    this.foe = null;
+    this.foe = this.hunter = null;
     this.reload = 3;
     this.behind = this.back = false;
   }
@@ -281,7 +316,7 @@ class EscortShip implements Consort {
       const fy = -Math.cos(course);
       const along = dx * fx + dy * fy;
       const abeam = -dx * fy + dy * fx;
-      const most = this.top * THREE.MathUtils.lerp(1, CROWD, Math.min(1, d / FULL));
+      const most = this.top * (this.hunter ? WALLOW : THREE.MathUtils.lerp(1, CROWD, Math.min(1, d / FULL)));
       if (d < NEAR) {
         // Near enough: hold your course, easing in and trimming her speed to yours.
         speed = THREE.MathUtils.clamp(pace + along * 0.3, 0, most);
@@ -403,7 +438,7 @@ class EscortShip implements Consort {
         audio.sfx('cannon', { pan: pan * 0.7, strength: Math.max(0.2, 0.7 - Math.hypot(this.x - p.x, this.y - p.y) / 1500) });
       }
     }
-    if (f || this.hull >= this.max) {
+    if (f || this.hunter || this.hull >= this.max) {
       this.mend = MEND;
       return;
     }
@@ -441,6 +476,13 @@ class EscortShip implements Consort {
     const lean = waveHeight(x - fz * wide, z + fx * wide, t, sea) - waveHeight(x + fz * wide, z - fx * wide, t, sea);
     this.body.rotation.x = Math.atan((fore - aft) / (reach * 2)) * 0.8;
     this.body.rotation.z = Math.atan(lean / (wide * 2)) * 0.5 + this.roll - this.wheel * 0.03;
+    if (this.going >= 0) {
+      // Over on her side and down by the stern, slowly at first.
+      const k = this.going / SINKING;
+      this.root.position.y -= k ** 2.2 * len * 1.1;
+      this.body.rotation.z += this.side * Math.min(1, k * 1.6) * 0.7;
+      this.body.rotation.x += k * 0.35;
+    }
     this.ship.setNight(host.night);
     const way = Math.min(1, this.speed / 30);
     this.ship.update(dt, t, { swing: { left: 1, right: 1 }, idle: 9, set: 0.25 + 0.75 * Math.min(1, this.speed / 12), fill: 0.4 + 0.6 * way, wind: 0.5 + 0.3 * Math.sin(t * 0.07 + this.side), wheel: this.wheel });
@@ -470,6 +512,10 @@ class EscortShip implements Consort {
 
 export class Fleet {
   private ships: EscortShip[] = [];
+  /** Those going down. */
+  private wrecks: EscortShip[] = [];
+  /** Names of those sunk since the save last heard. */
+  private sunk: string[] = [];
   /** The leg's fixed obstacles. */
   private fixed: Block[] = [];
   private leg: LegData | null = null;
@@ -486,6 +532,8 @@ export class Fleet {
 
   /** Bring these ships along (none: send them away). Ships already here keep their models. */
   muster(escorts: Escort[], leg: LegData): void {
+    this.clearWrecks();
+    this.sunk = [];
     const same = escorts.length === this.ships.length && escorts.every((e, i) => e.name === this.ships[i].name && e.grade === this.ships[i].data.grade);
     if (same) {
       this.ships.forEach((s, i) => {
@@ -505,8 +553,14 @@ export class Fleet {
     }
   }
 
+  private clearWrecks(): void {
+    for (const w of this.wrecks) w.dispose(this.scene);
+    this.wrecks = [];
+  }
+
   /** Alongside you, or where a save made at sea left them. */
   place(host: FleetHost, at?: { x: number; y: number }[]): void {
+    this.clearWrecks();
     host.sea.consorts = this.ships;
     this.course = host.life.heading();
     this.pace = 0;
@@ -534,15 +588,17 @@ export class Fleet {
     return this.ships.map((s) => ({ x: s.x, y: s.y, heading: s.heading, hurt: s.hurt }));
   }
 
-  /** Each ship's planks if any have changed since last asked, by name. */
+  /** Each ship's planks if any have changed since last asked, by name. 0 = sunk. */
   damage(): Record<string, number> | null {
-    if (!this.ships.some((s) => s.dirty)) return null;
+    if (!this.sunk.length && !this.ships.some((s) => s.dirty)) return null;
     for (const s of this.ships) s.dirty = false;
-    return Object.fromEntries(this.ships.map((s) => [s.name, s.hull]));
+    const sunk = this.sunk;
+    this.sunk = [];
+    return Object.fromEntries([...sunk.map((n) => [n, 0]), ...this.ships.map((s) => [s.name, s.hull])]);
   }
 
   tick(dt: number, t: number, sea: SeaState, host: FleetHost): void {
-    if (!this.ships.length || !this.leg || dt <= 0) return;
+    if (!(this.ships.length || this.wrecks.length) || !this.leg || dt <= 0) return;
     const p = host.life.pos;
     const on = host.life.sailing();
     // How fast you really go, currents and all. A jump (washed back, a reset) isn't speed.
@@ -556,8 +612,10 @@ export class Fleet {
     const made = THREE.MathUtils.clamp(vx * Math.sin(this.course) - vy * Math.cos(this.course), 0, 250);
     this.pace += (made - this.pace) * (1 - Math.exp(-1 * dt));
 
+    this.lose(t, host);
     this.assign(on, t, host);
     for (const s of this.ships) {
+      s.shake(dt, on ? host.sea.raiders() : []);
       s.unstick(dt, Math.hypot(s.x - p.x, s.y - p.y));
       const blocks = s.slip > 0 ? [] : this.near(s, host);
       s.sail(dt, host, this.course, this.pace, blocks, this.leg.width, this.track);
@@ -567,7 +625,25 @@ export class Fleet {
     }
     host.camera.updateMatrixWorld();
     this.view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(host.camera.projectionMatrix, host.camera.matrixWorldInverse));
-    for (const s of this.ships) s.draw(dt, t, sea, host, this.view);
+    this.wrecks = this.wrecks.filter((w) => {
+      const under = w.founder(dt);
+      if (under) w.dispose(this.scene);
+      return !under;
+    });
+    for (const s of [...this.ships, ...this.wrecks]) s.draw(dt, t, sea, host, this.view);
+  }
+
+  /** Any that have taken their last hit go down, and stop being anyone's target. */
+  private lose(t: number, host: FleetHost): void {
+    const lost = this.ships.filter((s) => s.going >= 0);
+    if (!lost.length) return;
+    this.wrecks.push(...lost);
+    this.sunk.push(...lost.map((s) => s.name));
+    this.ships = this.ships.filter((s) => s.going < 0);
+    host.sea.consorts = this.ships;
+    audio.sfx('rockHit', { strength: 0.9 });
+    const names = lost.map((s) => s.name).join(' and the ');
+    this.say(t, 0, host, `The ${names} is going down! Your boats pick up her crew. A shipwright can raise her for a fee`, 4500);
   }
 
   /** Who fights whom: each ship takes the nearest pirate that is after you, a different one each if there are two. */
@@ -593,7 +669,7 @@ export class Fleet {
   private report(s: EscortShip, t: number, on: boolean, host: FleetHost): void {
     if (s.justHurt) {
       s.justHurt = false;
-      this.say(t, 0, host, `The ${s.name} is badly holed! She breaks off to patch her hull`, 3000);
+      this.say(t, 0, host, `The ${s.name} is badly holed! ${s.hunter ? 'She is running, with the pirates after her. Help her or she may sink' : 'She breaks off to patch her hull'}`, 3600);
     } else if (s.justMended) {
       s.justMended = false;
       this.say(t, 0, host, `The ${s.name} is patched up and ready to fight again`, 2600);

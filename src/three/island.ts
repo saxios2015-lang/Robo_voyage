@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
-import { ESCORTS_FROM, ESCORT_GRADES, MAX_ESCORTS, escortName } from '../data/escorts';
+import { ESCORTS_FROM, ESCORT_GRADES, MAX_ESCORTS, escortName, raiseFee } from '../data/escorts';
 import { ShipModel } from './ship';
 import { BAIT_POT, GEAR, TREAT_BAG } from '../data/tackle';
 import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue, type ShipData } from '../data/ships';
@@ -1195,6 +1195,7 @@ export class IslandMode {
       });
     // Your escorts ride at anchor further out, either side of the bay.
     (this.save.escorts ?? []).forEach((e, i) => {
+      if (e.lost) return;
       const ship = new ShipModel(e.grade);
       ship.escort();
       ship.update(1, 0, { swing: { left: 1, right: 1 }, idle: 9, set: 0, fill: 0, wind: 0.5, wheel: 0 });
@@ -1736,7 +1737,8 @@ export class IslandMode {
 
   /**
    * Escort ships (stefanos): every shipwright from Frisland on sells them, whatever else the
-   * island offers. On earlier islands you can only sell the ones you have.
+   * island offers. On earlier islands you can only sell the ones you have, or raise one
+   * that was sunk.
    */
   private escortShop(): MenuItem[] {
     const mine = this.save.escorts ?? [];
@@ -1744,8 +1746,8 @@ export class IslandMode {
     if (!selling && !mine.length) return [];
     const section: MenuSection = {
       title: 'Escort ships',
-      note: 'They sail beside you with their own captain and crew, no wages to pay, and fight pirates that come after you. The faster the ship, the better she keeps up. Damage is mended whenever you land.',
-      badge: `You have ${mine.length} of ${MAX_ESCORTS}`,
+      note: 'They sail beside you with their own captain and crew, no wages to pay, and fight pirates that come after you. The faster the ship, the better she keeps up. Damage is mended whenever you land, but a badly holed ship can be sunk. Any shipwright can raise her for a third of her price.',
+      badge: `You have ${mine.length} of ${MAX_ESCORTS}${mine.some((e) => e.lost) ? `, ${mine.filter((e) => e.lost).length} sunk` : ''}`,
     };
     const items: MenuItem[] = [];
     for (const grade of selling && mine.length < MAX_ESCORTS ? ESCORT_GRADES : []) {
@@ -1771,6 +1773,38 @@ export class IslandMode {
     }
     mine.forEach((e, i) => {
       const ship = shipByGrade(e.grade);
+      if (e.lost) {
+        const fee = raiseFee(e.grade);
+        const short = fee - this.save.coin;
+        items.push({
+          title: `Raise the ${e.name}`,
+          detail: `Your ${ship.name} escort was sunk. For this fee she is raised, mended and crewed again.${short > 0 ? ` You need ${short} more coin.` : ''}`,
+          price: `${fee} coin`,
+          disabled: short > 0,
+          section,
+          pick: () => {
+            this.save.coin -= fee;
+            this.save.escorts = mine.map((o) => (o === e ? { name: e.name, grade: e.grade } : o));
+            audio.sfx('coin');
+            writeSave(this.save);
+            this.placeBoat();
+            this.refreshHud();
+            return `The ${e.name} is afloat again and ready to sail with you.`;
+          },
+        });
+        items.push({
+          title: `Give up the ${e.name}`,
+          detail: 'Leave her on the bottom and free her place for another ship. You get nothing for her.',
+          confirm: 'Give her up for good?',
+          section,
+          pick: () => {
+            this.save.escorts = mine.filter((o) => o !== e);
+            writeSave(this.save);
+            return `The ${e.name} is left to the sea.`;
+          },
+        });
+        return;
+      }
       const credit = tradeInValue(ship.price);
       items.push({
         title: `Sell the ${e.name}`,

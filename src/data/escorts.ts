@@ -11,6 +11,8 @@ export interface Escort {
   grade: number;
   /** Planks left. Absent = sound. */
   hull?: number;
+  /** Sunk. She keeps her place (and name) until you pay to have her raised, or give her up. */
+  lost?: boolean;
 }
 
 export const MAX_ESCORTS = 2;
@@ -20,6 +22,12 @@ export const ESCORTS_FROM = 10;
 export const ESCORT_GRADES = [7, 8, 9];
 
 const NAMES = ['Marigold', 'Gabriel', 'Swan', 'Saint Olaf'];
+
+/** Those still sailing with you. */
+export const afloat = (escorts: Escort[] | undefined): Escort[] => (escorts ?? []).filter((e) => !e.lost);
+
+/** What a shipwright asks to raise a sunk escort and fit her out again: a third of her price, to the nearest 50. */
+export const raiseFee = (grade: number): number => Math.round(shipByGrade(grade).price / 150) * 50;
 
 /** A name neither of your escorts has yet. */
 export function escortName(have: Escort[]): string {

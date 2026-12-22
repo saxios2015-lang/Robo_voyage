@@ -364,6 +364,8 @@ export interface Consort {
   vy: number;
   /** The pirate she is fighting. */
   foe: Raider | null;
+  /** The pirate still after her once she has broken off, if any. */
+  hunter: Raider | null;
   /** A cannonball came aboard. */
   struck(): void;
 }
@@ -1060,7 +1062,7 @@ export class SeaLife {
         audio.sfx('cannon', { strength: 0.5 });
       }
       // An escort ship that has taken her on holds her attention: she fights that ship, not you.
-      const foe = s.chase > 0 ? this.consorts.find((c) => c.foe === s && Math.hypot(c.x - s.x, c.y - s.y) < FOE_RANGE) : undefined;
+      const foe = s.chase > 0 ? this.consorts.find((c) => (c.foe === s || c.hunter === s) && Math.hypot(c.x - s.x, c.y - s.y) < FOE_RANGE) : undefined;
       if (foe) {
         s.chase -= dt;
         s.ram = -RAM_REST;
@@ -1068,7 +1070,8 @@ export class SeaLife {
         const dx = foe.x + side * FOE_BERTH - s.x;
         const dy = foe.y - s.y;
         const dd = Math.hypot(dx, dy) || 1;
-        const sp = Math.max(chaseSpeed, FOE_PACE) * Math.min(1, dd / 60) * PIRATE_PACE;
+        // Running from her, a holed escort is slow enough to be kept in range.
+        const sp = Math.max(chaseSpeed, FOE_PACE, foe.hunter === s ? Math.hypot(foe.vx, foe.vy) * 1.2 : 0) * Math.min(1, dd / 60) * PIRATE_PACE;
         s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-0.7 * dt));
         s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-0.7 * dt));
         if (!on) s.chase = 0;
