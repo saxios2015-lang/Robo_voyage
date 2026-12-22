@@ -5,6 +5,7 @@
 //   npm run build && npm run smoke
 //
 // Uses the Chrome on this machine; set CHROMIUM_PATH to use another browser.
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
@@ -85,20 +86,22 @@ try {
   await convoy.close();
 
   const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });
-  const ids = await page.evaluate(async () => {
+  // Counted from the leg data, so new islands are covered without touching this test.
+  const legs = readFileSync(new URL('../src/data/legs.ts', import.meta.url), 'utf8').match(/^ {4}id: \d+,/gm).length;
+  const ids = await page.evaluate(async (legs) => {
     const out = [];
-    for (let id = 1; id <= 10; id++) {
+    for (let id = 1; id <= legs; id++) {
       game.goIsland(id);
       game.island.advance(0.5);
       if (id > 1) game.isleMode.hooks.sail(id);
       game.advance(2);
       game.frame();
-      out.push(id);
+      if (game.isle.id === id) out.push(id);
       await wait(0);
     }
     return out;
-  });
-  check(ids.length === 10, 'every island and sea leg opens');
+  }, legs);
+  check(legs > 0 && ids.length === legs, `every island and sea leg opens (${ids.length} of ${legs})`);
 
   const log = await page.evaluate(async () => {
     game.isleMode.hooks.sail(2);
