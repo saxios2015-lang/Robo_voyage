@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GORGE_WALL, LEGS, currentFlow, gorgeCave, gorgeCentre, gorgeHalf, type Gorge, currentOffset, type Cliff, type CurrentBand, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger, type Whirlpool } from '../data/legs';
+import { GORGE_WALL, LEGS, currentFlow, gorgeCave, gorgeCentre, gorgeHalf, whirlPull, type Gorge, currentOffset, type Cliff, type CurrentBand, type LegData, type Pickup, type Squid, type StormCell, type WaveTrigger, type Whirlpool } from '../data/legs';
 import { ISLANDS, type IslandData } from '../data/islands';
 import { installCloud } from '../systems/cloud';
 import { clearSave, earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData, type SeaSpot } from '../systems/save';
@@ -58,12 +58,8 @@ type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
  * as hard to row against as before, just slower.
  */
 const PACE = 0.2;
-/** A whirlpool's pull reaches this many radii out, fading to nothing at the edge. */
-const WHIRL_REACH = 1.5;
-/** Its pull near the eye is capped at this many times its listed pull. */
-const WHIRL_MAX = 2.5;
-/** Every whirlpool pulls 25% harder than its listed figure (stefanos). */
-const WHIRL_STRENGTH = 1.25;
+/** A pull of 1 in whirlPull (data/legs.ts) is this share of the whirlpool's listed pull. */
+const WHIRL_UNIT = 0.3125;
 /** Map px of calm water at the start of each crossing, and round an island you fish off (no random swells or roaming storms). */
 const CALM_WATER = 1000;
 /** Map px from the island's centre that count as its shallows for fishing. */
@@ -1409,16 +1405,15 @@ class Game {
           this.hud.showBanner(`Lookout: whirlpool ahead, ${side}!`, 2600);
         }
         if (d < h.core) return this.capsize('The whirlpool took you under');
-        // Pull like gravity (stefanos): it grows with the inverse square of the distance, so it
-        // tugs gently at the rim, hauls hard near the eye, and reaches a little past the foam.
-        const reach = h.radius * WHIRL_REACH;
-        if (d < reach) {
+        // It tugs a little before the foam, hard at the rim, and hauls you down near the eye (stefanos).
+        const strength = whirlPull(h, d);
+        if (strength > 0) {
           const k = Math.max(0, 1 - d / h.radius);
-          const fade = d > h.radius ? (reach - d) / (reach - h.radius) : 1;
-          const grav = Math.min(WHIRL_MAX, 0.25 * (h.radius / Math.max(d, 1)) ** 2) * fade;
-          const pull = h.pull * PACE * grav * WHIRL_STRENGTH;
-          this.vel.x += (dx / d) * pull * dt + (-dy / d) * pull * 0.6 * k * dt;
-          this.vel.y += (dy / d) * pull * dt + (dx / d) * pull * 0.6 * k * dt;
+          const pull = h.pull * PACE * WHIRL_UNIT * strength;
+          // The swirl dies away in the eye, or it would fling the boat round and round it.
+          const swirl = pull * 0.6 * k * Math.min(1, d / (h.radius * 0.32));
+          this.vel.x += (dx / d) * pull * dt - (dy / d) * swirl * dt;
+          this.vel.y += (dy / d) * pull * dt + (dx / d) * swirl * dt;
           this.tilt += 28 * k * dt;
         }
       } else if (h.kind === 'rocks') {
