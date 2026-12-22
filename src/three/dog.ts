@@ -73,7 +73,7 @@ const ARM = 0.134;
 const FOREARM = 0.19;
 const THIGH = 0.19;
 const SHIN = 0.145;
-const NECK_LEN = 0.195;
+const NECK_LEN = 0.145;
 const JAW_AT: V3 = [0, -0.014, 0.085];
 const EYE_AT: V3 = [0.031, 0.042, 0.118];
 
@@ -93,10 +93,10 @@ interface Pose {
 }
 // Standing square like a Lab: the upper arm laid back to the elbow under the chest, the
 // forearm straight down; the thigh forward to the stifle, the shin back to the hock.
-const STAND: Pose = { y: 0.4, pitch: 0, fHip: 0.46, fKnee: -0.46, hHip: -0.37, hKnee: 0.99, neck: -0.75, head: 0.78, tail: -2.3, hPaw: 0 };
-const SIT: Pose = { y: 0.27, pitch: -0.7, fHip: 0.85, fKnee: -0.15, hHip: -0.4, hKnee: 2.6, neck: -0.2, head: 0.9, tail: -1.25, hPaw: -1.4 };
-const LIE: Pose = { y: 0.14, pitch: 0.04, fHip: 0.75, fKnee: -2.3, hHip: -1.45, hKnee: 2.85, neck: -0.35, head: 0.5, tail: -1.55, hPaw: -1.45 };
-const BOW: Pose = { y: 0.3, pitch: 0.4, fHip: 0.6, fKnee: -2.1, hHip: -0.6, hKnee: 1.05, neck: -1.0, head: 0.95, tail: -0.55, hPaw: 0 };
+const STAND: Pose = { y: 0.4, pitch: 0, fHip: 0.46, fKnee: -0.46, hHip: -0.37, hKnee: 0.99, neck: 0.6, head: -0.58, tail: -2.65, hPaw: 0 };
+const SIT: Pose = { y: 0.27, pitch: -0.7, fHip: 0.85, fKnee: -0.15, hHip: -0.4, hKnee: 2.6, neck: 0.85, head: 0.0, tail: -1.25, hPaw: -1.4 };
+const LIE: Pose = { y: 0.14, pitch: 0.04, fHip: 0.75, fKnee: -2.3, hHip: -1.45, hKnee: 2.85, neck: 1.0, head: -0.9, tail: -1.55, hPaw: -1.45 };
+const BOW: Pose = { y: 0.3, pitch: 0.4, fHip: 0.6, fKnee: -2.1, hHip: -0.6, hKnee: 1.05, neck: 1.2, head: -1.25, tail: -0.55, hPaw: 0 };
 
 // ---------------------------------------------------------------- the sculpt
 
@@ -113,32 +113,32 @@ function sculpt(): Prim[] {
   const out: Prim[] = [
     // Body: a well-sprung rib cage whose brisket reaches the elbows, laid-back shoulder
     // blades, a short strong loin with a tuck-up under it, and a broad croup.
-    P(t, [0, 0.0, 0.08], [0.095, 0.128, 0.19], 0.05),
-    P(t, [0, -0.04, 0.2], [0.066, 0.08, 0.07], 0.05),
-    P(t, [-0.04, 0.055, 0.16], [0.026, 0.065, 0.05], 0.05, [-0.55, 0, 0.1]),
-    P(t, [0.04, 0.055, 0.16], [0.026, 0.065, 0.05], 0.05, [-0.55, 0, -0.1]),
+    P(t, [0, -0.012, 0.08], [0.097, 0.14, 0.19], 0.05),
+    P(t, [0, -0.04, 0.17], [0.062, 0.075, 0.055], 0.05),
+    P(t, [-0.04, 0.05, 0.15], [0.02, 0.055, 0.042], 0.06, [-0.55, 0, 0.1]),
+    P(t, [0.04, 0.05, 0.15], [0.02, 0.055, 0.042], 0.06, [-0.55, 0, -0.1]),
     P(t, [0, 0.035, -0.12], [0.082, 0.082, 0.14], 0.07),
     P(t, [0, -0.03, -0.03], [0.082, 0.078, 0.13], 0.07),
     P(t, [0, 0.055, -0.235], [0.088, 0.07, 0.09], 0.05),
     P(t, [-0.05, 0.02, -0.25], [0.046, 0.08, 0.075], 0.04),
     P(t, [0.05, 0.02, -0.25], [0.046, 0.08, 0.075], 0.04),
     // Neck: strong and clean, set into the shoulders, rising forward to the head.
-    C(n, [0, -0.06, 0.0], [0, NECK_LEN, -0.005], 0.07, 0.048, 0.04),
-    P(n, [0, 0.07, 0.02], [0.042, 0.09, 0.04], 0.035),
-    P(n, [0, 0.08, -0.022], [0.04, 0.095, 0.036], 0.035),
+    C(n, [0, -0.07, 0.0], [0, NECK_LEN, -0.005], 0.09, 0.064, 0.05),
+    P(n, [0, 0.05, 0.022], [0.048, 0.08, 0.045], 0.04),
+    P(n, [0, 0.06, -0.022], [0.046, 0.085, 0.04], 0.04),
     // Head: a broad skull and a muzzle of the same length on parallel planes, joined by a
     // moderate stop; cheeks, brows, soft hanging upper lips and a big leather nose.
     P(h, [0, 0.035, 0.055], [0.056, 0.05, 0.07], 0.035),
-    P(h, [-0.036, 0.012, 0.085], [0.032, 0.033, 0.04], 0.03),
-    P(h, [0.036, 0.012, 0.085], [0.032, 0.033, 0.04], 0.03),
+    P(h, [-0.032, 0.014, 0.085], [0.028, 0.03, 0.038], 0.04),
+    P(h, [0.032, 0.014, 0.085], [0.028, 0.03, 0.038], 0.04),
     P(h, [-0.026, 0.054, 0.104], [0.021, 0.016, 0.024], 0.02),
     P(h, [0.026, 0.054, 0.104], [0.021, 0.016, 0.024], 0.02),
-    P(h, [0, 0.012, 0.172], [0.0285, 0.03, 0.068], 0.03),
-    P(h, [-0.018, -0.009, 0.175], [0.017, 0.021, 0.054], 0.015),
-    P(h, [0.018, -0.009, 0.175], [0.017, 0.021, 0.054], 0.015),
-    P(h, [0, 0.018, 0.232], [0.0172, 0.0132, 0.012], 0.012),
+    P(h, [0, 0.013, 0.16], [0.032, 0.031, 0.06], 0.035),
+    P(h, [-0.019, -0.009, 0.163], [0.018, 0.021, 0.048], 0.015),
+    P(h, [0.019, -0.009, 0.163], [0.018, 0.021, 0.048], 0.015),
+    P(h, [0, 0.019, 0.216], [0.0175, 0.0135, 0.012], 0.012),
     // Lower jaw (hinged at the cheek, open as she pants).
-    P(j, [0, -0.012, 0.06], [0.026, 0.013, 0.07], 0.012),
+    P(j, [0, -0.012, 0.055], [0.027, 0.013, 0.062], 0.012),
   ];
   // Legs.
   LEG_AT.forEach(([, , , front], i) => {
@@ -147,13 +147,13 @@ function sculpt(): Prim[] {
     const paw = hip + 2;
     if (front) {
       out.push(
-        P(hip, [0, 0.03, 0.005], [0.03, 0.052, 0.04], 0.04),
+        P(hip, [0, 0.03, 0.005], [0.026, 0.046, 0.036], 0.045),
         C(hip, [0, 0, 0], [0, -ARM, 0], 0.04, 0.03, 0.03),
-        P(hip, [0, -0.075, -0.026], [0.028, 0.05, 0.03], 0.035),
+        P(hip, [0, -0.075, -0.024], [0.024, 0.046, 0.026], 0.04),
         P(knee, [0, 0.0, -0.02], [0.024, 0.026, 0.024], 0.02),
-        C(knee, [0, 0, 0], [0, -FOREARM, 0.004], 0.028, 0.02, 0.02),
-        P(knee, [0, -0.05, 0.008], [0.027, 0.055, 0.026], 0.02),
-        C(paw, [0, 0, 0], [0, -0.04, 0.014], 0.02, 0.019, 0.012),
+        C(knee, [0, 0, 0], [0, -FOREARM, 0.004], 0.023, 0.016, 0.02),
+        P(knee, [0, -0.045, 0.004], [0.022, 0.05, 0.021], 0.025),
+        C(paw, [0, 0, 0], [0, -0.04, 0.014], 0.016, 0.017, 0.012),
         P(paw, [0, -0.052, 0.028], [0.028, 0.017, 0.033], 0.012),
       );
       for (const [x, z] of [[-0.016, 0.052], [-0.006, 0.059], [0.006, 0.059], [0.016, 0.052]]) out.push(P(paw, [x, -0.058, z], [0.0105, 0.011, 0.012], 0.008));
@@ -162,9 +162,9 @@ function sculpt(): Prim[] {
         P(hip, [0, -0.05, 0.005], [0.046, 0.092, 0.072], 0.05),
         C(hip, [0, 0, 0], [0, -THIGH, 0], 0.045, 0.03, 0.03),
         P(knee, [0, -0.05, -0.024], [0.027, 0.055, 0.03], 0.025),
-        C(knee, [0, 0, 0], [0, -SHIN, 0], 0.03, 0.017, 0.02),
-        P(paw, [0, 0.004, -0.018], [0.017, 0.02, 0.016], 0.015),
-        C(paw, [0, 0, -0.008], [0, -0.1, 0.012], 0.018, 0.017, 0.012),
+        C(knee, [0, 0, 0], [0, -SHIN, 0], 0.026, 0.015, 0.02),
+        P(paw, [0, 0.004, -0.012], [0.011, 0.016, 0.011], 0.02),
+        C(paw, [0, 0, -0.006], [0, -0.1, 0.012], 0.015, 0.015, 0.014),
         P(paw, [0, -0.113, 0.028], [0.027, 0.017, 0.031], 0.012),
       );
       for (const [x, z] of [[-0.015, 0.05], [-0.005, 0.056], [0.005, 0.056], [0.015, 0.05]]) out.push(P(paw, [x, -0.119, z], [0.01, 0.0105, 0.0115], 0.008));
@@ -178,9 +178,9 @@ function sculpt(): Prim[] {
   // Carved out: the eye sockets, the nostrils and the gap of the open mouth.
   for (const s of [-1, 1]) {
     out.push(S(h, [s * EYE_AT[0], EYE_AT[1], EYE_AT[2]], [0.0115, 0.0085, 0.011], 0.004));
-    out.push(S(h, [s * 0.008, 0.013, 0.245], [0.0045, 0.003, 0.004], 0.002));
+    out.push(S(h, [s * 0.008, 0.014, 0.229], [0.0045, 0.003, 0.004], 0.002));
   }
-  out.push(S(h, [0, -0.027, 0.165], [0.022, 0.008, 0.08], 0.006));
+  out.push(S(h, [0, -0.027, 0.155], [0.022, 0.008, 0.072], 0.006));
   return out;
 }
 
@@ -427,16 +427,14 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
     const tq = local(B.chest);
     c = mix(c, COAT_DARK, smooth(0.05, 0.13, tq.y) * 0.55).clone();
     if (b0 <= B.chest) c = mix(c, CREAM, smooth(-0.07, -0.13, tq.y) * smooth(0.12, -0.05, tq.z) * 0.6).clone();
-    if (b0 <= B.chest || (b0 < B.tail && b0 >= B.legs && sk.index[v * 4 + 1] <= B.chest && sk.weight[v * 4 + 1] > 0.3)) {
-      const bib = smooth(0.17, 0.25, tq.z) * smooth(0.05, -0.03, tq.y) * smooth(-0.13, -0.07, tq.y) * smooth(0.042, 0.018, Math.abs(tq.x));
-      c = mix(c, WHITE, bib).clone();
-    }
-    if (b0 === B.neck) {
+    if (b0 <= B.neck || (b0 < B.tail && b0 >= B.legs && sk.index[v * 4 + 1] <= B.neck && sk.weight[v * 4 + 1] > 0.3)) {
       const nq = local(B.neck);
-      // A white throat running down into the bib.
-      const throat = smooth(0.01, 0.035, nq.z) * smooth(0.04, 0.018, Math.abs(nq.x)) * smooth(0.16, 0.1, nq.y);
-      c = mix(mix(COAT, COAT_DARK, smooth(-0.01, -0.04, nq.z) * 0.4).clone(), WHITE, throat).clone();
-      pile = 1.1;
+      if (b0 === B.neck) c = mix(COAT, COAT_DARK, smooth(-0.01, -0.04, nq.z) * 0.4).clone();
+      // A white bib down the chest, running up the throat; soft-edged everywhere.
+      const bib = smooth(0.12, 0.2, tq.z) * smooth(0.06, -0.02, tq.y) * smooth(-0.14, -0.06, tq.y) * smooth(0.045, 0.015, Math.abs(tq.x));
+      const throat = smooth(0.0, 0.03, nq.z) * smooth(0.042, 0.016, Math.abs(nq.x)) * smooth(0.17, 0.09, nq.y) * smooth(-0.08, -0.02, nq.y);
+      c = mix(c, WHITE, Math.max(bib, throat) * 0.92).clone();
+      if (b0 === B.neck) pile = 1.1;
     }
     if (b0 === B.head || b0 === B.jaw) {
       const hq = local(B.head);
@@ -444,8 +442,8 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       // Forehead a touch darker; white over the front of the muzzle and a thin blaze.
       c = mix(c, COAT_DARK, smooth(0.06, 0.09, hq.y) * smooth(0.11, 0.06, hq.z) * 0.35).clone();
       const ax = Math.abs(hq.x);
-      const tipWhite = smooth(0.18, 0.21, hq.z) * smooth(-0.02, 0.01, hq.y);
-      const topWhite = smooth(0.14, 0.18, hq.z) * smooth(0.025, 0.04, hq.y) * smooth(0.03, 0.015, ax);
+      const tipWhite = smooth(0.168, 0.198, hq.z) * smooth(-0.02, 0.01, hq.y);
+      const topWhite = smooth(0.13, 0.17, hq.z) * smooth(0.025, 0.04, hq.y) * smooth(0.03, 0.015, ax);
       const blaze = smooth(0.09, 0.12, hq.z) * smooth(0.035, 0.05, hq.y) * smooth(0.007, 0.003, ax);
       c = mix(c, WHITE, Math.max(tipWhite, topWhite, blaze)).clone();
       // Dusky chin and lower lips, a black lip line along the edges of the mouth.
@@ -455,11 +453,11 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       // Dark lids round the eyes.
       for (const s2 of [-1, 1]) {
         const e = Math.hypot(hq.x - s2 * EYE_AT[0], hq.y - EYE_AT[1], hq.z - EYE_AT[2]);
-        c = mix(c, LIP, smooth(0.0155, 0.012, e)).clone();
+        c = mix(c, LIP, smooth(0.021, 0.0125, e) * 0.75).clone();
       }
       pile = lerp(0.55, 0.15, smooth(0.1, 0.19, hq.z)) * (1 - lip);
       // The nose: black leather, a little wet.
-      const nose = Math.hypot(hq.x / 0.0192, (hq.y - 0.018) / 0.0152, (hq.z - 0.232) / 0.015);
+      const nose = Math.hypot(hq.x / 0.0192, (hq.y - 0.018) / 0.0152, (hq.z - 0.216) / 0.015);
       if (nose < 1.25) {
         const k = smooth(1.25, 1.0, nose);
         c = mix(c, NOSE, k).clone();
@@ -596,7 +594,7 @@ export class Dog {
     this.torso.add(this.neck);
     this.head.position.set(0, NECK_LEN, 0);
     // A broad Lab head.
-    this.head.scale.setScalar(1.3);
+    this.head.scale.setScalar(1.42);
     this.neck.add(this.head);
     this.jaw.position.set(...JAW_AT);
     this.head.add(this.jaw);
@@ -692,13 +690,14 @@ export class Dog {
     }
     // Inside the mouth: dark gums and palate, with the tongue lolling out over the lip.
     const palate = ell(0.022, 0.008, 0.06, 0x4a2226, 0.6);
-    palate.position.set(0, -0.022, 0.155);
+    palate.position.set(0, -0.022, 0.147);
     this.head.add(palate);
     const floor = ell(0.022, 0.007, 0.06, 0x4a2226, 0.6);
     floor.position.set(0, -0.004, 0.06);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
+    tongue.scale.setScalar(0.8);
     this.tongue.add(tongue);
-    this.mouth.position.set(0, 0.004, 0.12);
+    this.mouth.position.set(0, 0.004, 0.112);
     this.jaw.add(floor, this.tongue, this.mouth);
   }
 
