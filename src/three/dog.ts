@@ -133,13 +133,17 @@ function sculpt(): Prim[] {
     P(h, [0, 0.062, 0.035], [0.05, 0.026, 0.05], 0.03),
     P(h, [-0.028, 0.016, 0.07], [0.02, 0.022, 0.03], 0.035),
     P(h, [0.028, 0.016, 0.07], [0.02, 0.022, 0.03], 0.035),
-    P(h, [-0.028, 0.058, 0.094], [0.022, 0.016, 0.022], 0.02),
-    P(h, [0.028, 0.058, 0.094], [0.022, 0.016, 0.022], 0.02),
+    P(h, [-0.028, 0.056, 0.094], [0.022, 0.013, 0.022], 0.035),
+    P(h, [-0.025, 0.028, 0.088], [0.016, 0.016, 0.026], 0.03),
+    P(h, [-0.021, -0.006, 0.088], [0.014, 0.013, 0.02], 0.03),
+    P(h, [0.028, 0.056, 0.094], [0.022, 0.013, 0.022], 0.035),
+    P(h, [0.025, 0.028, 0.088], [0.016, 0.016, 0.026], 0.03),
+    P(h, [0.021, -0.006, 0.088], [0.014, 0.013, 0.02], 0.03),
     P(h, [0, 0.019, 0.124], [0.019, 0.022, 0.042], 0.025),
     P(h, [0, 0.014, 0.15], [0.015, 0.017, 0.024], 0.02),
     P(h, [0, 0.006, 0.124], [0.017, 0.02, 0.036], 0.025),
-    P(h, [-0.011, -0.011, 0.128], [0.0105, 0.017, 0.032], 0.012),
-    P(h, [0.011, -0.011, 0.128], [0.0105, 0.017, 0.032], 0.012),
+    P(h, [-0.011, -0.006, 0.128], [0.0105, 0.013, 0.032], 0.012),
+    P(h, [0.011, -0.006, 0.128], [0.0105, 0.013, 0.032], 0.012),
     P(h, [0, 0.014, 0.17], [0.012, 0.0102, 0.0095], 0.01),
     // Lower jaw (hinged at the cheek, open as she pants).
     P(j, [0, -0.016, 0.022], [0.0155, 0.0105, 0.05], 0.022),
@@ -184,7 +188,7 @@ function sculpt(): Prim[] {
     out.push(S(h, [s * EYE_AT[0], EYE_AT[1], EYE_AT[2]], [0.0118, 0.0082, 0.0098], 0.005));
     out.push(S(h, [s * 0.007, 0.01, 0.181], [0.0045, 0.003, 0.004], 0.002));
   }
-  out.push(S(h, [0, -0.0245, 0.118], [0.012, 0.0016, 0.04], 0.003));
+  
   return out;
 }
 
@@ -642,7 +646,9 @@ export class Dog {
     this.torso.position.y = STAND.y;
     this.neck.rotation.x = STAND.neck;
     this.head.rotation.x = STAND.head;
-    this.jaw.rotation.x = 0.0;
+    // Sculpted with the mouth open, so the lips are separate surfaces that can part;
+    // at rest the jaw swings up and closes them.
+    this.jaw.rotation.x = 0.32;
     for (const leg of this.legs) {
       leg.hip.rotation.x = leg.front ? STAND.fHip : STAND.hHip;
       leg.knee.rotation.x = leg.front ? STAND.fKnee : STAND.hKnee;
@@ -1062,7 +1068,7 @@ export class Dog {
     const happy = moving || this.joy > 0 || Math.sin(t * 0.21) + Math.sin(t * 0.13) > 0.3;
     this.panting = Math.max(0, Math.min(1, this.panting + dt * (happy ? 1.2 : -0.6)));
     const open = this.panting;
-    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : open * (0.26 + pant * 0.04);
+    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : open * (0.36 + pant * 0.05);
     const out = smooth(0.45, 0.9, open);
     this.tongue.visible = this.fetch !== 'carry' && out > 0.02;
     this.tongue.rotation.x = (pant * 0.05 + (moving ? 0.06 : 0)) * out;

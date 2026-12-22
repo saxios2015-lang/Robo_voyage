@@ -343,7 +343,9 @@ export function skin(s: Sculpt, pos: Float32Array, soft = 0.012): { index: Uint1
     for (let i = 0; i < s.count; i++) {
       const w = Math.exp(-(d[i] - dmin) / soft);
       if (w < 1e-3) continue;
-      acc.set(s.bones[i], (acc.get(s.bones[i]) ?? 0) + w);
+      // A bone's pull is its nearest mass, not the sum of them, so a bone sculpted from
+      // many small pieces (the head) doesn't swamp one made of a few (the jaw).
+      acc.set(s.bones[i], Math.max(acc.get(s.bones[i]) ?? 0, w));
     }
     const top = [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const sum = top.reduce((t, [, w]) => t + w, 0);
