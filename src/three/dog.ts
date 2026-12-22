@@ -154,13 +154,13 @@ function sculpt(): Prim[] {
     // and a full lip under the nose.
     P(B.lipL, [0, 0, 0.02], [0.0125, 0.0115, 0.032], 0.012),
     P(B.lipR, [0, 0, 0.02], [0.0125, 0.0115, 0.032], 0.012),
-    P(h, [0, -0.012, 0.155], [0.018, 0.011, 0.013], 0.012),
+    P(h, [0, -0.008, 0.155], [0.018, 0.0085, 0.013], 0.012),
     // A big leather nose.
     P(h, [0, 0.016, 0.171], [0.0165, 0.0115, 0.011], 0.008),
     // Lower jaw (hinged at the mouth corners, open as she pants): tucked inside the upper
     // lips, its underside level with the muzzle, ending in a deep, blunt chin.
     P(j, [0, -0.005, 0.0], [0.028, 0.0105, 0.028], 0.02),
-    B_(j, [0, -0.0075, 0.032], [0.021, 0.0095, 0.032], 0.008, 0.014),
+    B_(j, [0, -0.0075, 0.038], [0.021, 0.0095, 0.039], 0.009, 0.014),
   ];
   // Legs.
   LEG_AT.forEach(([, , , front], i) => {
@@ -305,12 +305,16 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
   const N = new THREE.Vector3(side * 0.55, -0.2, 1).normalize();
   const spine: THREE.Vector3[] = [];
   const norm: THREE.Vector3[] = [];
+  const along: THREE.Vector3[] = [];
+  const fur: number[] = [];
+  const flow: number[] = [];
   const p = new THREE.Vector3();
   for (let r = 0; r <= rows; r++) {
     const v = r / rows;
-    const th = 0.1 + 2.3 * smooth(0.14, 0.45, v);
+    const th = 0.1 + 2.2 * smooth(0.1, 0.6, v);
     const dir = Up.clone().multiplyScalar(Math.cos(th)).addScaledVector(N, Math.sin(th));
     spine.push(p.clone());
+    along.push(dir.clone());
     norm.push(Up.clone().multiplyScalar(-Math.sin(th)).addScaledVector(N, Math.cos(th)));
     p.addScaledVector(dir, len / rows);
   }
@@ -323,9 +327,12 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
         const u = (c / cols) * 2 - 1;
         const cup = -0.01 * u * u * (1 - 0.6 * smooth(0.3, 0.7, v));
         // The leather is thicker toward the base and the middle.
-        const thick = (face ? 1 : -1) * 0.0032 * (1 - 0.35 * v) * Math.sqrt(Math.max(0, 1 - u * u)) * Math.min(1, tip * 3);
+        const thick = (face ? 1 : -1) * 0.0055 * (1 - 0.3 * v) * Math.pow(Math.max(0, 1 - u * u), 0.3) * Math.min(1, tip * 3);
         const q = spine[r].clone().addScaledVector(Wd, u * half).addScaledVector(norm[r], cup + thick);
         pos.push(q.x, q.y, q.z);
+        // The same short coat as her head, lying down the ear toward the tip.
+        fur.push((face ? 0.75 : 0.35) * (1 - 0.4 * smooth(0.85, 1, Math.abs(u))));
+        flow.push(along[r].x, along[r].y, along[r].z);
         const edge = smooth(0.6, 1, Math.abs(u)) * 0.35 + smooth(0.5, 1, v) * 0.35;
         const cc = face ? mix(EAR_INNER, EAR, 0.4 + edge) : mix(mix(COAT, EAR, smooth(0.0, 0.4, v)).clone(), COAT_DARK.clone().multiplyScalar(0.75), edge);
         col.push(cc.r, cc.g, cc.b);
@@ -344,6 +351,8 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('fur', new THREE.Float32BufferAttribute(fur, 1));
+  geo.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
@@ -357,9 +366,10 @@ function tongueGeometry(): THREE.BufferGeometry {
     new THREE.Vector3(0.018, 0.002, 0.07),
     new THREE.Vector3(0.019, -0.002, 0.11),
     new THREE.Vector3(0.019, -0.014, 0.135),
-    new THREE.Vector3(0.018, -0.032, 0.145),
-    new THREE.Vector3(0.016, -0.043, 0.143),
-    new THREE.Vector3(0.01, -0.049, 0.139),
+    new THREE.Vector3(0.018, -0.03, 0.145),
+    new THREE.Vector3(0.016, -0.04, 0.144),
+    new THREE.Vector3(0.012, -0.046, 0.141),
+    new THREE.Vector3(0.005, -0.049, 0.138),
   ];
   const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
   const path: [number, number, number][] = curve.getPoints(22).map((q) => [q.y, q.z, q.x]);
@@ -488,7 +498,7 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       }
       // The mouth closes to a thin dark line that turns up at the corners.
       const lineY = -0.0235 + 0.12 * Math.max(0, 0.125 - hq.z);
-      const lip = hq.z > 0.1 && b0 !== B.jaw ? smooth(0.0035, 0.001, Math.abs(hq.y - lineY)) * smooth(0.1, 0.112, hq.z) : 0;
+      const lip = hq.z > 0.1 && b0 !== B.jaw ? smooth(0.005, 0.0015, Math.abs(hq.y - lineY)) * smooth(0.1, 0.112, hq.z) : 0;
       c = mix(c, LIP, lip).clone();
       // Soft dark lids round the eyes.
       for (const s2 of [-1, 1]) {
@@ -734,9 +744,11 @@ export class Dog {
       const ear = new THREE.Group();
       ear.position.set(s * 0.05, 0.062, 0.03);
       const earGeo = earGeometry(0.11, 0.082, s);
-      const flap = new THREE.Mesh(earGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
+      const flap = new THREE.Mesh(earGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
       flap.castShadow = true;
       ear.add(flap);
+      // Furred like the rest of her, so the ears read as coat rather than leather.
+      for (let i = 0; i < SHELLS; i++) ear.add(new THREE.Mesh(earGeo, shellMaterial(i)));
       this.head.add(ear);
       this.ears.push(ear);
     }
@@ -747,7 +759,7 @@ export class Dog {
     const floor = ell(0.02, 0.0035, 0.036, 0x3a1a1c, 0.6);
     floor.position.set(0, 0.002, 0.03);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
-    tongue.scale.set(0.95, 0.62, 0.78);
+    tongue.scale.set(1.15, 0.62, 0.78);
     this.tongue.add(tongue);
     this.mouth.position.set(0, 0.004, 0.08);
     this.jaw.add(floor, this.tongue, this.mouth);
@@ -1137,7 +1149,7 @@ export class Dog {
       s.bv += ((targetBack - s.b) * 110 - s.bv * 8 + (moving ? Math.sin(g * 2) * 6 * stride : 0)) * h;
       s.b += s.bv * h;
       // Half-pricked ears: the base stands firm, so the swing is a smaller bob than a hound's.
-      ear.rotation.set(s.b * 0.4, 0, sgn * (s.a - 0.2) * 0.5);
+      ear.rotation.set(s.b * 0.4, 0, sgn * ((s.a - 0.2) * 0.5));
     });
 
     // The tail: always wagging, harder when she's on the move or excited. Lying down it
