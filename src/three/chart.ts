@@ -1,6 +1,7 @@
 import type { EncounterMarks } from './encounters';
 import { GORGE_WALL, currentFlow, currentOffset, gorgeCave, gorgeCentre, gorgeHalf, type LegData } from '../data/legs';
 import type { LifeMarks } from './creatures';
+import type { FleetMarks } from './fleet';
 import type { NorthMarks } from './northsea';
 import type { FireMarks } from './firesea';
 import type { WindMarks } from './windsea';
@@ -39,6 +40,8 @@ export interface ChartState {
   far?: boolean;
   /** Sharks and pirate ships where they are right now. */
   life?: LifeMarks;
+  /** Your escort ships. */
+  fleet?: FleetMarks;
   /** Drifting ice and waterspouts where they are right now. */
   north?: NorthMarks;
   fire?: FireMarks;
@@ -553,6 +556,24 @@ export class Chart {
       ctx.lineTo(p.x - 34 * p.dir, p.y - 4);
       ctx.closePath();
       ctx.fill();
+    }
+    // Your escorts: a hull from above under a blue flag, red while she is patching up.
+    for (const e of s.fleet ?? []) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(e.heading);
+      ctx.scale(1.6, 1.6);
+      ctx.beginPath();
+      ctx.moveTo(0, -30);
+      ctx.quadraticCurveTo(15, -6, 10, 24);
+      ctx.lineTo(-10, 24);
+      ctx.quadraticCurveTo(-15, -6, 0, -30);
+      ctx.fillStyle = e.hurt ? '#a8432f' : '#2f56a0';
+      ctx.fill();
+      ctx.strokeStyle = '#f6edd2';
+      ctx.lineWidth = 0.6 / k;
+      ctx.stroke();
+      ctx.restore();
     }
     // Storm cells: a grey wash with rain hatching.
     for (const c of s.cells) {

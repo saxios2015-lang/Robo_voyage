@@ -25,6 +25,7 @@ import { Encounters, type EncounterHost } from './encounters';
 import { CaveMode, type CaveResult } from './cave';
 import { DeepSquid } from './leviathan';
 import { SeaLife, type LifeHost } from './creatures';
+import { Fleet, type FleetHost } from './fleet';
 import { NorthSea } from './northsea';
 import { FireSea } from './firesea';
 import { WindSea } from './windsea';
@@ -197,6 +198,8 @@ class Game {
   /** Whales, sirens, the pirate sloop and sharks on this leg. */
   private life = new SeaLife(this.scene);
   private lifeHost!: LifeHost;
+  /** The escort ships that sail with you. */
+  private fleet = new Fleet(this.scene);
   /** Ice, waterspouts and kelp on the cold northern crossing. */
   private north = new NorthSea();
   private fire = new FireSea();
@@ -395,10 +398,16 @@ class Game {
       splash: (at, k) => this.bladeSplash(at, k),
       shake: (k) => (this.shake = Math.max(this.shake, k)),
       sheltered: () => this.inGorge(),
-      sunk: (big) => {
+      sunk: (big, by) => {
         const coin = big ? SAIL.plunder.big : SAIL.plunder.sloop;
+        const what = big ? 'great pirate ship' : 'pirate sloop';
+        if (by) {
+          this.encHost.reward(coin, `The ${by} sank a ${what}! +${coin} coin from the wreckage`);
+          this.logCloseCall(`The ${by} sank a ${what} for you`);
+          return;
+        }
         this.encHost.reward(coin, big ? `The great pirate ship is going down! +${coin} coin from the wreckage` : `Pirate sloop sunk! +${coin} coin from the wreckage`);
-        this.logCloseCall(big ? 'Sank a great pirate ship with a broadside' : 'Sank a pirate sloop with a broadside');
+        this.logCloseCall(`Sank a ${what} with a broadside`);
       },
     };
     this.enc = new Encounters(this.scene);
@@ -770,6 +779,7 @@ class Game {
     this.overlay?.remove();
     this.overlay = null;
     this.hud.setVisible(true);
+    this.fleet.muster(this.save.escorts ?? [], this.leg);
     this.resetToStart(false);
     this.setAdriftLetter(at);
     this.rollEncounters();
@@ -884,6 +894,7 @@ class Game {
     this.boat.body.rotation.set(0, 0, 0);
     this.scheduleRandomWave();
     this.snapCamera();
+    if (this.lifeHost) this.fleet.place(this.fleetHost());
     if (washedBack) this.hud.showBanner('Washed back to where you set out', 2400);
     else if (this.homeWaters) this.hud.showBanner(`Fishing off ${this.isle.name}. J to cast`, 3600);
     else if (this.leg.wreck) this.hud.showBanner('Your ship is going down. Row for home!', 3200);
@@ -1262,6 +1273,7 @@ class Game {
           islandName: this.quest?.stage === 'out' ? "the Devil's Crevice" : this.trip?.stage === 'out' ? this.trip.ex.place : this.isle.name,
           far: this.save.lighthouse === this.leg.id,
           life: this.life.marks(),
+          fleet: this.fleet.marks(),
           north: this.north.marks(),
           fire: this.fire.marks(),
           wind: this.wind.marks(),
@@ -2068,8 +2080,11 @@ class Game {
     this.hud.setVisible(false);
     this.mode = 'island';
     this.save = loadSave() ?? this.save;
-    if (this.save.sea) {
+    // The escorts' crews mend them while you are ashore.
+    const holed = this.save.escorts?.some((e) => e.hull !== undefined);
+    if (this.save.sea || holed) {
       delete this.save.sea;
+      for (const e of this.save.escorts ?? []) delete e.hull;
       writeSave(this.save);
     }
     this.isleMode.enter(id, arrived, undefined, outing);
@@ -2269,6 +2284,7 @@ class Game {
       const letter = this.adrift.find((a) => a.p.letter)?.p;
       if (letter) spot.letter = { x: letter.x, y: letter.y };
     }
+    if (this.save.escorts?.length) spot.escorts = this.fleet.spots();
     this.save = loadSave() ?? this.save;
     this.save.sea = spot;
     writeSave(this.save);
@@ -2309,6 +2325,7 @@ class Game {
     this.invulnerable = 4;
     this.syncBoat(0);
     this.snapCamera();
+    this.fleet.place(this.fleetHost(), at.escorts);
     this.hud.showBanner(at.home || !at.outing ? `Back at sea. Row for ${this.isle.name}` : 'Back at sea, where you left off', 3200);
     return true;
   }
@@ -2322,6 +2339,7 @@ class Game {
       this.homeWaters = null;
       this.loadLeg(1);
     }
+    this.fleet.muster([], this.leg);
     this.mode = 'sea';
     this.showTitle();
   }
@@ -2413,6 +2431,32 @@ class Game {
       this.patchBtn = null;
       this.stopHammer(true);
     }
+  }
+
+  private fleetHost(): FleetHost {
+    return {
+      life: this.lifeHost,
+      sea: this.life,
+      length: this.boat.length,
+      beam: this.boat.beam,
+      rocks: [...this.life.rocks(), ...this.north.rocks()],
+      fog: this.fogAmt,
+      night: 1 - daylight().day,
+      camera: this.camera,
+    };
+  }
+
+  private tickFleet(dt: number): void {
+    this.fleet.tick(dt, this.elapsed, this.sea, this.fleetHost());
+    const hulls = this.fleet.damage();
+    if (!hulls) return;
+    this.save = loadSave() ?? this.save;
+    for (const e of this.save.escorts ?? []) {
+      const left = hulls[e.name];
+      if (left === undefined || left >= shipByGrade(e.grade).hull) delete e.hull;
+      else e.hull = left;
+    }
+    writeSave(this.save);
   }
 
   /** The island's centre in map px. */
@@ -2764,6 +2808,7 @@ class Game {
     }
     this.deep.update(dt, this.elapsed, this.sea, this.pos.x * S, this.pos.y * S);
     this.life.tick(dt, this.elapsed, this.sea, this.lifeHost);
+    this.tickFleet(dt);
     this.north.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.fire.tick(dt, this.elapsed, this.sea, this.lifeHost, this.camera);
     this.wind.tick(dt, this.elapsed, this.sea, this.lifeHost);
@@ -2884,6 +2929,7 @@ class Game {
       if (this.state === 'sailing') this.simulate(1 / 30);
       this.updateWaves(1 / 30);
       this.life.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);
+      this.tickFleet(1 / 30);
       this.north.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.fire.tick(1 / 30, this.elapsed, this.sea, this.lifeHost, this.camera);
       this.wind.tick(1 / 30, this.elapsed, this.sea, this.lifeHost);

@@ -56,6 +56,34 @@ try {
   check(after === '6/11/1,4,6/8/777/2', `an old save keeps its Hulk, crew, planks and coin (${after})`);
   await moved.close();
 
+  const convoy = await start({ islandReached: 10, coin: 9000, shipGrade: 8, crew: ['i7-sailing-1'] });
+  const escorts = await convoy.evaluate(async (key) => {
+    const saved = () => JSON.parse(localStorage.getItem(key)).escorts;
+    game.goIsland(10);
+    game.island.openShipwright();
+    await wait(20);
+    for (const name of ['Buy a Cog as escort', 'Buy a Carrack as escort']) [...document.querySelectorAll('.menu .item')].find((i) => i.textContent.includes(name)).click();
+    game.island.menu.close();
+    game.isleMode.hooks.sail(10);
+    // Nothing else on the water but one pack of pirates, right ahead.
+    game.leg.hazards = game.leg.hazards.filter((h) => h.kind === 'pirate');
+    game.spawnWave = () => {};
+    game.pos.set(900, 15800);
+    game.fleet.place(game.fleetHost());
+    let fought = false;
+    for (let i = 0; i < 40 && !fought; i++) {
+      game.advance(0.5);
+      fought = game.fleet.ships.some((s) => s.foe);
+    }
+    game.fleet.ships[0].struck();
+    game.advance(0.1);
+    const hurt = saved()[0].hull < 15;
+    game.goIsland(10);
+    return [saved().map((e) => e.grade).join(), fought, hurt, saved()[0].hull === undefined].join('/');
+  }, KEY);
+  check(escorts === '7,8/true/true/true', `escort ships can be bought, fight pirates, take damage and are mended ashore (${escorts})`);
+  await convoy.close();
+
   const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });
   const ids = await page.evaluate(async () => {
     const out = [];

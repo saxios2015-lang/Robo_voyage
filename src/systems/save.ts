@@ -2,6 +2,7 @@ import { CREW, type CrewStat } from '../data/crew';
 import { fishById } from '../data/fish';
 import { ISLANDS } from '../data/islands';
 import { shipByGrade } from '../data/ships';
+import type { Escort } from '../data/escorts';
 import type { FishRequest } from '../data/requests';
 import type { Omens } from '../data/forecast';
 import type { Contest } from '../data/pastimes';
@@ -28,6 +29,8 @@ export interface SeaSpot {
   omens?: Omens;
   /** A letter in a bottle still adrift. */
   letter?: { x: number; y: number };
+  /** Where each escort ship was, in the order of SaveData.escorts. */
+  escorts?: { x: number; y: number }[];
 }
 
 export interface SaveData {
@@ -55,6 +58,8 @@ export interface SaveData {
   owned?: number[];
   /** Planks left in each boat laid up on the beach, by grade (absent = sound). */
   hulls?: Record<number, number>;
+  /** Up to two armed ships that sail with you (see data/escorts.ts). Absent = none. */
+  escorts?: Escort[];
   /** Dog treats for Penny (tackle shop; T gives her one). Absent = the 3 every voyage starts with. */
   treats?: number;
   /** Fishing gear bought at the tackle shop, kept for good (see data/tackle.ts). */

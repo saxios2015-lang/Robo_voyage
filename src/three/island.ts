@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { LEGS } from '../data/legs';
 import { ISLANDS, isWalkable, type DigSpot, type IslandData, type Npc } from '../data/islands';
 import { fishById } from '../data/fish';
+import { ESCORTS_FROM, ESCORT_GRADES, MAX_ESCORTS, escortName } from '../data/escorts';
+import { ShipModel } from './ship';
 import { BAIT_POT, GEAR, TREAT_BAG } from '../data/tackle';
 import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue, type ShipData } from '../data/ships';
 import { crewById, temperOf, type CrewData, type CrewStat } from '../data/crew';
@@ -1191,6 +1193,15 @@ export class IslandMode {
         other.update(1, 0, false);
         this.boatProps.push(other.root);
       });
+    // Your escorts ride at anchor further out, either side of the bay.
+    (this.save.escorts ?? []).forEach((e, i) => {
+      const ship = new ShipModel(e.grade);
+      ship.escort();
+      ship.update(1, 0, { swing: { left: 1, right: 1 }, idle: 9, set: 0, fill: 0, wind: 0.5, wheel: 0 });
+      ship.group.position.set((isle.boat.col + 0.5 + (i ? -7 : 8)) * T, -0.32, (isle.boat.row + 5) * T + ship.plan.length / 2);
+      ship.group.rotation.y = i ? 0.7 : -0.7;
+      this.boatProps.push(ship.group);
+    });
     this.save.crew.forEach((id, i) => {
       const c = crewById(id);
       if (!c) return;
@@ -1717,9 +1728,68 @@ export class IslandMode {
           },
         });
       }
+      items.push(...this.escortShop());
       items.push({ title: 'Leave', pick: () => 'close' });
       return items;
     });
+  }
+
+  /**
+   * Escort ships (stefanos): every shipwright from Frisland on sells them, whatever else the
+   * island offers. On earlier islands you can only sell the ones you have.
+   */
+  private escortShop(): MenuItem[] {
+    const mine = this.save.escorts ?? [];
+    const selling = this.isle.id >= ESCORTS_FROM;
+    if (!selling && !mine.length) return [];
+    const section: MenuSection = {
+      title: 'Escort ships',
+      note: 'They sail beside you with their own captain and crew, no wages to pay, and fight pirates that come after you. The faster the ship, the better she keeps up. Damage is mended whenever you land.',
+      badge: `You have ${mine.length} of ${MAX_ESCORTS}`,
+    };
+    const items: MenuItem[] = [];
+    for (const grade of selling && mine.length < MAX_ESCORTS ? ESCORT_GRADES : []) {
+      const ship = shipByGrade(grade);
+      const short = this.save.coin < ship.price;
+      items.push({
+        title: `Buy a ${ship.name} as escort`,
+        detail: `${ship.guns} guns a side · hull ${ship.hull} · sails at ${Math.round((100 * ship.sailSpeed!) / shipByGrade(10).sailSpeed!)}% of a Great ship's speed.${short ? ` You need ${ship.price - this.save.coin} more coin.` : ''}`,
+        price: `${ship.price} coin`,
+        disabled: short,
+        section,
+        pick: () => {
+          const name = escortName(mine);
+          this.save.coin -= ship.price;
+          this.save.escorts = [...mine, { name, grade }];
+          audio.sfx('coin');
+          writeSave(this.save);
+          this.placeBoat();
+          this.refreshHud();
+          return `The ${name} is yours. Her captain will follow you out of harbour.`;
+        },
+      });
+    }
+    mine.forEach((e, i) => {
+      const ship = shipByGrade(e.grade);
+      const credit = tradeInValue(ship.price);
+      items.push({
+        title: `Sell the ${e.name}`,
+        detail: `Your ${ship.name} escort. Her crew go with her.`,
+        price: `+${credit} coin`,
+        confirm: 'Sell her?',
+        section,
+        pick: () => {
+          this.save.escorts = mine.filter((_, k) => k !== i);
+          earn(this.save, credit);
+          audio.sfx('coin');
+          writeSave(this.save);
+          this.placeBoat();
+          this.refreshHud();
+          return `Sold the ${e.name} for ${credit} coin.`;
+        },
+      });
+    });
+    return items;
   }
 
   /** Haul the boat you sail up the beach (keeping her hull as it is) and take another. */

@@ -1108,6 +1108,27 @@ export class ShipModel {
     this.guns[side].forEach((g, i) => (g.kick = 1 + i * 0.12));
   }
 
+  /** Fit her out as one of your escorts, to spare the phone: no sweeps, no shadow, and each side's guns welded into one. */
+  escort(): void {
+    for (const side of ['left', 'right'] as Side[]) {
+      for (const s of this.sweeps[side]) s.g.visible = false;
+      const parts = new Parts();
+      for (const { g } of this.guns[side]) {
+        for (const m of g.children.filter((o) => o instanceof THREE.Mesh)) {
+          parts.add(m.geometry, m.material as THREE.Material, g.position.toArray());
+          g.remove(m);
+          m.geometry.dispose();
+        }
+      }
+      // The old gun groups stay, empty but for the muzzles.
+      const all = new THREE.Group();
+      parts.into(all);
+      this.group.add(all);
+      this.guns[side] = this.guns[side].length ? [{ g: all, x: 0, kick: 0 }] : [];
+    }
+    this.group.traverse((o) => (o.castShadow = false));
+  }
+
   /** Lanterns and stern windows burn brighter after dark (0 day .. 1 night). */
   setNight(n: number): void {
     for (const m of this.glow) m.emissiveIntensity = 0.55 + n * 1.9;
