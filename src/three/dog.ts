@@ -367,13 +367,15 @@ function tongueGeometry(): THREE.BufferGeometry {
   // The midline in (y, z): along the floor of the mouth, over the lip and down the chin.
   const ctrl = [
     new THREE.Vector3(0, 0.003, 0.02),
-    new THREE.Vector3(0, 0.002, 0.07),
-    new THREE.Vector3(0, -0.001, 0.11),
-    new THREE.Vector3(0, -0.011, 0.131),
-    new THREE.Vector3(0, -0.023, 0.135),
-    new THREE.Vector3(0, -0.033, 0.134),
-    new THREE.Vector3(0, -0.041, 0.132),
-    new THREE.Vector3(0, -0.046, 0.130),
+    new THREE.Vector3(0, 0.002, 0.06),
+    new THREE.Vector3(0, 0.0, 0.095),
+    new THREE.Vector3(0, -0.007, 0.111),
+    new THREE.Vector3(0, -0.018, 0.117),
+    // The jaw is tipped open, so leaning these forward in its frame makes the tip hang plumb.
+    new THREE.Vector3(0, -0.03, 0.119),
+    new THREE.Vector3(0, -0.041, 0.125),
+    new THREE.Vector3(0, -0.049, 0.129),
+    new THREE.Vector3(0, -0.054, 0.132),
   ];
   const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
   const pts = curve.getSpacedPoints(28);
@@ -382,8 +384,9 @@ function tongueGeometry(): THREE.BufferGeometry {
   const half = (s: number) => {
     const body = 1.12 * (0.0145 + 0.0035 * smooth(0.1, 0.45, s) - 0.0015 * smooth(0.45, 0.58, s) * (1 - smooth(0.58, 0.8, s))
       + 0.006 * smooth(0.6, 0.86, s));
-    const t = Math.max(0, (s - 0.86) / 0.14);
-    return body * Math.max(0.06, Math.sqrt(1 - t * t));
+    // A plain, even round at the end (a little fuller than a semicircle, so it doesn't read as a point).
+    const t = 0.96 * Math.max(0, (s - 0.86) / 0.14);
+    return body * Math.max(0.06, Math.pow(1 - Math.pow(t, 2.6), 1 / 2.6));
   };
   const cols = 14;
   const pos: number[] = [];
@@ -403,7 +406,7 @@ function tongueGeometry(): THREE.BufferGeometry {
     const ny = tz / tl;
     const nz = -ty / tl;
     const hang = smooth(0.45, 1, s);
-    const drift = 0.005 * hang * hang; // falls a little to one side
+    const drift = 0.002 * hang; // leans very slightly to one side, hanging straight
     const w = half(s);
     c.copy(back).lerp(front, smooth(0.1, 0.6, s));
     for (const face of [0, 1]) {
@@ -411,13 +414,14 @@ function tongueGeometry(): THREE.BufferGeometry {
         const u = (k / cols) * 2 - 1;
         const au = Math.abs(u);
         // Both halves raised either side of a centre crease, thinning to the edges.
-        const crease = 0.0011 * Math.exp(-(u * u) / 0.06);
+        const crease = 0.0011 * Math.exp(-(u * u) / 0.06) * (1 - smooth(0.75, 0.95, s));
         const raise = 0.0006 * Math.sin(Math.PI * au);
-        const top = 0.0045 * Math.pow(1 - u * u, 0.5) + raise - crease;
-        const th = face ? -0.0035 * Math.pow(1 - u * u, 0.5) : top;
+        const bulk = 1 + 0.5 * Math.exp(-((s - 0.42) ** 2) / 0.02);
+        const top = (0.0058 * Math.pow(1 - u * u, 0.5) + raise - crease) * bulk;
+        const th = face ? -0.0045 * Math.pow(1 - u * u, 0.5) * bulk : top;
         // Edges curl up a touch, with a soft wave.
-        const curl = 0.002 * au * au * au + 0.0006 * au * Math.sin(s * 40);
-        const ww = w * (1 + 0.03 * Math.sin(s * 31 + u));
+        const curl = (0.0015 * au * au * au + 0.0004 * au * Math.sin(s * 40)) * (1 - smooth(0.6, 0.85, s));
+        const ww = w * (1 + 0.015 * Math.sin(s * 31) * (1 - smooth(0.55, 0.75, s)));
         pos.push(u * ww + drift, y + ny * (th + curl), z + nz * (th + curl));
         col.push(c.r, c.g, c.b);
       }
@@ -787,7 +791,7 @@ export class Dog {
     this.head.add(palate);
     const floor = ell(0.02, 0.0035, 0.036, 0x3a1a1c, 0.6);
     floor.position.set(0, 0.002, 0.03);
-    const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.35, side: THREE.DoubleSide }));
+    const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.35, side: THREE.DoubleSide }));
     tongue.scale.set(1, 0.62, 0.78);
     this.tongue.add(tongue);
     this.mouth.position.set(0, 0.004, 0.08);
