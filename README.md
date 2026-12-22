@@ -23,7 +23,7 @@ Then open the address Vite prints (usually http://localhost:5173).
 
 | On an island | |
 | --- | --- |
-| Arrow keys or WASD | Walk (or hold a finger where you want to go) |
+| Arrow keys or WASD | Walk; the camera stays behind you (or tap where you want to go, or hold a finger to lead him) |
 | E | Talk to people. Hold E for 2 seconds to dig. |
 
 ## What's in this slice

@@ -34,6 +34,7 @@ import {
 import { armWrestle, crabRace } from './pastimes';
 import { DAY_SECONDS, timeOfDay } from './daynight';
 import { HORIZON, SeaState, Water } from './water';
+import { IsleCamera } from './islecam';
 import { ISLE_TILE, cloudLayer, clouds, grassField, grassWind, island, islandHeight, sky } from './world';
 import { DayNight, daylight } from './daynight';
 import { HandLamp } from './lamp';
@@ -112,6 +113,19 @@ export interface IslandHooks {
   trip: (id: string) => void;
 }
 
+interface Press {
+  id: number;
+  x: number;
+  y: number;
+  /** Seconds held: a quick tap walks to the spot instead. */
+  held: number;
+  /** The way he was sent when the finger was behind him, kept until it moves. */
+  back: number | null;
+}
+
+/** Hold this long (seconds) and he follows your finger. */
+const PRESS_HOLD = 0.25;
+
 export class IslandMode {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -165,10 +179,13 @@ export class IslandMode {
   private elapsed = 0;
   /** When you came ashore, on the `elapsed` clock. */
   private landedAt = 0;
-  private camPos = new THREE.Vector3();
-  private camLook = new THREE.Vector3();
-  /** 0: camera south of the hero looking north; PI: north of the hero looking out to sea. */
-  private camYaw = 0;
+  /** Low behind the hero, following his turns. */
+  private chase: IsleCamera;
+  /** The way "up" pointed when the current walking keys went down, and which keys they were. */
+  private keyYaw = 0;
+  private keyDir = '';
+  /** A finger (or the mouse) held on the ground: he keeps walking that way. */
+  private press: Press | null = null;
   private hud: HTMLDivElement;
   private active = false;
   /** Messages still to come after landing, dropped if you leave first. */
@@ -186,6 +203,7 @@ export class IslandMode {
     private hooks: IslandHooks,
   ) {
     this.camera = new THREE.PerspectiveCamera(baseFov(), window.innerWidth / window.innerHeight, 0.1, 2000);
+    this.chase = new IsleCamera(this.camera);
     this.scene.fog = new THREE.Fog(HORIZON, 160, 700);
     this.water.setFog(160, 700);
     const s = sky(this.scene, renderer, this.sunDir);
@@ -252,7 +270,7 @@ export class IslandMode {
       <div class="panel stats"><span><span class="coin"></span>Coin<b class="c">0</b></span><span>Hold<b class="h">0/3</b></span></div>
       <div class="panel name"></div>
       ${controlsPanel([
-        ['WASD', '', 'Walk (or tap ground)'],
+        ['WASD', '', 'Walk (or tap the ground, or hold to lead him)'],
         ['E', '', 'Talk to people'],
         ['E', '', 'Hold to dig'],
         ['J', '', 'Fish at the water'],
@@ -292,6 +310,7 @@ export class IslandMode {
     this.heroPos.set((sp.col + 0.5) * T, (sp.row + 0.5) * T);
     this.heroFacing = Math.PI;
     this.moveTarget = null;
+    this.press = null;
     this.dog.arrive();
     this.updateCamera(1, true);
     this.hud.style.display = 'block';
@@ -359,6 +378,11 @@ export class IslandMode {
     this.world.add(this.grass);
     this.applyDetail();
     this.addProp(this.world);
+    const solid: THREE.Object3D[] = [];
+    const build = (o: THREE.Object3D) => {
+      this.addProp(o);
+      solid.push(o);
+    };
 
     this.placeBoat();
 
@@ -392,7 +416,8 @@ export class IslandMode {
       }
     }
 
-    this.placeLighthouse(isle);
+    const lighthouse = this.placeLighthouse(isle);
+    if (lighthouse) solid.push(lighthouse);
     const extras = [...this.tackleShop(isle), ...this.ricky(isle)];
     extras.push(...this.hermit(isle, [...isle.npcs, ...extras]));
     extras.push(...this.wenches(isle, [...isle.npcs, ...extras]));
@@ -405,8 +430,8 @@ export class IslandMode {
       p.root.traverse((o) => (o.castShadow = true));
       this.npcs.push({ npc, person: p });
       this.addProp(p.root);
-      if (npc.kind === 'hermit') this.addProp(this.hut(npc));
-      if (npc.kind === 'governor') this.addProp(this.mansion(npc));
+      if (npc.kind === 'hermit') build(this.hut(npc));
+      if (npc.kind === 'governor') build(this.mansion(npc));
     }
     // Townsfolk who wander the paths and pass the time of day.
     this.folk = [];
@@ -426,9 +451,10 @@ export class IslandMode {
     }
     // A little market stall by the fishmonger.
     const m = isle.npcs.find((n) => n.kind === 'merchant');
-    if (m) this.addProp(this.stall(m));
+    if (m) build(this.stall(m));
     const t = this.npcs.find((n) => n.npc.kind === 'tackle');
-    if (t) this.addProp(this.stall(t.npc));
+    if (t) build(this.stall(t.npc));
+    this.chase.setIsland(isle, solid);
   }
 
   /**
@@ -536,9 +562,9 @@ export class IslandMode {
    * Every island with a crossing ahead has a stone light-tower on the shore. Climb it and
    * you see much farther out on the chart for the next leg (stefanos).
    */
-  private placeLighthouse(isle: IslandData): void {
+  private placeLighthouse(isle: IslandData): THREE.Group | null {
     this.lighthouseTile = null;
-    if (isle.nextLeg === null) return;
+    if (isle.nextLeg === null) return null;
     const taken = [...isle.npcs];
     let best: [number, number] | null = null;
     let bestD = -1;
@@ -560,7 +586,7 @@ export class IslandMode {
         }
       }
     }
-    if (!best) return;
+    if (!best) return null;
     this.lighthouseTile = best;
     const { x, z } = this.tileCentre(best[0], best[1]);
     const g = new THREE.Group();
@@ -604,6 +630,7 @@ export class IslandMode {
     g.traverse((o) => (o.castShadow = true));
     g.position.set(x, this.groundY(x, z), z);
     this.addProp(g);
+    return g;
   }
 
   private openRicky(): void {
@@ -997,11 +1024,13 @@ export class IslandMode {
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.press = null;
+    });
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.active || this.menu || this.fishing || this.playing) return;
-      const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
-      this.raycaster.setFromCamera(ndc, this.camera);
+      this.aim(e.clientX, e.clientY);
       // Tapping a clam grabs it if you're close enough to reach it.
       if (this.shift) {
         const hits = this.raycaster.intersectObjects(this.shift.clams.filter((c) => !c.gone).map((c) => c.mesh), true);
@@ -1019,7 +1048,27 @@ export class IslandMode {
       if (!ground) return;
       const hit = this.raycaster.intersectObject(ground, false)[0];
       if (hit) this.moveTarget = new THREE.Vector2(hit.point.x - this.world!.position.x, hit.point.z - this.world!.position.z);
+      // Above the skyline there's no ground to hit: walk that way a little.
+      else this.walkToward(this.pointerYaw());
+      this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, held: 0, back: this.behind(this.pointerYaw()) };
     });
+    window.addEventListener('pointermove', (e) => {
+      const p = this.press;
+      if (!p || p.id !== e.pointerId) return;
+      // A resting finger trembles; only a real move picks a new way to go.
+      if (p.back !== null && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 20) return;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      p.back = null;
+    });
+    for (const ev of ['pointerup', 'pointercancel'] as const) {
+      window.addEventListener(ev, (e) => {
+        if (this.press?.id !== e.pointerId) return;
+        // Let go after leading him along, and he stops. A quick tap walks on to the spot.
+        if (this.press.held > PRESS_HOLD) this.moveTarget = null;
+        this.press = null;
+      });
+    }
     this.prompt.onClick = () => {
       const it = this.nearestAny();
       if (!it) return;
@@ -1027,6 +1076,46 @@ export class IslandMode {
       else it.act();
     };
     window.addEventListener('pointerup', () => (this.holdingPointer = false));
+  }
+
+  /** Point the raycaster through a spot on the screen. */
+  private aim(x: number, y: number): void {
+    this.raycaster.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1), this.camera);
+  }
+
+  /** Which way from the hero the raycaster points, on the level he stands on. */
+  private pointerYaw(): number {
+    const { origin, direction } = this.raycaster.ray;
+    const drop = origin.y - this.hero.root.position.y;
+    const t = direction.y < -0.01 ? Math.min(60, drop / -direction.y) : 60;
+    return Math.atan2(origin.x + direction.x * t - this.heroPos.x, origin.z + direction.z * t - this.heroPos.y);
+  }
+
+  /** `yaw` if it leads back toward the camera, else null. */
+  private behind(yaw: number): number | null {
+    return Math.cos(yaw - this.chase.yaw) > 0.2 ? yaw : null;
+  }
+
+  private walkToward(yaw: number): void {
+    this.moveTarget = new THREE.Vector2(this.heroPos.x + Math.sin(yaw) * 10, this.heroPos.y + Math.cos(yaw) * 10);
+  }
+
+  /**
+   * Lead the hero with a held finger. The camera turns with him, so holding to one side
+   * keeps him curving that way. Behind him, he turns round once and walks on, or he'd
+   * spin after a finger that is always at his back.
+   */
+  private followPress(dt: number): void {
+    const p = this.press;
+    if (!p) return;
+    p.held += dt;
+    if (p.held <= PRESS_HOLD) return;
+    if (p.back === null) {
+      this.aim(p.x, p.y);
+      const yaw = this.pointerYaw();
+      p.back = this.behind(yaw);
+      this.walkToward(yaw);
+    } else this.walkToward(p.back);
   }
 
   private interactables(): Interactable[] {
@@ -1203,6 +1292,7 @@ export class IslandMode {
       ship.group.rotation.y = i ? 0.7 : -0.7;
       this.boatProps.push(ship.group);
     });
+    this.chase.setBoats(this.boatProps);
     this.save.crew.forEach((id, i) => {
       const c = crewById(id);
       if (!c) return;
@@ -2460,6 +2550,8 @@ export class IslandMode {
     } else this.digT = 0;
 
     let moving = false;
+    if (busy) this.press = null;
+    else this.followPress(dt);
     if (!busy && !digging) moving = this.move(dt);
     audio.walking(dt, moving);
     this.hero.update(dt, moving, t);
@@ -2582,6 +2674,11 @@ export class IslandMode {
     const k = this.keys;
     let mx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     let mz = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
+    const dir = `${mx},${mz}`;
+    // Toward the camera, he turns round once and keeps going while it comes about behind him.
+    // Any other way follows the camera as it swings, so holding left or right walks a curve.
+    if (dir !== this.keyDir || mz <= 0) this.keyYaw = this.chase.yaw;
+    this.keyDir = dir;
     if (mx !== 0 || mz !== 0) this.moveTarget = null;
     else if (this.moveTarget) {
       const dx = this.moveTarget.x - this.heroPos.x;
@@ -2597,8 +2694,8 @@ export class IslandMode {
     if (mx === 0 && mz === 0) return false;
     if (!this.moveTarget) {
       // Keys move relative to the camera: up is always away from it.
-      const c = Math.cos(this.camYaw);
-      const sn = Math.sin(this.camYaw);
+      const c = Math.cos(this.keyYaw);
+      const sn = Math.sin(this.keyYaw);
       [mx, mz] = [mx * c + mz * sn, -mx * sn + mz * c];
     }
     const len = Math.hypot(mx, mz);
@@ -2621,25 +2718,9 @@ export class IslandMode {
   }
 
   private updateCamera(dt: number, snap = false): void {
-    const hx = this.heroPos.x;
-    const hz = this.heroPos.y;
-    const gy = this.isle ? this.groundY(hx, hz) : 0;
+    const { x, y: z } = this.heroPos;
     // On a clam shift the camera swings round to look down the beach at the sea.
-    const wantYaw = this.shift ? Math.PI : 0;
-    this.camYaw += (wantYaw - this.camYaw) * (snap ? 1 : 1 - Math.exp(-2.5 * dt));
-    const bx = Math.sin(this.camYaw);
-    const bz = Math.cos(this.camYaw);
-    // Higher and closer on the beach so the clams in the sand are easy to see.
-    const back = this.shift ? 6 : 7.5;
-    const up = this.shift ? 9 : 5;
-    const ahead = this.shift ? 1.5 : 2.5;
-    const desired = new THREE.Vector3(hx + bx * back, Math.max(gy, 0) + up, hz + bz * back);
-    const look = new THREE.Vector3(hx - bx * ahead, gy + 0.6, hz - bz * ahead);
-    const k = snap ? 1 : 1 - Math.exp(-4 * dt);
-    this.camPos.lerp(desired, k);
-    this.camLook.lerp(look, k);
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
+    this.chase.update(dt, x, this.groundY(x, z), z, this.heroFacing, !!this.shift, snap, (gx, gz) => this.groundY(gx, gz));
   }
 
   resize(): void {

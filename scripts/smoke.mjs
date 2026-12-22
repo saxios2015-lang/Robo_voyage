@@ -210,6 +210,31 @@ try {
     return im.save.dug.length;
   });
   check(dig === 1, 'treasure can be dug with a townsman standing by');
+
+  // The island camera stays behind the hero, and walking back doesn't set him spinning.
+  const chase = await page.evaluate(() => {
+    game.goIsland(1);
+    const im = game.island;
+    const behind = () => Math.cos(im.chase.yaw - im.heroFacing) < -0.95;
+    const walk = (code, s) => {
+      im.key(code, true);
+      im.advance(s);
+      im.key(code, false);
+    };
+    walk('KeyW', 3);
+    const north = im.heroPos.y;
+    const x = im.heroPos.x;
+    const out = [behind()];
+    walk('KeyS', 2.5);
+    out.push(im.heroPos.y > north + 8 && Math.abs(im.heroPos.x - x) < 0.5);
+    im.advance(2);
+    out.push(behind());
+    walk('KeyD', 0.5);
+    im.advance(3);
+    out.push(behind());
+    return out.join('/');
+  });
+  check(chase === 'true/true/true/true', `the island camera keeps behind the hero (${chase})`);
 } catch (e) {
   check(false, `smoke test ran: ${e.stack}`);
 }
