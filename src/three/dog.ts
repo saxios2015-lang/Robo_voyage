@@ -154,13 +154,13 @@ function sculpt(): Prim[] {
     // and a full lip under the nose.
     P(B.lipL, [0, 0, 0.02], [0.0125, 0.0115, 0.032], 0.012),
     P(B.lipR, [0, 0, 0.02], [0.0125, 0.0115, 0.032], 0.012),
-    P(h, [0, -0.008, 0.155], [0.018, 0.0085, 0.013], 0.012),
+    P(h, [0, -0.012, 0.155], [0.018, 0.011, 0.013], 0.012),
     // A big leather nose.
     P(h, [0, 0.016, 0.171], [0.0165, 0.0115, 0.011], 0.008),
     // Lower jaw (hinged at the mouth corners, open as she pants): tucked inside the upper
     // lips, its underside level with the muzzle, ending in a deep, blunt chin.
     P(j, [0, -0.005, 0.0], [0.028, 0.0105, 0.028], 0.02),
-    B_(j, [0, -0.0075, 0.038], [0.021, 0.0095, 0.039], 0.009, 0.014),
+    B_(j, [0, -0.0075, 0.032], [0.021, 0.0095, 0.032], 0.008, 0.014),
   ];
   // Legs.
   LEG_AT.forEach(([, , , front], i) => {
@@ -331,7 +331,7 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
         const q = spine[r].clone().addScaledVector(Wd, u * half).addScaledVector(norm[r], cup + thick);
         pos.push(q.x, q.y, q.z);
         // The same short coat as her head, lying down the ear toward the tip.
-        fur.push((face ? 0.75 : 0.35) * (1 - 0.4 * smooth(0.85, 1, Math.abs(u))));
+        fur.push((face ? 0.75 : 0.35) * (1 - smooth(0.6, 0.9, Math.abs(u))) * (1 - smooth(0.8, 0.97, v)));
         flow.push(along[r].x, along[r].y, along[r].z);
         const edge = smooth(0.6, 1, Math.abs(u)) * 0.35 + smooth(0.5, 1, v) * 0.35;
         const cc = face ? mix(EAR_INNER, EAR, 0.4 + edge) : mix(mix(COAT, EAR, smooth(0.0, 0.4, v)).clone(), COAT_DARK.clone().multiplyScalar(0.75), edge);
@@ -389,9 +389,11 @@ function tongueGeometry(): THREE.BufferGeometry {
     for (const face of [0, 1]) {
       for (let c = 0; c <= cols; c++) {
         const u = (c / cols) * 2 - 1;
-        const groove = (1 - Math.abs(u)) * 0.0015;
-        const th = (face ? -1 : 1) * 0.008 * Math.pow(1 - u * u, 0.35) - groove * (face ? 0 : 1);
-        pos.push(u * w, y + ny * th, z + nz * th);
+        const groove = (1 - Math.abs(u)) * 0.0025;
+        const th = (face ? -1 : 1) * 0.0075 * Math.pow(1 - u * u, 0.6) - groove * (face ? 0 : 1);
+        // The sides curl up a little around the groove.
+        const curl = 0.0035 * u * u;
+        pos.push(u * w, y + ny * (th + curl), z + nz * (th + curl));
       }
     }
   }
@@ -759,7 +761,7 @@ export class Dog {
     const floor = ell(0.02, 0.0035, 0.036, 0x3a1a1c, 0.6);
     floor.position.set(0, 0.002, 0.03);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
-    tongue.scale.set(1.15, 0.62, 0.78);
+    tongue.scale.set(1.6, 0.62, 0.78);
     this.tongue.add(tongue);
     this.mouth.position.set(0, 0.004, 0.08);
     this.jaw.add(floor, this.tongue, this.mouth);
@@ -1116,8 +1118,8 @@ export class Dog {
     const grin = this.fetch === 'carry' ? 0.2 : open;
     this.lips.forEach((b, i) => {
       const sx = i ? 1 : -1;
-      b.position.set(sx * (LIP_AT[0] + 0.006 * grin), LIP_AT[1] + 0.013 * grin, LIP_AT[2] - 0.018 * grin);
-      b.rotation.set(0.2 * grin, 0, 0);
+      b.position.set(sx * (LIP_AT[0] + 0.008 * grin), LIP_AT[1] + 0.016 * grin, LIP_AT[2] - 0.022 * grin);
+      b.rotation.set(0.2 * grin, sx * 0.25 * grin, 0);
     });
     const out = smooth(0.45, 0.9, open);
     this.tongue.visible = this.fetch !== 'carry' && out > 0.02;
