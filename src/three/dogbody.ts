@@ -16,7 +16,7 @@ export type V3 = [number, number, number];
 
 /** One mass of the sculpt, in its bone's own space. */
 export type Prim =
-  | { kind: 'ell'; bone: number; c: V3; r: V3; rot?: V3; k?: number; sub?: boolean }
+  | { kind: 'ell'; bone: number; c: V3; r: V3; rot?: V3; k?: number; sub?: boolean; box?: number }
   | { kind: 'cone'; bone: number; a: V3; b: V3; ra: number; rb: number; k?: number; sub?: boolean };
 
 interface Placed {
@@ -26,6 +26,8 @@ interface Placed {
   /** Root space -> primitive space. */
   inv: THREE.Matrix4;
   kind: 'ell' | 'cone';
+  /** Corner radius when the mass is a rounded box (r = half extents) rather than an ellipsoid. */
+  box: number;
   r: THREE.Vector3;
   a: THREE.Vector3;
   b: THREE.Vector3;
@@ -53,6 +55,13 @@ function sdEll(p: THREE.Vector3, r: THREE.Vector3): number {
   const bz = az / r.z;
   const k1 = Math.sqrt(bx * bx + by * by + bz * bz);
   return k1 < 1e-9 ? -Math.min(r.x, r.y, r.z) : (k0 * (k0 - 1)) / k1;
+}
+function sdBox(p: THREE.Vector3, b: THREE.Vector3, rr: number): number {
+  const qx = Math.abs(p.x) - b.x + rr;
+  const qy = Math.abs(p.y) - b.y + rr;
+  const qz = Math.abs(p.z) - b.z + rr;
+  const out = Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0));
+  return out + Math.min(Math.max(qx, qy, qz), 0) - rr;
 }
 const ba = new THREE.Vector3();
 const pa = new THREE.Vector3();
@@ -85,6 +94,7 @@ export function makeSculpt(prims: Prim[], boneRoot: THREE.Matrix4[]): Sculpt {
       k: p.k ?? 0.02,
       inv: new THREE.Matrix4(),
       kind: p.kind,
+      box: p.kind === 'ell' ? p.box ?? 0 : 0,
       r: new THREE.Vector3(),
       a: new THREE.Vector3(),
       b: new THREE.Vector3(),
@@ -122,7 +132,7 @@ export function makeSculpt(prims: Prim[], boneRoot: THREE.Matrix4[]): Sculpt {
   const subs = placed.filter((p) => p.sub);
   const one = (p: Placed, x: number, y: number, z: number): number => {
     q.set(x, y, z).applyMatrix4(p.inv);
-    return p.kind === 'ell' ? sdEll(q, p.r) : sdCone(q, p.a, p.b, p.ra, p.rb);
+    return p.kind === 'ell' ? (p.box > 0 ? sdBox(q, p.r, p.box) : sdEll(q, p.r)) : sdCone(q, p.a, p.b, p.ra, p.rb);
   };
   // A coarse grid over the whole sculpt listing, per cell, the masses that can matter
   // there (any mass further than MARGIN can't change a distance under MARGIN).
