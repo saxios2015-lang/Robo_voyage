@@ -1720,7 +1720,6 @@ export class IslandMode {
           price: `+${credit} coin`,
           pick: () => {
             this.save.owned = owned.filter((g) => g !== grade);
-            if (this.save.hulls) delete this.save.hulls[grade];
             earn(this.save, credit);
             audio.sfx('coin');
             writeSave(this.save);
@@ -1826,18 +1825,10 @@ export class IslandMode {
     return items;
   }
 
-  /** Haul the boat you sail up the beach (keeping her hull as it is) and take another. */
+  /** Haul the boat you sail up the beach and take another. */
   private layUp(grade: number): void {
-    const hulls = { ...(this.save.hulls ?? {}) };
-    if (this.save.hull !== undefined) hulls[this.save.shipGrade] = this.save.hull;
-    else delete hulls[this.save.shipGrade];
     this.save.shipGrade = grade;
     this.save.shipPaid = shipByGrade(grade).price;
-    if (hulls[grade] !== undefined) {
-      this.save.hull = hulls[grade];
-      delete hulls[grade];
-    } else delete this.save.hull;
-    this.save.hulls = hulls;
   }
 
   /** Why this boat can't take your crew and catch as they are, or '' if she can. */
@@ -1857,11 +1848,10 @@ export class IslandMode {
         .map((grade): MenuItem => {
           const ship = shipByGrade(grade);
           const sailing = grade === this.save.shipGrade;
-          const planks = sailing ? (this.save.hull ?? ship.hull) : (this.save.hulls?.[grade] ?? ship.hull);
           const why = this.tooSmall(ship);
           return {
             title: sailing ? `${ship.name} (sailing her)` : `Sail the ${ship.name}`,
-            detail: `${ship.seats} seat${ship.seats > 1 ? 's' : ''} · hold ${ship.hold} fish · hull ${planks}/${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}.${why}`,
+            detail: `${ship.seats} seat${ship.seats > 1 ? 's' : ''} · hold ${ship.hold} fish · hull ${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}.${why}`,
             disabled: sailing || !!why,
             pick: () => {
               this.layUp(grade);

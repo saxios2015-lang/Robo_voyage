@@ -46,15 +46,16 @@ try {
 
   // Boats that changed place or went away: the Hulk (7) is now 6, the currach (3) became a coble (4).
   const crew = ['i5-sailing-1', 'i6-sailing-1', 'i6-sailing-2', 'i6-carpenter-1', 'i5-rowing-1', 'i6-rowing-1', 'i4-rowing-1', 'i3-rowing-1'];
-  const old = { islandReached: 9, coin: 777, shipGrade: 7, hull: 11, owned: [1, 3, 7], hulls: { 1: 2 }, crew, crewRestored: true, grants: ['gift-500-dec20', 'gift-100-dec20', 'gift-500-dec21', 'starter-boat-dec20', 'rower-dec20', 'sailor-dec20'] };
+  const old = { islandReached: 9, coin: 777, shipGrade: 7, hull: 11, owned: [1, 3, 7], crew, crewRestored: true, grants: ['gift-500-dec20', 'gift-100-dec20', 'gift-500-dec21', 'starter-boat-dec20', 'rower-dec20', 'sailor-dec20'] };
   const moved = await start(old);
   const after = await moved.evaluate(async (key) => {
+    const planks = JSON.parse(localStorage.getItem(key)).hull;
     game.goIsland(9);
     game.goIsland(9);
     const s = JSON.parse(localStorage.getItem(key));
-    return [s.shipGrade, s.hull, s.owned.join(), s.crew.length, s.coin, s.hulls[1]].join('/');
+    return [s.shipGrade, planks, s.owned.join(), s.crew.length, s.coin].join('/');
   }, KEY);
-  check(after === '6/11/1,4,6/8/777/2', `an old save keeps its Hulk, crew, planks and coin (${after})`);
+  check(after === '6/11/1,4,6/8/777', `an old save keeps its Hulk, crew, planks and coin (${after})`);
   await moved.close();
 
   const convoy = await start({ islandReached: 10, coin: 9000, shipGrade: 8, crew: ['i7-sailing-1'] });
@@ -103,19 +104,53 @@ try {
   await convoy.close();
 
   // Sinking washes you back with every plank whole, in the game and in the save.
-  const sinker = await start({ islandReached: 3, coin: 50, shipGrade: 4, hull: 1 });
+  const sinker = await start({ islandReached: 3, coin: 50, shipGrade: 4 });
   const refloated = await sinker.evaluate(async (key) => {
     game.isleMode.hooks.sail(3);
-    const before = game.hull;
+    const before = game.hull === game.maxHull;
     game.invulnerable = 0;
-    game.damage(1);
+    game.damage(game.hull);
     game.advance(0.1);
     const sunk = game.state;
     await wait(2700);
     return [before, sunk, game.state, game.hull === game.maxHull && game.maxHull > 1, JSON.parse(localStorage.getItem(key)).hull === undefined].join('/');
   }, KEY);
-  check(refloated === '1/capsized/sailing/true/true', `sinking puts you back at the start with a full hull (${refloated})`);
+  check(refloated === 'true/capsized/sailing/true/true', `sinking puts you back at the start with a full hull (${refloated})`);
   await sinker.close();
+
+  // Damage lasts for one trip: a save at sea keeps it, landing or setting out again mends it.
+  const holed = await start({ islandReached: 3, coin: 50, shipGrade: 4 });
+  const mended = await holed.evaluate((key) => {
+    const saved = () => JSON.parse(localStorage.getItem(key));
+    const hit = () => {
+      game.invulnerable = 0;
+      game.damage(2);
+      game.advance(0.1);
+    };
+    const short = () => game.maxHull - game.hull;
+    const out = [];
+    for (const go of [() => game.isleMode.hooks.sail(3), () => game.isleMode.hooks.fishOut(3)]) {
+      go();
+      out.push(short());
+      hit();
+      game.saveAtSea();
+      const sea = saved().sea;
+      game.toTitle();
+      game.advance(0.5);
+      game.resumeAtSea(sea);
+      game.advance(0.1);
+      out.push(short());
+      game.goIsland(3);
+      out.push(saved().hull === undefined);
+    }
+    game.isleMode.hooks.sail(3);
+    hit();
+    game.isleMode.hooks.sail(3);
+    out.push(short());
+    return out.join('/');
+  }, KEY);
+  check(mended === '0/2/true/0/2/true/0', `every trip starts with a full hull, and a save at sea keeps its damage (${mended})`);
+  await holed.close();
 
   const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });
   // Counted from the leg data, so new islands are covered without touching this test.

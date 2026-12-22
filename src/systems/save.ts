@@ -52,12 +52,10 @@ export interface SaveData {
   maps: string[];
   /** Baited hooks left: a baited cast that would come up empty gets a second roll. */
   bait: number;
-  /** Planks left in your boat's hull: damage carries from leg to leg until you mend it (stefanos). Absent = sound. */
+  /** Planks left in your boat's hull on this trip, for a save made at sea. Every new trip starts sound (stefanos). Absent = sound. */
   hull?: number;
   /** Every boat you own, by grade (stefanos: choose which of your boats to sail). Absent = just shipGrade. */
   owned?: number[];
-  /** Planks left in each boat laid up on the beach, by grade (absent = sound). */
-  hulls?: Record<number, number>;
   /** Up to two armed ships that sail with you (see data/escorts.ts). Absent = none. */
   escorts?: Escort[];
   /** Dog treats for Penny (tackle shop; T gives her one). Absent = the 3 every voyage starts with. */
@@ -179,18 +177,13 @@ export function loadSave(): SaveData | null {
 /** The currach (grade 3) is gone: whoever had one gets a sailing coble, or her price if they own a coble too. */
 function tradeCurrach(save: SaveData): void {
   if (save.shipGrade !== 3 && !save.owned?.includes(3)) return;
-  const { [3]: planks, ...hulls } = save.hulls ?? {};
   const hasCoble = !!save.owned?.includes(4);
   if (hasCoble) save.coin += 260;
-  // Damage carries over: she is as many planks short as the currach was.
-  else if (save.shipGrade !== 3 && planks !== undefined) hulls[4] = planks + 1;
   if (save.shipGrade === 3) {
-    if (hasCoble) save.hull = hulls[4];
-    else if (save.hull !== undefined) save.hull += 1;
-    delete hulls[4];
+    // Saved at sea, she is as many planks short as the currach was.
+    if (save.hull !== undefined) save.hull += 1;
     save.shipGrade = 4;
   }
-  save.hulls = hulls;
   save.owned = [...new Set((save.owned ?? []).map((g) => (g === 3 ? 4 : g)))];
   store(save);
 }
@@ -215,7 +208,6 @@ function moveHulkDown(save: SaveData): void {
     save.shipPaid = shipByGrade(save.shipGrade).price;
   }
   if (save.owned) save.owned = save.owned.map(moved);
-  if (save.hulls) save.hulls = Object.fromEntries(Object.entries(save.hulls).map(([g, left]) => [moved(+g), moved(+g) === +g ? left : planks(+g, left)]));
 }
 
 const STARTER_GRANT = 'starter-boat-dec20';
