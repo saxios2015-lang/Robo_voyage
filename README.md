@@ -31,7 +31,7 @@ Then open the address Vite prints (usually http://localhost:5173).
 - **Rowing** with rhythm, stamina (green bar) and turning by rowing one side.
 - **Compass** (top right) always pointing at the island, and a **distance bar** along the top.
 - **Hazards** from the spec's leg 1: a side current, a big wave (turn the bow into it, side-on capsizes you), a whirlpool ringed by rocks, a current pushing back, and random swells.
-- **Hull** (planks, top left) and **tilt** (yellow bar). Capsizing or sinking washes you back to the start with a full hull, but costs you your catch.
+- **Hull** (planks, top left) and **tilt** (yellow bar). Capsizing or sinking washes you back to the start with a full hull, but costs you your catch. Every trip from an island starts with a full hull; only a save made at sea keeps its damage.
 - **Gull Rock**: landing saves silently. Walk the island, dig at the cracked X and find two more hidden spots (watch for a glint). Treasure totals 150 coin. The fisher and the shipwright are there but their shops are for the next build.
 - **Escort ships**: shipwrights from Frisland on (`ESCORTS_FROM` in `src/data/escorts.ts`) sell up to two armed ships that sail beside you and fight pirates that come after you (`src/three/fleet.ts`). They can be sunk; any shipwright raises one for a third of her price.
 - **Save**: progress is kept in the browser's localStorage. Landing saves by itself, and **Save game** or **Save and exit** in the Esc menu also keeps your place at sea. The title screen offers Continue.

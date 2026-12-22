@@ -787,10 +787,6 @@ class Game {
     this.rollEncounters();
     this.state = 'sailing';
     const ship = shipByGrade(this.save.shipGrade);
-    if (this.hull < this.maxHull) {
-      const fix = this.save.gear.includes('hammer') ? `Hold ${PATCH_KEY} to hammer a patch on` : 'A hammer from the tackle shop would mend it';
-      window.setTimeout(() => this.state === 'sailing' && this.hud.showBanner(`Your hull is still damaged (${this.hull}/${this.maxHull}). ${fix}`, 3200), this.leg.wreck ? 4000 : 600);
-    }
     if (this.sulkers.length) {
       window.setTimeout(() => {
         if (this.state === 'sailing') this.hud.showBanner(`${this.sulkers.join(' and ')} ${this.sulkers.length > 1 ? 'are' : 'is'} sulking and won't work. Low morale.`, 3200);
@@ -854,10 +850,9 @@ class Game {
     this.exhausted = false;
     this.bursting = false;
     this.tilt = 0;
-    // Damage carries over from crossing to crossing (stefanos): mend it with a hammer.
-    // Washed back after sinking, the boat is whole again (stefanos): a retry is hard enough.
-    const kept = loadSave()?.hull;
-    this.hull = washedBack ? this.maxHull : Math.max(1, Math.min(this.maxHull, kept ?? this.maxHull));
+    // Every trip starts with a sound hull, and so does a retry after sinking (stefanos).
+    // Only a save made at sea keeps its damage: see resumeAtSea.
+    this.hull = this.maxHull;
     this.savedHull = -1;
     // You start under sail, unless you only came out to fish.
     this.sailsSet = !this.homeWaters || !!this.trip || !!this.quest;
@@ -2085,8 +2080,9 @@ class Game {
     this.save = loadSave() ?? this.save;
     // The escorts' crews mend them while you are ashore.
     const holed = this.save.escorts?.some((e) => e.hull !== undefined);
-    if (this.save.sea || holed) {
+    if (this.save.sea || this.save.hull !== undefined || holed) {
       delete this.save.sea;
+      delete this.save.hull; // Your own boat is mended ashore too (stefanos).
       for (const e of this.save.escorts ?? []) delete e.hull;
       writeSave(this.save);
     }
@@ -2299,6 +2295,7 @@ class Game {
     const leg = LEGS.find((l) => l.id === at.leg);
     if (!leg || (at.outing === 'trip' && !excursionById(at.trip ?? ''))) return false;
     this.endQuest();
+    const planks = loadSave()?.hull;
     if (at.outing === 'trip') this.startTrip(at.trip!);
     else if (at.outing === 'quest') this.startQuest();
     else if (at.outing) this.fishAround(leg.islandId);
@@ -2322,6 +2319,8 @@ class Game {
     this.pos.set(at.x, at.y);
     this.heading = at.heading;
     this.sailsSet = at.sails;
+    // The same trip, so the same damage.
+    if (planks !== undefined) this.hull = Math.max(1, Math.min(this.maxHull, planks));
     // What you have already come past doesn't come again.
     for (const h of this.leg.hazards) if (h.kind === 'wave' && at.y < h.triggerY) this.firedWaves.add(h);
     if (this.leg.squidPass && at.y < this.leg.squidPass.y) this.deepDone = true;
