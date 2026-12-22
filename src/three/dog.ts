@@ -76,6 +76,8 @@ const SHIN = 0.157;
 const NECK_LEN = 0.095;
 const JAW_AT: V3 = [0, -0.009, 0.085];
 const EYE_AT: V3 = [0.033, 0.044, 0.112];
+/** Muzzle width, upper and lower jaw together (1 = the slim snout). */
+const SW = 1.2;
 
 /** Joint angles for one pose. Leg angles are relative to the body; `pitch` < 0 lifts the chest. */
 interface Pose {
@@ -135,23 +137,23 @@ function sculpt(): Prim[] {
     P(h, [0.028, 0.016, 0.07], [0.02, 0.022, 0.03], 0.035),
     P(h, [-0.028, 0.056, 0.094], [0.022, 0.013, 0.022], 0.035),
     P(h, [-0.025, 0.028, 0.088], [0.016, 0.016, 0.026], 0.03),
-    P(h, [-0.021, -0.006, 0.088], [0.014, 0.013, 0.02], 0.03),
+    P(h, [-0.021 * SW, -0.006, 0.088], [0.014, 0.013, 0.02], 0.03),
     P(h, [0.028, 0.056, 0.094], [0.022, 0.013, 0.022], 0.035),
     P(h, [0.025, 0.028, 0.088], [0.016, 0.016, 0.026], 0.03),
-    P(h, [0.021, -0.006, 0.088], [0.014, 0.013, 0.02], 0.03),
-    P(h, [0, 0.016, 0.124], [0.019, 0.018, 0.042], 0.025),
-    P(h, [0, 0.012, 0.15], [0.015, 0.0135, 0.024], 0.02),
-    P(h, [0, 0.007, 0.124], [0.017, 0.015, 0.036], 0.025),
-    P(h, [-0.011, -0.002, 0.128], [0.0105, 0.0105, 0.032], 0.012),
-    P(h, [0.011, -0.002, 0.128], [0.0105, 0.0105, 0.032], 0.012),
+    P(h, [0.021 * SW, -0.006, 0.088], [0.014, 0.013, 0.02], 0.03),
+    P(h, [0, 0.016, 0.124], [0.019 * SW, 0.018, 0.042], 0.025),
+    P(h, [0, 0.012, 0.15], [0.015 * SW, 0.0135, 0.024], 0.02),
+    P(h, [0, 0.007, 0.124], [0.017 * SW, 0.015, 0.036], 0.025),
+    // Soft upper lips that hang a little below the lower jaw's rim and overlap it.
+    P(h, [-0.011 * SW, -0.005, 0.126], [0.0105 * SW, 0.0125, 0.034], 0.012),
+    P(h, [0.011 * SW, -0.005, 0.126], [0.0105 * SW, 0.0125, 0.034], 0.012),
     P(h, [0, 0.012, 0.169], [0.011, 0.009, 0.009], 0.01),
-    // Lower jaw (hinged at the cheek, open as she pants).
-    // Lower jaw follows the upper jaw's outline, a little narrower, with a rounded chin.
-    // About nine tenths of the upper jaw's width all along: broad at the mouth corners,
-    // tapering to a rounded chin that stops a little behind the nose.
-    P(j, [0, -0.005, 0.0], [0.027, 0.0105, 0.028], 0.02),
-    P(j, [0, -0.007, 0.03], [0.0195, 0.0095, 0.032], 0.02),
-    P(j, [0, -0.007, 0.056], [0.0145, 0.0085, 0.018], 0.016),
+    // Lower jaw (hinged at the mouth corners, open as she pants): about nine tenths of the
+    // upper jaw's width all along, its underside running level with the upper jaw, ending
+    // in a deep, blunt, rounded chin a little behind the nose.
+    P(j, [0, -0.005, 0.0], [0.027 * SW, 0.0105, 0.028], 0.02),
+    P(j, [0, -0.0065, 0.034], [0.0185 * SW, 0.0095, 0.04], 0.02),
+    P(j, [0, -0.0075, 0.061], [0.0145 * SW, 0.0115, 0.016], 0.014),
   ];
   // Legs.
   LEG_AT.forEach(([, , , front], i) => {
@@ -462,7 +464,7 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       }
       // Muzzle sides darker and dusky toward the lips, as in her photos.
       c = mix(c, COAT_DARK, smooth(0.11, 0.15, hq.z) * smooth(0.012, -0.004, hq.y) * 0.5).clone();
-      const topWhite = smooth(0.125, 0.155, hq.z) * smooth(0.004, 0.02, hq.y) * smooth(0.024, 0.01, ax);
+      const topWhite = smooth(0.125, 0.155, hq.z) * smooth(0.004, 0.02, hq.y) * smooth(0.024 * SW, 0.01 * SW, ax);
       const blaze = smooth(0.1, 0.13, hq.z) * smooth(0.04, 0.05, hq.y) * smooth(0.004, 0.0015, ax) * 0.45;
       c = mix(c, WHITE, Math.max(topWhite * 0.9, blaze)).clone();
       // Grey-white lips and chin.
@@ -723,13 +725,13 @@ export class Dog {
       this.ears.push(ear);
     }
     // Inside the mouth: dark gums and palate, with the tongue lolling out over the lip.
-    const palate = ell(0.015, 0.004, 0.03, 0x3a1a1c, 0.6);
+    const palate = ell(0.015 * SW, 0.004, 0.03, 0x3a1a1c, 0.6);
     palate.position.set(0, -0.007, 0.118);
     this.head.add(palate);
-    const floor = ell(0.016, 0.0035, 0.036, 0x3a1a1c, 0.6);
+    const floor = ell(0.016 * SW, 0.0035, 0.036, 0x3a1a1c, 0.6);
     floor.position.set(0, 0.002, 0.03);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
-    tongue.scale.setScalar(0.62);
+    tongue.scale.set(0.62, 0.62, 0.78);
     this.tongue.add(tongue);
     this.mouth.position.set(0, 0.004, 0.08);
     this.jaw.add(floor, this.tongue, this.mouth);
@@ -1085,7 +1087,7 @@ export class Dog {
     const out = smooth(0.45, 0.9, open);
     this.tongue.visible = this.fetch !== 'carry' && out > 0.02;
     this.tongue.rotation.x = (pant * 0.05 + (moving ? 0.06 : 0)) * out;
-    this.tongue.position.set(0, 0.008 - 0.006 * (1 - out), -0.04 * (1 - out));
+    this.tongue.position.set(0, 0.011 - 0.008 * (1 - out), -0.006 - 0.034 * (1 - out));
     this.tongue.scale.setScalar(0.7 + 0.12 * out + (moving ? 0.06 : 0.02) * (1 + pant) * out);
 
     // Blinks.
