@@ -77,7 +77,7 @@ const NECK_LEN = 0.095;
 const JAW_AT: V3 = [0, -0.009, 0.085];
 const EYE_AT: V3 = [0.033, 0.044, 0.112];
 /** Muzzle width, upper and lower jaw together (1 = the slim snout). */
-const SW = 1.2;
+const SW = 1.3;
 
 /** Joint angles for one pose. Leg angles are relative to the body; `pitch` < 0 lifts the chest. */
 interface Pose {
@@ -350,9 +350,9 @@ function tongueGeometry(): THREE.BufferGeometry {
     new THREE.Vector3(0.018, 0.002, 0.07),
     new THREE.Vector3(0.019, -0.002, 0.11),
     new THREE.Vector3(0.019, -0.014, 0.135),
-    new THREE.Vector3(0.017, -0.032, 0.145),
-    new THREE.Vector3(0.012, -0.045, 0.143),
-    new THREE.Vector3(0.004, -0.05, 0.138),
+    new THREE.Vector3(0.018, -0.032, 0.145),
+    new THREE.Vector3(0.016, -0.043, 0.143),
+    new THREE.Vector3(0.01, -0.049, 0.139),
   ];
   const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
   const path: [number, number, number][] = curve.getPoints(22).map((q) => [q.y, q.z, q.x]);
@@ -372,8 +372,8 @@ function tongueGeometry(): THREE.BufferGeometry {
     for (const face of [0, 1]) {
       for (let c = 0; c <= cols; c++) {
         const u = (c / cols) * 2 - 1;
-        const groove = (1 - Math.abs(u)) * 0.002;
-        const th = (face ? -1 : 1) * 0.0055 * Math.sqrt(1 - u * u) - groove * (face ? 0 : 1);
+        const groove = (1 - Math.abs(u)) * 0.003;
+        const th = (face ? -1 : 1) * 0.008 * Math.pow(1 - u * u, 0.35) - groove * (face ? 0 : 1);
         pos.push(u * w, y + ny * th, z + nz * th);
       }
     }
@@ -731,7 +731,7 @@ export class Dog {
     const floor = ell(0.016 * SW, 0.0035, 0.036, 0x3a1a1c, 0.6);
     floor.position.set(0, 0.002, 0.03);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
-    tongue.scale.set(0.62, 0.62, 0.78);
+    tongue.scale.set(0.95, 0.62, 0.78);
     this.tongue.add(tongue);
     this.mouth.position.set(0, 0.004, 0.08);
     this.jaw.add(floor, this.tongue, this.mouth);
