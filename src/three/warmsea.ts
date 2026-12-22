@@ -27,11 +27,13 @@ export interface WarmMarks {
 /** Start distance from the boat, px. */
 const LEAD = 430;
 /** Charge speed, px/s. */
-const SPEED = 235;
+const SPEED = 215;
 /** It leaps this far (px) before reaching its mark, and lands as far beyond. */
 const LEAP = 70;
 /** A bill within this many px of the boat's centre as it passes goes through the hull. */
-const HIT = 24;
+const HIT = 20;
+/** Swordfish aim roughly (stefanos: they were too accurate): the line can miss by up to this many px either side. */
+const AIM_SPREAD = 46;
 
 interface Charge {
   x: number;
@@ -266,14 +268,19 @@ export class WarmSea {
     const bp = host.pos;
     // It aims where you will be when it gets there.
     const time = LEAD / SPEED;
-    const ax = bp.x + host.vel.x * time;
-    const ay = bp.y + host.vel.y * time;
+    // They only half read your course, and their line wanders: about half the charges
+    // would miss a boat that holds its course, and turning off the line beats the rest.
+    let ax = bp.x + host.vel.x * time * 0.6;
+    let ay = bp.y + host.vel.y * time * 0.6;
     // From either side or from ahead, never from behind where you can't see it coming.
     const h = host.heading();
     const side = Math.random() < 0.5 ? -1 : 1;
     const a = h + side * (0.3 + Math.random() * 0.6);
     const sx = ax + Math.sin(a) * LEAD;
     const sy = ay - Math.cos(a) * LEAD;
+    const off = (Math.random() * 2 - 1) * AIM_SPREAD;
+    ax += Math.cos(a) * off;
+    ay += Math.sin(a) * off;
     const len = Math.hypot(ax - sx, ay - sy) || 1;
     const p = this.pool.pop() ?? this.make();
     p.g.visible = true;

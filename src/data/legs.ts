@@ -16,6 +16,11 @@ export interface CurrentBand {
   bend?: { amp: number; len: number; phase?: number };
   /** The crevice's own tide: the one current that still runs inside the Devil's Crevice. */
   gorgeTide?: boolean;
+  /**
+   * A tide race (leg 12 on): the band runs one way, slackens, and turns to run the other
+   * way, over and over, `period` s for the whole round. `dx`/`dy` is the first way it runs.
+   */
+  tide?: { period: number; phase?: number };
 }
 
 /** How far north (-) or south (+) a curved current's band is shifted at this x. */
@@ -44,6 +49,8 @@ export interface Whirlpool {
   radius: number; // pull radius
   core: number; // capsize radius
   pull: number; // px/s^2 at the edge of the core
+  /** A wandering whirlpool (leg 11 on): its eye swings east and west by `range` px, there and back every `period` s. */
+  wander?: { range: number; period: number; phase?: number };
 }
 
 export interface WaveTrigger {
@@ -598,6 +605,53 @@ const PICKUPS_10: Pickup[] = [
   { id: 'l10-barrel-b', kind: 'barrel', x: 250, y: 12200 },
   { id: 'l10-crate-c', kind: 'crate', x: 900, y: 7900 },
   { id: 'l10-barrel-c', kind: 'barrel', x: 1200, y: 3000 },
+];
+
+// Legs 11 to 13: the shared ring of rocks round each island, the way in from the south.
+const ISLE_RING = [{ x: 1451, y: 417, r: 15 }, { x: 1409, y: 538, r: 18 }, { x: 1335, y: 645, r: 14 }, { x: 1232, y: 733, r: 20 }, { x: 1108, y: 794, r: 18 }, { x: 692, y: 794, r: 18 }, { x: 568, y: 733, r: 17 }, { x: 465, y: 645, r: 15 }, { x: 391, y: 538, r: 16 }, { x: 349, y: 417, r: 14 }];
+
+const PICKUPS_11: Pickup[] = [
+  { id: 'l11-crate-a', kind: 'crate', x: 1250, y: 25800 },
+  { id: 'l11-barrel-a', kind: 'barrel', x: 450, y: 21000 },
+  { id: 'l11-crate-b', kind: 'crate', x: 1400, y: 16900 },
+  { id: 'l11-keg-a', kind: 'keg', x: 700, y: 14000 },
+  { id: 'l11-barrel-b', kind: 'barrel', x: 1200, y: 10500 },
+  { id: 'l11-crate-c', kind: 'crate', x: 500, y: 4900 },
+];
+const PICKUPS_12: Pickup[] = [
+  { id: 'l12-crate-a', kind: 'crate', x: 500, y: 27400 },
+  { id: 'l12-barrel-a', kind: 'barrel', x: 1350, y: 22400 },
+  { id: 'l12-keg-a', kind: 'keg', x: 800, y: 18200 },
+  { id: 'l12-crate-b', kind: 'crate', x: 450, y: 14800 },
+  { id: 'l12-barrel-b', kind: 'barrel', x: 1250, y: 9600 },
+  { id: 'l12-crate-c', kind: 'crate', x: 900, y: 3300 },
+];
+const PICKUPS_13: Pickup[] = [
+  { id: 'l13-crate-a', kind: 'crate', x: 1300, y: 29400 },
+  { id: 'l13-keg-a', kind: 'keg', x: 600, y: 25800 },
+  { id: 'l13-barrel-a', kind: 'barrel', x: 450, y: 19600 },
+  { id: 'l13-crate-b', kind: 'crate', x: 1350, y: 14600 },
+  { id: 'l13-keg-b', kind: 'keg', x: 900, y: 11600 },
+  { id: 'l13-barrel-b', kind: 'barrel', x: 500, y: 8800 },
+  { id: 'l13-crate-c', kind: 'crate', x: 1200, y: 3000 },
+];
+
+// Wandering whirlpools: their gusts blow toward the eye wherever it has got to, so each
+// gust zone is handed the whirlpool itself as its `toward`.
+const WH11A: Whirlpool = { kind: 'whirlpool', x: 900, y: 24300, radius: 400, core: 24, pull: 315, wander: { range: 480, period: 60 } };
+const WH11B: Whirlpool = { kind: 'whirlpool', x: 900, y: 19000, radius: 400, core: 24, pull: 315, wander: { range: 500, period: 52, phase: Math.PI } };
+const WH11C: Whirlpool = { kind: 'whirlpool', x: 600, y: 13400, radius: 380, core: 24, pull: 310, wander: { range: 320, period: 44 } };
+const WH11D: Whirlpool = { kind: 'whirlpool', x: 1200, y: 12300, radius: 380, core: 24, pull: 310, wander: { range: 320, period: 40, phase: 2 } };
+const WH11E: Whirlpool = { kind: 'whirlpool', x: 900, y: 6000, radius: 420, core: 25, pull: 320, wander: { range: 600, period: 48 } };
+const WH12A: Whirlpool = { kind: 'whirlpool', x: 1200, y: 18600, radius: 400, core: 24, pull: 320, wander: { range: 400, period: 55 } };
+const WH13A: Whirlpool = { kind: 'whirlpool', x: 700, y: 22200, radius: 410, core: 25, pull: 325, wander: { range: 420, period: 50 } };
+const WH13B: Whirlpool = { kind: 'whirlpool', x: 1100, y: 20800, radius: 410, core: 25, pull: 325, wander: { range: 420, period: 46, phase: Math.PI } };
+const WH13C: Whirlpool = { kind: 'whirlpool', x: 900, y: 5300, radius: 430, core: 26, pull: 330, wander: { range: 600, period: 44, phase: 1 } };
+
+/** The Narrows (leg 12): two rows of huge rocks across the sea with a gap between, the tide pouring through. */
+const NARROWS = [
+  { x: 120, y: 14200, r: 110 }, { x: 330, y: 14150, r: 105 }, { x: 540, y: 14200, r: 100 },
+  { x: 1060, y: 14200, r: 100 }, { x: 1270, y: 14150, r: 105 }, { x: 1480, y: 14200, r: 110 }, { x: 1690, y: 14150, r: 105 },
 ];
 
 export const LEGS: LegData[] = [
@@ -1239,6 +1293,204 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 34, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 1.4 } },
     ],
     randomWaveEvery: [5.5, 8.5],
+  },
+  // Leg 11 (stefanos: harder each leg, and something new each). New: whirlpools that wander
+  // east and west, with the wind still blowing you into them, two of them hidden in the fog
+  // round a siren's reef. Swordfish among the ice, and the great pirate ships faster again.
+  {
+    id: 11,
+    width: 1800,
+    height: 28000,
+    start: { x: 900, y: 27800 },
+    islandId: 11,
+    island: { x: 540, y: 160 },
+    from: 'Frisland',
+    brief: 'West to Icaria, 7400 fathoms: whirlpools that will not keep still, two of them lost in a fog round a siren\'s reef, swordfish under the ice, whales in a head current, and the great pirate ships faster than ever.',
+    cold: true,
+    waves: { height: 3.6, damage: 2, bigShare: 0.8, rogueShare: 0, setShare: 0.4, setSize: [2, 3] },
+    randomStorms: true,
+    fog: { y0: 12000, y1: 13800 },
+    pickups: PICKUPS_11,
+    hazards: [
+      { kind: 'rocks', rocks: ISLE_RING },
+      { kind: 'rocks', rocks: [...rocky(301, 24800, 26200, 31, 16, 36, clearOf(PICKUPS_11)), ...rocky(302, 20400, 22000, 31, 16, 36, clearOf(PICKUPS_11)), ...rocky(303, 15600, 17200, 31, 16, 36, clearOf(PICKUPS_11)), ...rocky(304, 9000, 11000, 34, 16, 36, clearOf(PICKUPS_11)), ...rocky(305, 2000, 3600, 29, 16, 36, clearOf(PICKUPS_11))] },
+      { kind: 'rocks', rocks: [{ x: 1500, y: 25600, r: 130 }, { x: 280, y: 22600, r: 140 }, { x: 1530, y: 19000, r: 120 }, { x: 260, y: 16400, r: 150 }, { x: 1520, y: 10200, r: 135 }, { x: 300, y: 7600, r: 125 }, { x: 1500, y: 2900, r: 120 }] },
+      // Out of the calm, a current setting east.
+      { kind: 'current', y: 26200, height: 280, dx: 1, dy: 0.1, strength: 46, bend: { amp: 200, len: 1600, phase: 1.1 } },
+      // 1. The first wandering whirlpool, the wind behind you blowing into it.
+      WH11A,
+      { kind: 'gust', y0: 23600, y1: 25000, every: [2.2, 3.4], strength: 108, toward: WH11A },
+      { kind: 'pirate', y: 23000, x0: 200, x1: 1600, speed: 100, range: 640, big: true, chaseShare: 0.85, sight: 1.6 },
+      { kind: 'wave', triggerY: 22200, from: 'west', speed: 98, strength: 4.2, far: 1500, planks: 3 },
+      // 2. Swordfish under drifting bergs.
+      { kind: 'ice', y0: 20400, y1: 21600, count: 30, drift: 10, seed: 1101 },
+      { kind: 'swordfish', y0: 19400, y1: 22000, every: [3.5, 6], pack: 2 },
+      // 3. A second wanderer, swinging the other way.
+      WH11B,
+      { kind: 'gust', y0: 18300, y1: 19700, every: [2.2, 3.4], strength: 108, toward: WH11B },
+      // 4. Whales in a head current.
+      { kind: 'current', y: 16600, height: 1400, dx: -0.3, dy: 1, strength: 26, bend: { amp: 180, len: 1800, phase: 0.4 } },
+      { kind: 'whalepod', y: 17200, x0: 250, x1: 1550, speed: 24, drift: 240, count: 6 },
+      { kind: 'wave', triggerY: 16400, from: 'east', speed: 98, strength: 4.2, far: 1500, planks: 3 },
+      { kind: 'pirate', y: 15400, x0: 150, x1: 1650, speed: 100, range: 640, count: 2, big: true, chaseShare: 0.85, sight: 1.6 },
+      { kind: 'roughsea', y0: 14200, y1: 14800, every: [2.6, 4], rating: 8 },
+      // 5. The fog: a siren on her reef, two whirlpools wandering round it, and sharks.
+      { kind: 'siren', x: 900, y: 12900, radius: 340 },
+      { kind: 'rocks', rocks: sirenReef(900, 12900, 170, Math.PI / 2) },
+      WH11C,
+      { kind: 'gust', y0: 12800, y1: 13800, every: [2.4, 3.8], strength: 100, toward: WH11C },
+      WH11D,
+      { kind: 'gust', y0: 12000, y1: 12800, every: [2.4, 3.8], strength: 100, toward: WH11D },
+      { kind: 'sharks', x: 900, y: 12400, radius: 380, count: 7 },
+      { kind: 'pirate', y: 11000, x0: 200, x1: 1600, speed: 102, range: 660, big: true, chaseShare: 0.85, sight: 1.6 },
+      // 6. Hail over glaciers.
+      { kind: 'hail', x: 700, y: 9300, radius: 700, every: [1.2, 2.1] },
+      { kind: 'ice', y0: 8700, y1: 9900, count: 7, drift: -6, seed: 1102, glacier: true, size: 1.25, x0: 150, x1: 1400 },
+      { kind: 'whale', x: 1150, y: 7900, radius: 420, every: [4.5, 7.5] },
+      { kind: 'wave', triggerY: 7000, from: 'north', speed: 98, strength: 4.2, far: 1500, planks: 3 },
+      // 7. The last wanderer, the widest swing of all.
+      WH11E,
+      { kind: 'gust', y0: 5300, y1: 6700, every: [2.2, 3.4], strength: 110, toward: WH11E },
+      { kind: 'pirate', y: 4500, x0: 150, x1: 1650, speed: 102, range: 660, count: 2, big: true, chaseShare: 0.85, sight: 1.6 },
+      { kind: 'vent', geyser: true, radius: 100, every: [4, 7], vents: [{ x: 500, y: 3400 }, { x: 900, y: 3250, r: 120 }, { x: 1300, y: 3500 }, { x: 700, y: 2900 }, { x: 1150, y: 2800 }] },
+      { kind: 'spout', x: 900, y: 2300, radius: 260, speed: 46, x0: 200, x1: 1600 },
+      { kind: 'stormcell', x: 400, y: 20000, radius: 900, speed: 10 },
+      { kind: 'stormcell', x: 1400, y: 8000, radius: 850, speed: -9 },
+      { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 36, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 0.6 } },
+    ],
+    randomWaveEvery: [5, 8],
+  },
+  // Leg 12. New: tide races, broad bands of sea that run one way, go slack, and turn to run
+  // the other. One runs across a rock field, one runs straight at you then with you (wait
+  // for the turn), one pours through the Narrows between huge rocks. Whales hide in the fog.
+  {
+    id: 12,
+    width: 1800,
+    height: 30000,
+    start: { x: 900, y: 29800 },
+    islandId: 12,
+    island: { x: 540, y: 160 },
+    from: 'Icaria',
+    brief: 'North-west to Estotiland, 7900 fathoms: tide races that run one way, go slack and turn back on you, a tide pouring through the Narrows, whales hidden in the fog, kelp and sharks, and a giant squid off Estotiland that will not let go.',
+    cold: true,
+    waves: { height: 3.8, damage: 2, bigShare: 0.82, rogueShare: 0, setShare: 0.45, setSize: [2, 4] },
+    randomStorms: true,
+    fog: { y0: 10600, y1: 12400 },
+    squidPass: { y: 1700, attack: true },
+    pickups: PICKUPS_12,
+    hazards: [
+      { kind: 'rocks', rocks: ISLE_RING },
+      { kind: 'rocks', rocks: [...rocky(321, 26400, 28200, 49, 16, 38, clearOf(PICKUPS_12)), ...rocky(322, 21400, 23000, 31, 16, 36, clearOf(PICKUPS_12)), ...rocky(323, 17200, 18800, 31, 16, 36, clearOf(PICKUPS_12)), ...rocky(324, 8200, 9800, 31, 16, 36, clearOf(PICKUPS_12)), ...rocky(325, 2200, 3800, 31, 16, 36, clearOf(PICKUPS_12))] },
+      { kind: 'rocks', rocks: [{ x: 270, y: 26000, r: 130 }, { x: 1520, y: 23600, r: 140 }, { x: 280, y: 20200, r: 130 }, { x: 1530, y: 13200, r: 145 }, { x: 290, y: 9000, r: 125 }, { x: 1510, y: 5600, r: 130 }] },
+      // 1. The first tide race, across a field of rocks: it sets you east, then west.
+      { kind: 'current', y: 26600, height: 1300, dx: 1, dy: 0.12, strength: 58, tide: { period: 40 }, bend: { amp: 160, len: 1700, phase: 0.2 } },
+      { kind: 'pirate', y: 25200, x0: 200, x1: 1600, speed: 104, range: 660, big: true, chaseShare: 0.85, sight: 1.6 },
+      // 2. Kelp and sharks.
+      { kind: 'kelp', x: 600, y: 24300, rx: 320, ry: 220 },
+      { kind: 'kelp', x: 1250, y: 24000, rx: 260, ry: 200 },
+      { kind: 'sharks', x: 900, y: 24100, radius: 380, count: 7 },
+      // 3. The long race: half the time it runs south against you, half the time north with you.
+      { kind: 'current', y: 19600, height: 1600, dx: 0.15, dy: 1, strength: 50, tide: { period: 46, phase: 0.6 } },
+      { kind: 'wave', triggerY: 21000, from: 'west', speed: 100, strength: 4.4, far: 1500, planks: 3 },
+      { kind: 'wave', triggerY: 19900, from: 'east', speed: 100, strength: 4.4, far: 1500, planks: 3 },
+      WH12A,
+      { kind: 'gust', y0: 18000, y1: 19200, every: [2.2, 3.4], strength: 110, toward: WH12A },
+      // 4. Glaciers, spouts, swordfish, and two great pirate ships.
+      { kind: 'ice', y0: 16600, y1: 17800, count: 6, drift: 7, seed: 1201, glacier: true, size: 1.3, x0: 150, x1: 1650 },
+      { kind: 'spout', x: 700, y: 17000, radius: 260, speed: 46, x0: 200, x1: 1600 },
+      { kind: 'swordfish', y0: 15000, y1: 17600, every: [3.2, 5.5], pack: 2 },
+      { kind: 'pirate', y: 15600, x0: 150, x1: 1650, speed: 104, range: 660, count: 2, big: true, chaseShare: 0.85, sight: 1.6 },
+      // 5. The Narrows: two walls of huge rocks with a gap, and a tide pouring through it.
+      { kind: 'rocks', rocks: NARROWS },
+      { kind: 'current', y: 13700, height: 900, dx: -0.6, dy: 1, strength: 62, tide: { period: 38, phase: 2.1 } },
+      { kind: 'roughsea', y0: 12800, y1: 13300, every: [2.5, 3.8], rating: 9 },
+      // 6. Fog with the whale pod in it: you won't see them until they're close.
+      { kind: 'whalepod', y: 11500, x0: 250, x1: 1550, speed: 26, drift: 260, count: 6 },
+      { kind: 'sharks', x: 1100, y: 11000, radius: 320, count: 5 },
+      { kind: 'hail', x: 1050, y: 9100, radius: 720, every: [1.2, 2.1] },
+      { kind: 'pirate', y: 8400, x0: 200, x1: 1600, speed: 106, range: 680, big: true, chaseShare: 0.85, sight: 1.6 },
+      { kind: 'wave', triggerY: 7600, from: 'north', speed: 100, strength: 4.4, far: 1500, planks: 3 },
+      // 7. Two whirlpools with the wind blowing into them, the old way.
+      { kind: 'whirlpool', x: 500, y: 6800, radius: 400, core: 24, pull: 320 },
+      { kind: 'gust', y0: 6200, y1: 7400, every: [2.2, 3.4], strength: 110, toward: { x: 500, y: 6800 } },
+      { kind: 'whirlpool', x: 1300, y: 5200, radius: 400, core: 24, pull: 320 },
+      { kind: 'gust', y0: 4600, y1: 5800, every: [2.2, 3.4], strength: 110, toward: { x: 1300, y: 5200 } },
+      { kind: 'pirate', y: 4200, x0: 150, x1: 1650, speed: 106, range: 680, count: 2, big: true, chaseShare: 0.85, sight: 1.6 },
+      // 8. A last tide race across the approach, among rocks, then the squid.
+      { kind: 'current', y: 2400, height: 900, dx: -1, dy: 0.1, strength: 54, tide: { period: 36, phase: 1.2 } },
+      { kind: 'stormcell', x: 400, y: 22000, radius: 900, speed: 10 },
+      { kind: 'stormcell', x: 1400, y: 10000, radius: 900, speed: -10 },
+    ],
+    randomWaveEvery: [4.8, 7.5],
+  },
+  // Leg 13. New combination: fire and ice. Sea-bed vents and falling fire among the glaciers
+  // under a sky of ash, wandering whirlpools inside a tide race, two pods of dolphins, and
+  // the last of the great pirate ships, three at once.
+  {
+    id: 13,
+    width: 1800,
+    height: 32000,
+    start: { x: 900, y: 31800 },
+    islandId: 13,
+    island: { x: 540, y: 160 },
+    from: 'Estotiland',
+    brief: 'South-west to Drogeo, 8500 fathoms: fire and ice together, burning rock falling among the glaciers, vents and geysers under a sky of ash, whirlpools wandering in a tide race, two pods of dolphins, and three great pirate ships at once.',
+    cold: true,
+    ash: true,
+    waves: { height: 4, damage: 2, bigShare: 0.85, rogueShare: 0, setShare: 0.5, setSize: [3, 4] },
+    randomStorms: true,
+    fog: { y0: 9000, y1: 10600 },
+    pickups: PICKUPS_13,
+    hazards: [
+      { kind: 'rocks', rocks: ISLE_RING },
+      { kind: 'rocks', rocks: [...rocky(341, 28600, 30200, 34, 16, 38, clearOf(PICKUPS_13)), ...rocky(342, 23600, 25200, 34, 16, 38, clearOf(PICKUPS_13)), ...rocky(343, 17400, 19000, 34, 16, 38, clearOf(PICKUPS_13)), ...rocky(344, 11000, 12600, 34, 16, 38, clearOf(PICKUPS_13)), ...rocky(345, 2000, 3600, 31, 16, 38, clearOf(PICKUPS_13))] },
+      { kind: 'rocks', rocks: [{ x: 1510, y: 29600, r: 140 }, { x: 270, y: 26400, r: 150 }, { x: 1530, y: 22000, r: 135 }, { x: 280, y: 17800, r: 145 }, { x: 1520, y: 12000, r: 140 }, { x: 270, y: 6400, r: 130 }, { x: 1500, y: 2600, r: 125 }] },
+      { kind: 'current', y: 30200, height: 300, dx: -1, dy: 0.1, strength: 48, bend: { amp: 200, len: 1700, phase: 0.9 } },
+      // 1. Fire and ice: vents boiling up among drifting bergs, burning rock falling.
+      { kind: 'ice', y0: 27200, y1: 28800, count: 32, drift: 9, seed: 1301 },
+      { kind: 'vent', radius: 90, every: [3.5, 6], vents: [{ x: 450, y: 28500 }, { x: 900, y: 28200, r: 110 }, { x: 1350, y: 28400 }, { x: 650, y: 27700 }, { x: 1150, y: 27500, r: 110 }, { x: 1500, y: 27900 }] },
+      { kind: 'bombs', y0: 26800, y1: 29000, every: [2.4, 3.8] },
+      { kind: 'pirate', y: 26000, x0: 200, x1: 1600, speed: 108, range: 680, big: true, chaseShare: 0.9, sight: 1.7 },
+      // 2. The first pod of dolphins.
+      { kind: 'dolphins', y0: 24600, y1: 25400, passes: 1 },
+      { kind: 'wave', triggerY: 24000, from: 'east', speed: 102, strength: 4.6, far: 1500, planks: 3 },
+      // 3. A tide race with two whirlpools wandering in it, the wind blowing into them.
+      { kind: 'current', y: 20200, height: 2600, dx: 1, dy: 0.2, strength: 44, tide: { period: 44 } },
+      WH13A,
+      { kind: 'gust', y0: 21600, y1: 22800, every: [2.2, 3.4], strength: 112, toward: WH13A },
+      WH13B,
+      { kind: 'gust', y0: 20200, y1: 21400, every: [2.2, 3.4], strength: 112, toward: WH13B },
+      // 4. Glaciers and falling fire, under the hail.
+      { kind: 'hail', x: 900, y: 18300, radius: 760, every: [1.1, 2] },
+      { kind: 'ice', y0: 17500, y1: 19100, count: 8, drift: -6, seed: 1302, glacier: true, size: 1.35, x0: 150, x1: 1650 },
+      { kind: 'bombs', y0: 17400, y1: 19200, every: [3, 4.5] },
+      { kind: 'pirate', y: 16400, x0: 150, x1: 1650, speed: 108, range: 680, count: 2, big: true, chaseShare: 0.9, sight: 1.7 },
+      { kind: 'roughsea', y0: 15200, y1: 15900, every: [2.4, 3.6], rating: 9 },
+      // 5. Whales under the water in a head current, swordfish in packs of three.
+      { kind: 'current', y: 13200, height: 1600, dx: 0.3, dy: 1, strength: 28, bend: { amp: 180, len: 1900, phase: 1.6 } },
+      { kind: 'whalepod', y: 13900, x0: 250, x1: 1550, speed: 26, drift: 260, count: 7 },
+      { kind: 'swordfish', y0: 12400, y1: 15000, every: [3, 5], pack: 3 },
+      { kind: 'wave', triggerY: 12800, from: 'west', speed: 102, strength: 4.6, far: 1500, planks: 3 },
+      // 6. Geysers in the fog, a siren and sharks.
+      { kind: 'vent', geyser: true, radius: 100, every: [4, 7], vents: [{ x: 400, y: 10400 }, { x: 800, y: 10200, r: 120 }, { x: 1250, y: 10500 }, { x: 600, y: 9500 }, { x: 1050, y: 9300, r: 115 }, { x: 1450, y: 9700 }] },
+      { kind: 'siren', x: 1150, y: 9900, radius: 320 },
+      { kind: 'sharks', x: 700, y: 9600, radius: 360, count: 7 },
+      // 7. The second pod, the whale, and the last rogue.
+      { kind: 'dolphins', y0: 7600, y1: 8400, passes: 1 },
+      { kind: 'whale', x: 900, y: 7000, radius: 420, every: [4.5, 7] },
+      { kind: 'wave', triggerY: 6400, from: 'north', speed: 102, strength: 4.6, far: 1500, planks: 3 },
+      WH13C,
+      { kind: 'gust', y0: 4700, y1: 5900, every: [2.2, 3.4], strength: 112, toward: WH13C },
+      // 8. Three great pirate ships at once off Drogeo, then fire falling round the island.
+      { kind: 'pirate', y: 3900, x0: 150, x1: 1650, speed: 110, range: 700, count: 3, big: true, chaseShare: 0.9, sight: 1.7 },
+      { kind: 'bombs', y0: 1900, y1: 3300, every: [3, 4.6] },
+      { kind: 'spout', x: 900, y: 2600, radius: 260, speed: -48, x0: 200, x1: 1600 },
+      { kind: 'stormcell', x: 400, y: 24000, radius: 900, speed: 10 },
+      { kind: 'stormcell', x: 1400, y: 15000, radius: 900, speed: -10 },
+      { kind: 'stormcell', x: 900, y: 6000, radius: 800, speed: 9 },
+      { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 38, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 2 } },
+    ],
+    randomWaveEvery: [4.5, 7],
   },
 ];
 

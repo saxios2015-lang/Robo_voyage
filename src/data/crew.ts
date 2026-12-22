@@ -77,6 +77,24 @@ export const CREW: CrewData[] = [
   { id: 'torvald', name: 'Torvald', stat: 'rowing', fee: 150, wage: 13, look: { shirt: '#3a4a3a', hair: '#8a5a2a', skin: '#e8c0a0' }, line: 'Hail on my back, oar in my hands. I have rowed through worse.' },
   { id: 'gisla', name: 'Gisla', stat: 'carpenter', fee: 160, wage: 14, look: { shirt: '#5a3a4a', hair: '#d0b070', skin: '#f0d0b8' }, line: 'Ice cracks planks. I mend them faster.' },
   { id: 'ketil', name: 'Ketil', stat: 'gunner', fee: 220, wage: 18, look: { shirt: '#2a2a3a', hair: '#5a5a5a', skin: '#e0b898' }, line: 'The great pirate ships come north for the whale oil. I send them home.' },
+  // Icaria tavern: islanders who know the wandering whirlpools.
+  { id: 'orm', name: 'Orm', stat: 'helm', fee: 215, wage: 18, look: { shirt: '#3a4a5a', hair: '#a07040', skin: '#ecc8a8' }, line: 'A whirlpool that walks is still a whirlpool. Watch its eye, not its rim.' },
+  { id: 'thora', name: 'Thora', stat: 'lookout', fee: 180, wage: 15, look: { shirt: '#5a4a6a', hair: '#e8d0a0', skin: '#f4dcc4' }, line: 'In fog I hear the siren before she sings.' },
+  { id: 'grim', name: 'Grim', stat: 'rowing', fee: 160, wage: 14, look: { shirt: '#4a3a2a', hair: '#3a2a1a', skin: '#e0b898' }, line: 'Pull against the wind? I pull against anything.' },
+  { id: 'asa', name: 'Asa', stat: 'carpenter', fee: 170, wage: 15, look: { shirt: '#6a5a3a', hair: '#c89060', skin: '#f0d0b0' }, line: 'Swordfish bills, ice, cannon shot. All holes look alike to me.' },
+  { id: 'halfdan', name: 'Halfdan', stat: 'gunner', fee: 230, wage: 19, look: { shirt: '#2a3a2a', hair: '#7a7a7a', skin: '#e4bc9c' }, line: 'The pirate ships out here are faster. So I aim further ahead.' },
+  // Estotiland tavern: tide-wise folk of the western woods.
+  { id: 'aonghus', name: 'Aonghus', stat: 'helm', fee: 225, wage: 19, look: { shirt: '#3a5a3a', hair: '#8a3a1a', skin: '#f0d0b8' }, line: 'Wait for the slack, then go. That is all there is to a tide race.' },
+  { id: 'brigid', name: 'Brigid', stat: 'lookout', fee: 190, wage: 16, look: { shirt: '#6a3a3a', hair: '#b05a2a', skin: '#f4dcc8' }, line: 'Whales in the fog show a hump of grey. I see it first.' },
+  { id: 'lucan', name: 'Lucan', stat: 'sailing', fee: 200, wage: 17, look: { shirt: '#4a4a6a', hair: '#2a1a10', skin: '#d8a878' }, line: 'I can read the Latin books here. And I can trim a sail.' },
+  { id: 'mor', name: 'Mór', stat: 'carpenter', fee: 180, wage: 16, look: { shirt: '#5a4a3a', hair: '#4a2a1a', skin: '#ecc8a8' }, line: 'Oak from these woods. Your planks will hold.' },
+  { id: 'dubhghall', name: 'Dubhghall', stat: 'gunner', fee: 240, wage: 20, look: { shirt: '#2a2a2a', hair: '#1a1a1a', skin: '#e0b090' }, line: 'Three great ships at once? Then I fire three times as fast.' },
+  // Drogeo tavern: Basque whalers and wanderers at the end of the chart.
+  { id: 'inigo', name: 'Iñigo', stat: 'helm', fee: 235, wage: 20, look: { shirt: '#5a2a2a', hair: '#2a1a10', skin: '#d8a070' }, line: 'I have hunted whales from here to the edge of the world.' },
+  { id: 'maite', name: 'Maite', stat: 'lookout', fee: 200, wage: 17, look: { shirt: '#2a4a5a', hair: '#1a1a14', skin: '#d8a878' }, line: 'Fire falling from the sky? I watch where it lands.' },
+  { id: 'ruadh', name: 'Ruadh', stat: 'rowing', fee: 175, wage: 15, look: { shirt: '#6a4a2a', hair: '#c05a20', skin: '#f4d8c0' }, line: 'Ash in my hair, oar in my hands.' },
+  { id: 'eithne', name: 'Eithne', stat: 'carpenter', fee: 190, wage: 17, look: { shirt: '#4a5a4a', hair: '#e0c080', skin: '#f4dcc8' }, line: 'A burnt plank comes out as easy as a cracked one.' },
+  { id: 'cadoc', name: 'Cadoc', stat: 'sailing', fee: 210, wage: 18, look: { shirt: '#3a3a5a', hair: '#6a4a2a', skin: '#e8c4a0' }, line: 'I sailed with the great ships once. I can sail yours.' },
   { id: 'fergal', name: 'Fergal', stat: 'gunner', fee: 210, wage: 17, look: { shirt: '#3a2a2a', hair: '#4a4a4a', skin: '#d8a880' }, line: 'Pirates out here are fast. My shot is faster.' },
 ];
 
@@ -107,6 +125,15 @@ const EXTRA_HANDS: [number, CrewStat, number, number, number][] = [
   [10, 'sailing', 8, 190, 15],
   [10, 'carpenter', 1, 160, 14],
   [10, 'gunner', 4, 210, 17],
+  [11, 'sailing', 8, 200, 16],
+  [11, 'carpenter', 1, 170, 15],
+  [11, 'gunner', 4, 220, 18],
+  [12, 'sailing', 7, 210, 17],
+  [12, 'carpenter', 1, 180, 16],
+  [12, 'gunner', 4, 230, 19],
+  [13, 'sailing', 7, 220, 18],
+  [13, 'carpenter', 1, 190, 17],
+  [13, 'gunner', 4, 240, 20],
 ];
 
 const HAND_NAMES = ['Ralph', 'Amice', 'Hob', 'Isolde', 'Simkin', 'Mabel', 'Gil', 'Alys', 'Jankin', 'Edith', 'Hugh', 'Cecily', 'Roger', 'Emma', 'Dickon', 'Matilda', 'Perkin', 'Joanna', 'Wilkin', 'Avice', 'Geoffrey', 'Margery', 'Lambert', 'Sibyl', 'Nicholas', 'Beatrix', 'Tibbe', 'Rose', 'Adam', 'Elena', 'Ivo', 'Lettice', 'Baldwin'];
