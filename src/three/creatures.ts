@@ -25,6 +25,8 @@ export interface LifeHost {
   /** Fish in the hold right now. */
   hold(): number;
   lookout(): boolean;
+  /** Half the boat's length and beam, map px: a cannonball that lands on the hull hits. */
+  hullSize?(): { half: number; beam: number };
   /** Knock a plank off (if not just hit), rock the boat, and say why. */
   /** `heavy` marks a pirate's shot or ram; it costs one plank like any other hit (stefanos). */
   hit(banner: string, tilt: number, heavy?: boolean): void;
@@ -379,6 +381,8 @@ interface Sloop extends Raider {
   slot: number;
   /** Seconds left chasing the boat, after it came too close; 0 when beating back and forth. */
   chase: number;
+  /** Her gunner's read of you at the last broadside, and how tight her aim has got (1 = first shot). */
+  aim?: { heading: number; pace: number; k: number };
   /** A ram run under way (s left), or, when negative, seconds before she tries again. */
   ram: number;
   vx: number;
@@ -479,13 +483,13 @@ const CHASE_START = 1.15;
  * up and can't be shaken off, only outrun for a while.
  */
 const CHASE_TIME = Infinity;
-/** A chasing pirate sails at this share of your own speed, so she is always 30% slower than you (stefanos). */
-const CHASE_SHARE = 0.7;
+/** A chasing pirate sails at a steady 85% of your own speed, on every leg (stefanos, Dec 22). */
+const CHASE_SHARE = 0.85;
 /** Pirate sighting and gun range, 10% under the leg figures (stefanos). */
 const RANGE_SCALE = 0.9;
 /** Slowest a chaser creeps (px/s), so a boat lying still is still caught. */
 const CHASE_CREEP = 10;
-/** Every pirate patrolling or chasing goes 15% slower than the figures here (stefanos); rams are exempt. */
+/** Every pirate on patrol goes 15% slower than the figures here (stefanos); rams are exempt. */
 const PIRATE_PACE = 0.85;
 /** Slowest a ram run goes (px/s), so a boat lying dead in the water can still be rammed. */
 const RAM_CREEP = 20;
@@ -505,6 +509,19 @@ const RAM_CHANCE = 0.22;
 const CHASE_FAR = 1.6;
 /** Her speed then, as a share of yours: she still gains nothing on a boat rowing flat out, but never drops out of sight. */
 const CHASE_CATCHUP = 0.97;
+/**
+ * Gunnery (stefanos, Dec 22: too inaccurate; right under her guns she must always hit).
+ * Inside CLOSE_GUNS of her range she lays the gun dead on where you'll be. Further out her
+ * shot scatters, but each broadside at a boat holding its course and speed falls nearer
+ * than the last (RANGE_IN); a real turn or change of speed throws her aim off again.
+ */
+const CLOSE_GUNS = 0.35;
+/** Past this share of her range she only fires a warning: wide, and she doesn't range in. */
+const FAR_GUNS = 0.75;
+const RANGE_IN = 0.55;
+/** A turn this big (rad) or a change of speed this big (share) between broadsides spoils her aim. */
+const AIM_TURN = 0.35;
+const AIM_PACE = 0.3;
 /** An escort ship this close (px) that is fighting a pirate keeps that pirate off you. */
 const FOE_RANGE = 420;
 /** Slowest a pirate goes while she fights an escort (px/s), and how far off her beam she lies. */
@@ -697,6 +714,21 @@ export class SeaLife {
   /** Pirates that have seen you and are after you, still afloat. */
   raiders(): Raider[] {
     return this.sloops.filter((s) => s.sink < 0 && s.chase > 0);
+  }
+
+  /** How far (px) a ball landing at (x, y) is from your hull: 0 on the planks, measured along the keel. */
+  private missBy(host: LifeHost, x: number, y: number): number {
+    const bp = host.pos;
+    const size = host.hullSize?.();
+    if (!size) return Math.hypot(x - bp.x, y - bp.y);
+    const h = host.heading();
+    const fx = Math.sin(h);
+    const fy = -Math.cos(h);
+    const rx = x - bp.x;
+    const ry = y - bp.y;
+    const along = Math.max(0, Math.abs(rx * fx + ry * fy) - size.half);
+    const across = Math.max(0, Math.abs(rx * fy - ry * fx) - size.beam);
+    return Math.hypot(along, across);
   }
 
   /** Fire a broadside from these muzzles (world space) at a target. A steadier crew (`aim` below 1) scatters less. `by`: the escort firing. */
@@ -1013,7 +1045,8 @@ export class SeaLife {
       const far = Math.hypot(s.x - bp.x, s.y - bp.y) > h.range * RANGE_SCALE * CHASE_FAR;
       // Keyed to how fast you are going now, not your best: slowed by a current, a whirlpool or
       // the wind, she slows too, so outside a ram she never outpaces you (stefanos).
-      const chaseSpeed = Math.max(CHASE_CREEP, this.pace * (far ? CHASE_CATCHUP : h.chaseShare ?? CHASE_SHARE));
+      // stefanos (Dec 22): a steady 85% of your pace on every leg; only a ram goes faster than you.
+      const chaseSpeed = Math.max(CHASE_CREEP, this.pace * (far ? CHASE_CATCHUP : CHASE_SHARE));
       // Pass too close and she comes about and follows you for the rest of the crossing.
       const near = Math.hypot(s.x - bp.x, s.y - bp.y);
       if (on && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START * (h.sight ?? 1)) {
@@ -1062,8 +1095,8 @@ export class SeaLife {
         const dx = tx - s.x;
         const dy = ty - s.y;
         const dd = Math.hypot(dx, dy) || 1;
-        // A ram runs at a true 1.05x your pace; only chasing takes the 15% cut (stefanos).
-        const sp = ramming ? Math.max(RAM_CREEP, this.pace * RAM_SHARE) : chaseSpeed * Math.min(1, dd / 60) * PIRATE_PACE;
+        // A ram runs at a true 1.05x your pace; a chase at its share of your pace (patrols take the 15% cut).
+        const sp = ramming ? Math.max(RAM_CREEP, this.pace * RAM_SHARE) : chaseSpeed * Math.min(1, dd / 60);
         const steer = ramming ? 2.2 : 0.7;
         s.vx += ((dx / dd) * sp - s.vx) * (1 - Math.exp(-steer * dt));
         s.vy += ((dy / dd) * sp - s.vy) * (1 - Math.exp(-steer * dt));
@@ -1132,14 +1165,26 @@ export class SeaLife {
         // Slower to reload than before (stefanos: they hit too often).
         s.reload = h.big ? 10 : 8;
         const shots = h.big ? 3 : 1;
-        // The gunner aims where the boat is now: keep rowing and the shot falls astern.
-        const spread = (16 + 22 * (dAt / (h.range * RANGE_SCALE))) * (h.big ? 1.6 : 1);
+        // The gunner leads you: he lays the gun where you'll be if you hold your course and speed.
+        const lead = foe ? { x: foe.vx * FLIGHT, y: foe.vy * FLIGHT } : { x: host.vel.x * FLIGHT, y: host.vel.y * FLIGHT };
+        const reach = dAt / (h.range * RANGE_SCALE);
+        let spread: number;
+        if (foe) spread = (16 + 22 * reach) * (h.big ? 1.6 : 1);
+        else {
+          // Ranging in: held course and speed since her last broadside, and she shoots closer.
+          const pace = Math.hypot(host.vel.x, host.vel.y);
+          const turned = s.aim ? Math.abs(Math.atan2(Math.sin(host.heading() - s.aim.heading), Math.cos(host.heading() - s.aim.heading))) : Infinity;
+          const sped = s.aim ? Math.abs(pace - s.aim.pace) / Math.max(20, s.aim.pace) : Infinity;
+          const held = turned < AIM_TURN && sped < AIM_PACE;
+          const k = held && s.aim ? s.aim.k * RANGE_IN : 1;
+          s.aim = { heading: host.heading(), pace, k };
+          spread = reach < CLOSE_GUNS ? 0 : reach > FAR_GUNS ? 75 + 80 * (reach - FAR_GUNS) : (10 + 46 * (reach - CLOSE_GUNS)) * k * (h.big ? 1.25 : 1);
+        }
         const gx = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
         const side = Math.sign(at.y - s.y) || 1;
         for (let k = 0; k < shots; k++) {
-          // A big escort is easier to lay a gun on: they allow for her speed.
-          const tx = at.x + (foe ? foe.vx * FLIGHT : 0) + gx();
-          const ty = at.y + (foe ? foe.vy * FLIGHT : 0) + gx();
+          const tx = at.x + lead.x + gx();
+          const ty = at.y + lead.y + gx();
           const from = new THREE.Vector3(wx + (k - 1) * 3 * (h.big ? 1 : 0), h.big ? 3 : 1.4, wz + side * (h.big ? 4.5 : 2));
           const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
           m.position.copy(from);
@@ -1175,8 +1220,9 @@ export class SeaLife {
           continue;
         }
         this.plume(tx, sy, tz, 2.2, 1.1);
-        if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT) host.hit('A cannonball smashed into the boat!', 20, true);
-        else if (on && Math.hypot(b.tx - bp.x, b.ty - bp.y) < BALL_HIT * 3) {
+        const miss = this.missBy(host, b.tx, b.ty);
+        if (on && miss < BALL_HIT) host.hit('A cannonball smashed into the boat!', 20, true);
+        else if (on && miss < BALL_HIT * 3) {
           host.shake(0.35);
           audio.sfx('waveHit', { strength: 0.35 });
         }
