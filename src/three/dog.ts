@@ -58,8 +58,12 @@ const mix = (a: THREE.Color, b: THREE.Color, k: number): THREE.Color => tmp.copy
 // ---------------------------------------------------------------- skeleton
 
 /** Bone indices in the skeleton. */
-const B = { torso: 0, chest: 1, neck: 2, head: 3, jaw: 4, legs: 5, tail: 17 } as const;
+const B = { torso: 0, chest: 1, neck: 2, head: 3, jaw: 4, legs: 5, tail: 17, lipL: 26, lipR: 27 } as const;
 const TAIL_SEGS = 9;
+/** The upper lips' corners (head space, x mirrored): they draw back and up in a smile. */
+const LIP_AT: V3 = [0.017, -0.014, 0.11];
+const isTail = (b: number): boolean => b >= B.tail && b < B.tail + TAIL_SEGS;
+const isFace = (b: number): boolean => b === B.head || b === B.jaw || b === B.lipL || b === B.lipR;
 const TAIL_SEG = 0.046;
 /** Where the four legs join the body (torso space): front left, front right, hind left, hind right. */
 const LEG_AT: [number, number, number, boolean][] = [
@@ -148,8 +152,8 @@ function sculpt(): Prim[] {
     B_(h, [0, 0.01, 0.103], [0.033, 0.024, 0.02], 0.016, 0.014),
     // Upper lips: soft flews hanging below the line of the jaw, covering it at the sides,
     // and a full lip under the nose.
-    P(h, [-0.017, -0.014, 0.13], [0.0125, 0.0115, 0.032], 0.012),
-    P(h, [0.017, -0.014, 0.13], [0.0125, 0.0115, 0.032], 0.012),
+    P(B.lipL, [0, 0, 0.02], [0.0125, 0.0115, 0.032], 0.012),
+    P(B.lipR, [0, 0, 0.02], [0.0125, 0.0115, 0.032], 0.012),
     P(h, [0, -0.012, 0.155], [0.018, 0.011, 0.013], 0.012),
     // A big leather nose.
     P(h, [0, 0.016, 0.171], [0.0165, 0.0115, 0.011], 0.008),
@@ -375,7 +379,7 @@ function tongueGeometry(): THREE.BufferGeometry {
     for (const face of [0, 1]) {
       for (let c = 0; c <= cols; c++) {
         const u = (c / cols) * 2 - 1;
-        const groove = (1 - Math.abs(u)) * 0.003;
+        const groove = (1 - Math.abs(u)) * 0.0015;
         const th = (face ? -1 : 1) * 0.008 * Math.pow(1 - u * u, 0.35) - groove * (face ? 0 : 1);
         pos.push(u * w, y + ny * th, z + nz * th);
       }
@@ -430,7 +434,8 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
     else if (b === B.neck) dir.set(0, -1, -0.2);
     else if (b === B.head) dir.set(0, 0.1, -1);
     else if (b === B.jaw) dir.set(0, -0.3, -1);
-    else if (b >= B.tail) dir.set(0, 1, 0);
+    else if (b === B.lipL || b === B.lipR) dir.set(0, 0.1, -1);
+    else if (isTail(b)) dir.set(0, 1, 0);
     else dir.set(0, -1, 0);
     return dir.normalize().transformDirection(boneRoot[b]);
   };
@@ -454,7 +459,7 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       c = mix(c, WHITE, Math.max(bib, throat) * 0.92).clone();
       if (b0 === B.neck) pile = 1.1;
     }
-    if (b0 === B.head || b0 === B.jaw) {
+    if (isFace(b0)) {
       const hq = local(B.head);
       c = COAT.clone();
       // Forehead a touch darker, small dark brow marks over the eyes; white only on top
@@ -483,7 +488,7 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       }
       // The mouth closes to a thin dark line that turns up at the corners.
       const lineY = -0.0235 + 0.12 * Math.max(0, 0.125 - hq.z);
-      const lip = hq.z > 0.1 && b0 === B.head ? smooth(0.0035, 0.001, Math.abs(hq.y - lineY)) * smooth(0.1, 0.112, hq.z) : 0;
+      const lip = hq.z > 0.1 && b0 !== B.jaw ? smooth(0.0035, 0.001, Math.abs(hq.y - lineY)) * smooth(0.1, 0.112, hq.z) : 0;
       c = mix(c, LIP, lip).clone();
       // Soft dark lids round the eyes.
       for (const s2 of [-1, 1]) {
@@ -515,7 +520,7 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       pile = lerp(0.8, 0.4, smooth(ground + 0.1, ground + 0.03, pq.y)) * (1 - pad);
       gl = pad * 0.3;
     }
-    if (b0 >= B.tail) {
+    if (isTail(b0)) {
       const s2 = (b0 - B.tail) / TAIL_SEGS;
       // Darker along the top, paler under (the tail hangs back from the croup, so its
       // top faces back and up); a slight feather under the tip half.
@@ -563,6 +568,7 @@ export class Dog {
   private neck = new THREE.Bone();
   private head = new THREE.Bone();
   private jaw = new THREE.Bone();
+  private lips = [new THREE.Bone(), new THREE.Bone()];
   private tongue = new THREE.Group();
   private eyes: THREE.Object3D[] = [];
   private ears: THREE.Group[] = [];
@@ -660,13 +666,20 @@ export class Dog {
       parent = b;
     }
 
+    // The corners of the upper lips, last so the other bone numbers stay put.
+    this.lips.forEach((b, i) => {
+      b.position.set((i ? 1 : -1) * LIP_AT[0], LIP_AT[1], LIP_AT[2]);
+      this.head.add(b);
+      bones.push(b);
+    });
+
     // Bind pose: standing, mouth a little open, tail low.
     this.torso.position.y = STAND.y;
     this.neck.rotation.x = STAND.neck;
     this.head.rotation.x = STAND.head;
     // Sculpted with the mouth open, so the lips are separate surfaces that can part;
     // at rest the jaw swings up and closes them.
-    this.jaw.rotation.x = 0.32;
+    this.jaw.rotation.x = 0.6;
     for (const leg of this.legs) {
       leg.hip.rotation.x = leg.front ? STAND.fHip : STAND.hHip;
       leg.knee.rotation.x = leg.front ? STAND.fKnee : STAND.hKnee;
@@ -1086,12 +1099,19 @@ export class Dog {
     const happy = moving || this.joy > 0 || Math.sin(t * 0.21) + Math.sin(t * 0.13) > 0.3;
     this.panting = Math.max(0, Math.min(1, this.panting + dt * (happy ? 1.2 : -0.6)));
     const open = this.panting;
-    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : -0.035 + open * (0.5 + pant * 0.06);
+    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : -0.035 + open * (0.62 + pant * 0.06);
+    // A smile: the lip corners draw back and lift as the mouth opens.
+    const grin = this.fetch === 'carry' ? 0.2 : open;
+    this.lips.forEach((b, i) => {
+      const sx = i ? 1 : -1;
+      b.position.set(sx * (LIP_AT[0] + 0.006 * grin), LIP_AT[1] + 0.013 * grin, LIP_AT[2] - 0.018 * grin);
+      b.rotation.set(0.2 * grin, 0, 0);
+    });
     const out = smooth(0.45, 0.9, open);
     this.tongue.visible = this.fetch !== 'carry' && out > 0.02;
     this.tongue.rotation.x = (pant * 0.05 + (moving ? 0.06 : 0)) * out;
-    this.tongue.position.set(0, 0.011 - 0.008 * (1 - out), -0.006 - 0.034 * (1 - out));
-    this.tongue.scale.setScalar(0.7 + 0.12 * out + (moving ? 0.06 : 0.02) * (1 + pant) * out);
+    this.tongue.position.set(0, 0.005 - 0.004 * (1 - out), -0.012 - 0.03 * (1 - out));
+    this.tongue.scale.setScalar(0.72 + 0.12 * out + (moving ? 0.06 : 0.02) * (1 + pant) * out);
 
     // Blinks.
     this.nextBlink -= dt;
