@@ -49,7 +49,7 @@ export interface Whirlpool {
   radius: number; // the rim of the foam; the pull reaches a little past it (see WHIRL_PULL)
   core: number; // capsize radius
   pull: number; // how strong it is overall; WHIRL_PULL says how that changes with distance
-  /** A wandering whirlpool (leg 11 on): its eye swings east and west by `range` px, there and back every `period` s. */
+  /** A wandering whirlpool (leg 10 on): its eye swings east and west by `range` px, there and back every `period` s. */
   wander?: { range: number; period: number; phase?: number };
 }
 
@@ -665,6 +665,15 @@ const PICKUPS_13: Pickup[] = [
 
 // Wandering whirlpools: their gusts blow toward the eye wherever it has got to, so each
 // gust zone is handed the whirlpool itself as its `toward`.
+// Leg 10's drift too (stefanos), less far and more slowly than the later ones.
+const WH10A: Whirlpool = { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 64 } };
+const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 60, phase: Math.PI } };
+const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 66, phase: 1 } };
+const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
+const WH10E: Whirlpool = { kind: 'whirlpool', x: 450, y: 9000, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 62, phase: 2 } };
+const WH10F: Whirlpool = { kind: 'whirlpool', x: 1350, y: 7600, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 56, phase: Math.PI + 2 } };
+const WH10G: Whirlpool = { kind: 'whirlpool', x: 600, y: 5200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 64, phase: 0.5 } };
+const WH10H: Whirlpool = { kind: 'whirlpool', x: 1300, y: 3400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI } };
 const WH11A: Whirlpool = { kind: 'whirlpool', x: 900, y: 24300, radius: 400, core: 18, pull: 315, wander: { range: 480, period: 60 } };
 const WH11B: Whirlpool = { kind: 'whirlpool', x: 900, y: 19000, radius: 400, core: 18, pull: 315, wander: { range: 500, period: 52, phase: Math.PI } };
 const WH11C: Whirlpool = { kind: 'whirlpool', x: 600, y: 13400, radius: 380, core: 17, pull: 310, wander: { range: 320, period: 44 } };
@@ -1257,7 +1266,7 @@ export const LEGS: LegData[] = [
     islandId: 10,
     island: { x: 540, y: 160 },
     from: 'Antillia',
-    brief: 'North-east to Frisland, 6600 fathoms of cold sea: small whirlpools with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, a wild pod of dolphins, great whales under the water, and the great pirate ships.',
+    brief: 'North-east to Frisland, 6600 fathoms of cold sea: drifting whirlpools with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, a wild pod of dolphins, great whales under the water, and the great pirate ships.',
     cold: true,
     // Only the three set-piece rogues (stefanos): the random swells never come as rogues here.
     waves: { height: 3.4, damage: 2, bigShare: 0.78, rogueShare: 0, setShare: 0.35, setSize: [2, 3] },
@@ -1278,24 +1287,24 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 13800, height: 1600, dx: 0.35, dy: 1, strength: 24, bend: { amp: 180, len: 1900, phase: 0.8 } },
       // A pod of great whales cruising under the water in the head current (stefanos): steer round them.
       { kind: 'whalepod', y: 14300, x0: 250, x1: 1550, speed: 22, drift: 220, count: 5 },
-      // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each with the wind blowing into it.
+      // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each drifting east and west with the wind blowing into it.
       // A carrack rows free from just inside the rim, or with a burst from 0.75 of the way out; a great ship with a burst from half.
-      { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 18, pull: 310 },
-      { kind: 'gust', y0: 21600, y1: 22800, every: [2.2, 3.6], strength: 105, toward: { x: 500, y: 22200 } },
-      { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310 },
-      { kind: 'gust', y0: 19800, y1: 21000, every: [2.2, 3.6], strength: 105, toward: { x: 1350, y: 20400 } },
-      { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310 },
-      { kind: 'gust', y0: 17700, y1: 18900, every: [2.2, 3.6], strength: 105, toward: { x: 700, y: 18300 } },
-      { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310 },
-      { kind: 'gust', y0: 15600, y1: 16800, every: [2.2, 3.6], strength: 105, toward: { x: 1250, y: 16200 } },
-      { kind: 'whirlpool', x: 450, y: 9000, radius: 400, core: 18, pull: 310 },
-      { kind: 'gust', y0: 8400, y1: 9600, every: [2.2, 3.6], strength: 105, toward: { x: 450, y: 9000 } },
-      { kind: 'whirlpool', x: 1350, y: 7600, radius: 400, core: 18, pull: 310 },
-      { kind: 'gust', y0: 7000, y1: 8200, every: [2.2, 3.6], strength: 105, toward: { x: 1350, y: 7600 } },
-      { kind: 'whirlpool', x: 600, y: 5200, radius: 400, core: 18, pull: 310 },
-      { kind: 'gust', y0: 4600, y1: 5800, every: [2.2, 3.6], strength: 105, toward: { x: 600, y: 5200 } },
-      { kind: 'whirlpool', x: 1300, y: 3400, radius: 400, core: 18, pull: 310 },
-      { kind: 'gust', y0: 2800, y1: 4000, every: [2.2, 3.6], strength: 105, toward: { x: 1300, y: 3400 } },
+      WH10A,
+      { kind: 'gust', y0: 21600, y1: 22800, every: [2.2, 3.6], strength: 105, toward: WH10A },
+      WH10B,
+      { kind: 'gust', y0: 19800, y1: 21000, every: [2.2, 3.6], strength: 105, toward: WH10B },
+      WH10C,
+      { kind: 'gust', y0: 17700, y1: 18900, every: [2.2, 3.6], strength: 105, toward: WH10C },
+      WH10D,
+      { kind: 'gust', y0: 15600, y1: 16800, every: [2.2, 3.6], strength: 105, toward: WH10D },
+      WH10E,
+      { kind: 'gust', y0: 8400, y1: 9600, every: [2.2, 3.6], strength: 105, toward: WH10E },
+      WH10F,
+      { kind: 'gust', y0: 7000, y1: 8200, every: [2.2, 3.6], strength: 105, toward: WH10F },
+      WH10G,
+      { kind: 'gust', y0: 4600, y1: 5800, every: [2.2, 3.6], strength: 105, toward: WH10G },
+      WH10H,
+      { kind: 'gust', y0: 2800, y1: 4000, every: [2.2, 3.6], strength: 105, toward: WH10H },
       // Three rogue waves in the whole crossing (stefanos): you see each building far off,
       // twice the height of leg 9's, and side-on one stoves in 3 planks.
       { kind: 'wave', triggerY: 19600, from: 'west', speed: 95, strength: 4, far: 1500, planks: 3 },
@@ -1334,7 +1343,7 @@ export const LEGS: LegData[] = [
     ],
     randomWaveEvery: [5.5, 8.5],
   },
-  // Leg 11 (stefanos: harder each leg, and something new each). New: whirlpools that wander
+  // Leg 11 (stefanos: harder each leg, and something new each). Whirlpools that wander far
   // east and west, with the wind still blowing you into them, two of them hidden in the fog
   // round a siren's reef. Swordfish among the ice, and the great pirate ships faster again.
   {
