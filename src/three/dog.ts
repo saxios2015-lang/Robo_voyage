@@ -366,10 +366,10 @@ function tongueGeometry(): THREE.BufferGeometry {
     new THREE.Vector3(0.018, 0.002, 0.07),
     new THREE.Vector3(0.019, -0.002, 0.11),
     new THREE.Vector3(0.019, -0.014, 0.135),
-    new THREE.Vector3(0.018, -0.03, 0.145),
-    new THREE.Vector3(0.016, -0.04, 0.144),
-    new THREE.Vector3(0.012, -0.046, 0.141),
-    new THREE.Vector3(0.005, -0.049, 0.138),
+    new THREE.Vector3(0.018, -0.025, 0.149),
+    new THREE.Vector3(0.018, -0.033, 0.153),
+    new THREE.Vector3(0.018, -0.039, 0.156),
+    new THREE.Vector3(0.018, -0.042, 0.157),
   ];
   const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
   const path: [number, number, number][] = curve.getPoints(22).map((q) => [q.y, q.z, q.x]);
@@ -377,7 +377,10 @@ function tongueGeometry(): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
   for (let r = 0; r < path.length; r++) {
-    const [y, z, w] = path[r];
+    const [y, z, w0] = path[r];
+    // Round the tip: the last stretch narrows along a quarter circle, so no square corners.
+    const t = Math.min(1, Math.max(0, (-0.029 - y) / 0.013));
+    const w = w0 * Math.max(0.05, Math.sqrt(1 - t * t));
     const [y2, z2] = path[Math.min(path.length - 1, r + 1)];
     const [y0, z0] = path[Math.max(0, r - 1)];
     // Normal to the path in the YZ plane (out of the tongue's top).
@@ -1124,7 +1127,7 @@ export class Dog {
     const out = smooth(0.45, 0.9, open);
     this.tongue.visible = this.fetch !== 'carry' && out > 0.02;
     this.tongue.rotation.x = (pant * 0.05 + (moving ? 0.06 : 0)) * out;
-    this.tongue.position.set(0, 0.005 - 0.004 * (1 - out), -0.012 - 0.03 * (1 - out));
+    this.tongue.position.set(0, 0.005 - 0.004 * (1 - out), -0.009 - 0.033 * (1 - out));
     this.tongue.scale.setScalar(0.72 + 0.12 * out + (moving ? 0.06 : 0.02) * (1 + pant) * out);
 
     // Blinks.
