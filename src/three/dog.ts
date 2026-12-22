@@ -273,8 +273,8 @@ const ell = (rx: number, ry: number, rz: number, colour: number | THREE.Color, r
  * inner ear.
  */
 function earGeometry(len: number, wide: number, side: number): THREE.BufferGeometry {
-  const cols = 9;
-  const rows = 16;
+  const cols = 14;
+  const rows = 26;
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
@@ -298,12 +298,13 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
   for (const face of [0, 1]) {
     for (let r = 0; r <= rows; r++) {
       const v = r / rows;
-      const half = wide * 0.5 * (1 - v ** 2.2) ** 0.6 * (0.85 + 0.15 * smooth(0, 0.15, v)) * (1 - 0.2 * v);
+      const tip = v > 0.55 ? Math.sqrt(Math.max(0, 1 - ((v - 0.55) / 0.45) ** 2)) : 1;
+      const half = wide * 0.5 * tip * (0.85 + 0.15 * smooth(0, 0.15, v)) * (1 - 0.15 * v) + 0.0006;
       for (let c = 0; c <= cols; c++) {
         const u = (c / cols) * 2 - 1;
         const cup = -0.01 * u * u * (1 - 0.6 * smooth(0.3, 0.7, v));
         // The leather is thicker toward the base and the middle.
-        const thick = 0.0045 * (1 - 0.5 * v) * (1 - u * u * 0.6) * (face ? 1 : 0);
+        const thick = (face ? 1 : -1) * 0.0032 * (1 - 0.35 * v) * Math.sqrt(Math.max(0, 1 - u * u)) * Math.min(1, tip * 3);
         const q = spine[r].clone().addScaledVector(Wd, u * half).addScaledVector(norm[r], cup + thick);
         pos.push(q.x, q.y, q.z);
         const edge = smooth(0.6, 1, Math.abs(u)) * 0.35 + smooth(0.5, 1, v) * 0.35;
@@ -331,17 +332,18 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
 
 /** Her tongue: broad and thin, curling out over the lower lip and hanging down, with a groove. */
 function tongueGeometry(): THREE.BufferGeometry {
-  const path: [number, number, number][] = [
-    // y, z, half width (jaw space)
-    [0.002, 0.03, 0.015],
-    [0.0, 0.08, 0.018],
-    [-0.002, 0.115, 0.019],
-    [-0.01, 0.135, 0.019],
-    [-0.024, 0.146, 0.018],
-    [-0.038, 0.148, 0.015],
-    [-0.045, 0.145, 0.009],
-    [-0.047, 0.142, 0.003],
+  // One soft curve: along the floor of the mouth, over the lower lip and down.
+  const ctrl = [
+    new THREE.Vector3(0.015, 0.003, 0.02),
+    new THREE.Vector3(0.018, 0.002, 0.07),
+    new THREE.Vector3(0.019, -0.002, 0.11),
+    new THREE.Vector3(0.019, -0.014, 0.135),
+    new THREE.Vector3(0.017, -0.032, 0.145),
+    new THREE.Vector3(0.012, -0.045, 0.143),
+    new THREE.Vector3(0.004, -0.05, 0.138),
   ];
+  const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
+  const path: [number, number, number][] = curve.getPoints(22).map((q) => [q.y, q.z, q.x]);
   const cols = 10;
   const pos: number[] = [];
   const idx: number[] = [];
@@ -359,7 +361,7 @@ function tongueGeometry(): THREE.BufferGeometry {
       for (let c = 0; c <= cols; c++) {
         const u = (c / cols) * 2 - 1;
         const groove = (1 - Math.abs(u)) * 0.002;
-        const th = (face ? -1 : 1) * 0.0035 * Math.sqrt(1 - u * u) - groove * (face ? 0 : 1);
+        const th = (face ? -1 : 1) * 0.0055 * Math.sqrt(1 - u * u) - groove * (face ? 0 : 1);
         pos.push(u * w, y + ny * th, z + nz * th);
       }
     }
@@ -701,11 +703,11 @@ export class Dog {
       this.ears.push(ear);
     }
     // Inside the mouth: dark gums and palate, with the tongue lolling out over the lip.
-    const palate = ell(0.016, 0.006, 0.042, 0x8a4448, 0.6);
-    palate.position.set(0, -0.022, 0.108);
+    const palate = ell(0.015, 0.006, 0.034, 0x8a4448, 0.6);
+    palate.position.set(0, -0.021, 0.1);
     this.head.add(palate);
-    const floor = ell(0.016, 0.005, 0.042, 0x8a4448, 0.6);
-    floor.position.set(0, -0.004, 0.06);
+    const floor = ell(0.015, 0.005, 0.032, 0x8a4448, 0.6);
+    floor.position.set(0, -0.004, 0.034);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
     tongue.scale.setScalar(0.62);
     this.tongue.add(tongue);
@@ -1059,10 +1061,12 @@ export class Dog {
     const happy = moving || this.joy > 0 || Math.sin(t * 0.21) + Math.sin(t * 0.13) > 0.3;
     this.panting = Math.max(0, Math.min(1, this.panting + dt * (happy ? 1.2 : -0.6)));
     const open = this.panting;
-    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : 0.03 + open * (0.08 + pant * 0.04);
-    this.tongue.visible = this.fetch !== 'carry' && open > 0.15;
-    this.tongue.rotation.x = pant * 0.06 + (moving ? 0.08 : 0);
-    this.tongue.scale.set(1, open, (1 + (moving ? 0.12 : 0.04) * (1 + pant)) * open);
+    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : 0.03 + open * (0.15 + pant * 0.04);
+    const out = smooth(0.45, 0.9, open);
+    this.tongue.visible = this.fetch !== 'carry' && out > 0.02;
+    this.tongue.rotation.x = (pant * 0.05 + (moving ? 0.06 : 0)) * out;
+    this.tongue.position.set(0, 0.002 * (1 - out), -0.04 * (1 - out));
+    this.tongue.scale.setScalar(0.85 + 0.15 * out + (moving ? 0.06 : 0.02) * (1 + pant) * out);
 
     // Blinks.
     this.nextBlink -= dt;
