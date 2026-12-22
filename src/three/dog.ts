@@ -19,17 +19,17 @@ export const DOG_NAME = 'Penny';
 // and a play bow, with springy ears, blinking eyes, breathing, panting and wagging.
 // Faces +Z like a Person; the root sits on the ground under her paws.
 
-const COAT = new THREE.Color(0xcf9a62);
-const COAT_DARK = new THREE.Color(0xb0703a);
-const COAT_LIGHT = new THREE.Color(0xe0b884);
+const COAT = new THREE.Color(0xc4824a);
+const COAT_DARK = new THREE.Color(0x9c5a2c);
+const COAT_LIGHT = new THREE.Color(0xd9a26e);
 const CREAM = new THREE.Color(0xecd8b8);
 const WHITE = new THREE.Color(0xf4e9d8);
-const CHIN = new THREE.Color(0x5e4a3e);
+const CHIN = new THREE.Color(0x6e6058);
 const LIP = new THREE.Color(0x2a1d18);
 const NOSE = new THREE.Color(0x1a1513);
 const PAD = new THREE.Color(0x2e2420);
-const EAR = new THREE.Color(0xb27442);
-const EAR_INNER = new THREE.Color(0xc08a62);
+const EAR = new THREE.Color(0xa45e2c);
+const EAR_INNER = new THREE.Color(0xb27a58);
 const TONGUE = 0xd8687a;
 
 const SHELLS = 6;
@@ -75,7 +75,7 @@ const THIGH = 0.198;
 const SHIN = 0.157;
 const NECK_LEN = 0.095;
 const JAW_AT: V3 = [0, -0.014, 0.085];
-const EYE_AT: V3 = [0.031, 0.042, 0.118];
+const EYE_AT: V3 = [0.033, 0.044, 0.112];
 
 /** Joint angles for one pose. Leg angles are relative to the body; `pitch` < 0 lifts the chest. */
 interface Pose {
@@ -129,17 +129,19 @@ function sculpt(): Prim[] {
     P(t, [0, 0.08, 0.16], [0.056, 0.04, 0.065], 0.06),
     // Head: a broad skull and a muzzle of the same length on parallel planes, joined by a
     // moderate stop; cheeks, brows, soft hanging upper lips and a big leather nose.
-    P(h, [0, 0.04, 0.05], [0.056, 0.055, 0.066], 0.035),
-    P(h, [-0.032, 0.014, 0.085], [0.028, 0.03, 0.038], 0.04),
-    P(h, [0.032, 0.014, 0.085], [0.028, 0.03, 0.038], 0.04),
-    P(h, [-0.026, 0.06, 0.1], [0.022, 0.018, 0.022], 0.018),
-    P(h, [0.026, 0.06, 0.1], [0.022, 0.018, 0.022], 0.018),
-    P(h, [0, 0.008, 0.148], [0.03, 0.034, 0.052], 0.03),
-    P(h, [-0.02, -0.012, 0.152], [0.019, 0.024, 0.042], 0.015),
-    P(h, [0.02, -0.012, 0.152], [0.019, 0.024, 0.042], 0.015),
-    P(h, [0, 0.017, 0.194], [0.015, 0.012, 0.0105], 0.012),
+    P(h, [0, 0.036, 0.045], [0.062, 0.05, 0.064], 0.035),
+    P(h, [0, 0.062, 0.035], [0.05, 0.026, 0.05], 0.03),
+    P(h, [-0.03, 0.016, 0.08], [0.023, 0.025, 0.034], 0.04),
+    P(h, [0.03, 0.016, 0.08], [0.023, 0.025, 0.034], 0.04),
+    P(h, [-0.028, 0.058, 0.094], [0.022, 0.016, 0.022], 0.02),
+    P(h, [0.028, 0.058, 0.094], [0.022, 0.016, 0.022], 0.02),
+    C(h, [0, 0.016, 0.1], [0, 0.012, 0.158], 0.029, 0.019, 0.03),
+    P(h, [0, 0.006, 0.124], [0.023, 0.027, 0.036], 0.03),
+    P(h, [-0.015, -0.01, 0.13], [0.014, 0.019, 0.03], 0.015),
+    P(h, [0.015, -0.01, 0.13], [0.014, 0.019, 0.03], 0.015),
+    P(h, [0, 0.014, 0.17], [0.0128, 0.0105, 0.0095], 0.01),
     // Lower jaw (hinged at the cheek, open as she pants).
-    P(j, [0, -0.013, 0.05], [0.027, 0.014, 0.055], 0.012),
+    P(j, [0, -0.012, 0.036], [0.02, 0.012, 0.042], 0.012),
   ];
   // Legs.
   LEG_AT.forEach(([, , , front], i) => {
@@ -178,10 +180,10 @@ function sculpt(): Prim[] {
   }
   // Carved out: the eye sockets, the nostrils and the gap of the open mouth.
   for (const s of [-1, 1]) {
-    out.push(S(h, [s * EYE_AT[0], EYE_AT[1], EYE_AT[2]], [0.0099, 0.0074, 0.0095], 0.004));
-    out.push(S(h, [s * 0.008, 0.012, 0.209], [0.0045, 0.003, 0.004], 0.002));
+    out.push(S(h, [s * EYE_AT[0], EYE_AT[1], EYE_AT[2]], [0.0118, 0.0082, 0.0098], 0.005));
+    out.push(S(h, [s * 0.007, 0.01, 0.181], [0.0045, 0.003, 0.004], 0.002));
   }
-  out.push(S(h, [0, -0.03, 0.142], [0.019, 0.005, 0.055], 0.006));
+  out.push(S(h, [0, -0.027, 0.118], [0.015, 0.004, 0.04], 0.005));
   return out;
 }
 
@@ -276,20 +278,18 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
-  const be = 0.95;
-  const Up = new THREE.Vector3(side * Math.sin(be), Math.cos(be), 0.15).normalize();
-  // The flap faces forward and out, so from the front you see its folded face.
-  const Wd = new THREE.Vector3(-side * 0.4, 0.06, 0.92).normalize();
-  const N = new THREE.Vector3().crossVectors(Up, Wd).normalize();
-  if (N.x * side < 0) N.negate();
-  N.y -= 0.35;
-  N.normalize();
+  // The base lifts up and a little out; the fold hinges across the ear so the top half
+  // drops forward and out, its tip hanging beside the brow.
+  const be = 0.55;
+  const Up = new THREE.Vector3(side * Math.sin(be), Math.cos(be), -0.05).normalize();
+  const Wd = new THREE.Vector3(side * Math.cos(be), -Math.sin(be), 0.25).normalize();
+  const N = new THREE.Vector3(side * 0.55, -0.2, 1).normalize();
   const spine: THREE.Vector3[] = [];
   const norm: THREE.Vector3[] = [];
   const p = new THREE.Vector3();
   for (let r = 0; r <= rows; r++) {
     const v = r / rows;
-    const th = 0.1 + 2.1 * smooth(0.06, 0.32, v);
+    const th = 0.1 + 2.3 * smooth(0.14, 0.45, v);
     const dir = Up.clone().multiplyScalar(Math.cos(th)).addScaledVector(N, Math.sin(th));
     spine.push(p.clone());
     norm.push(Up.clone().multiplyScalar(-Math.sin(th)).addScaledVector(N, Math.cos(th)));
@@ -298,16 +298,16 @@ function earGeometry(len: number, wide: number, side: number): THREE.BufferGeome
   for (const face of [0, 1]) {
     for (let r = 0; r <= rows; r++) {
       const v = r / rows;
-      const half = wide * 0.5 * (1 - v ** 2.6) ** 0.5 * (0.8 + 0.2 * smooth(0, 0.15, v)) * (1 - 0.25 * v);
+      const half = wide * 0.5 * (1 - v ** 2.2) ** 0.6 * (0.85 + 0.15 * smooth(0, 0.15, v)) * (1 - 0.2 * v);
       for (let c = 0; c <= cols; c++) {
         const u = (c / cols) * 2 - 1;
-        const cup = 0.012 * u * u * (1 - smooth(0.2, 0.55, v));
+        const cup = -0.01 * u * u * (1 - 0.6 * smooth(0.3, 0.7, v));
         // The leather is thicker toward the base and the middle.
         const thick = 0.0045 * (1 - 0.5 * v) * (1 - u * u * 0.6) * (face ? 1 : 0);
         const q = spine[r].clone().addScaledVector(Wd, u * half).addScaledVector(norm[r], cup + thick);
         pos.push(q.x, q.y, q.z);
-        const edge = smooth(0.7, 1, Math.abs(u)) * 0.5 + smooth(0.6, 1, v) * 0.3;
-        const cc = face ? mix(EAR_INNER, EAR, 0.3 + edge) : mix(mix(COAT, EAR, smooth(0.1, 0.5, v)).clone(), COAT_DARK.clone().multiplyScalar(0.8), edge);
+        const edge = smooth(0.6, 1, Math.abs(u)) * 0.35 + smooth(0.5, 1, v) * 0.35;
+        const cc = face ? mix(EAR_INNER, EAR, 0.4 + edge) : mix(mix(COAT, EAR, smooth(0.0, 0.4, v)).clone(), COAT_DARK.clone().multiplyScalar(0.75), edge);
         col.push(cc.r, cc.g, cc.b);
       }
     }
@@ -440,25 +440,35 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
     if (b0 === B.head || b0 === B.jaw) {
       const hq = local(B.head);
       c = COAT.clone();
-      // Forehead a touch darker; white over the front of the muzzle and a thin blaze.
-      c = mix(c, COAT_DARK, smooth(0.06, 0.09, hq.y) * smooth(0.11, 0.06, hq.z) * 0.35).clone();
+      // Forehead a touch darker, small dark brow marks over the eyes; white only on top
+      // of the muzzle round the nose, fading back into ginger, and a faint thin stripe.
+      c = mix(c, COAT_DARK, smooth(0.05, 0.08, hq.y) * smooth(0.1, 0.05, hq.z) * 0.3).clone();
       const ax = Math.abs(hq.x);
-      const tipWhite = smooth(0.15, 0.178, hq.z) * smooth(-0.02, 0.01, hq.y);
-      const topWhite = smooth(0.12, 0.155, hq.z) * smooth(0.025, 0.04, hq.y) * smooth(0.03, 0.015, ax);
-      const blaze = smooth(0.09, 0.12, hq.z) * smooth(0.035, 0.05, hq.y) * smooth(0.007, 0.003, ax);
-      c = mix(c, WHITE, Math.max(tipWhite, topWhite, blaze)).clone();
-      // Dusky chin and lower lips, a black lip line along the edges of the mouth.
-      if (b0 === B.jaw) c = mix(mix(COAT, WHITE, 0.3).clone(), CHIN, 0.35 * smooth(0.06, 0.12, local(B.jaw).z)).clone();
-      const lip = hq.z > 0.11 && b0 === B.head ? smooth(-0.022, -0.03, hq.y) : 0;
-      c = mix(c, LIP, lip).clone();
-      // Dark lids round the eyes.
       for (const s2 of [-1, 1]) {
-        const e = Math.hypot(hq.x - s2 * EYE_AT[0], hq.y - EYE_AT[1], hq.z - EYE_AT[2]);
-        c = mix(c, LIP, smooth(0.0185, 0.011, e) * 0.75).clone();
+        const bm = Math.hypot((hq.x - s2 * 0.026) / 1.4, hq.y - 0.062, hq.z - 0.098);
+        c = mix(c, COAT_DARK.clone().multiplyScalar(0.7), smooth(0.011, 0.004, bm) * 0.6).clone();
       }
-      pile = lerp(0.55, 0.15, smooth(0.1, 0.19, hq.z)) * (1 - lip);
+      // Muzzle sides darker and dusky toward the lips, as in her photos.
+      c = mix(c, COAT_DARK, smooth(0.11, 0.15, hq.z) * smooth(0.012, -0.004, hq.y) * 0.5).clone();
+      const topWhite = smooth(0.125, 0.155, hq.z) * smooth(0.004, 0.02, hq.y) * smooth(0.024, 0.01, ax);
+      const blaze = smooth(0.1, 0.13, hq.z) * smooth(0.04, 0.05, hq.y) * smooth(0.004, 0.0015, ax) * 0.45;
+      c = mix(c, WHITE, Math.max(topWhite * 0.9, blaze)).clone();
+      // Grey-white lips and chin.
+      const lipsGrey = smooth(0.1, 0.13, hq.z) * smooth(-0.006, -0.02, hq.y);
+      c = mix(c, mix(CHIN, WHITE, 0.45).clone(), lipsGrey * 0.85).clone();
+      if (b0 === B.jaw) c = mix(mix(COAT, CHIN, 0.4).clone(), mix(CHIN, WHITE, 0.4).clone(), smooth(0.02, 0.07, local(B.jaw).z)).clone();
+      // The mouth closes to a thin dark line that turns up at the corners.
+      const lineY = -0.026 + 0.35 * Math.max(0, 0.118 - hq.z);
+      const lip = hq.z > 0.085 && b0 === B.head ? smooth(0.004, 0.0012, Math.abs(hq.y - lineY)) * smooth(0.085, 0.095, hq.z) : 0;
+      c = mix(c, LIP, lip).clone();
+      // Soft dark lids round the eyes.
+      for (const s2 of [-1, 1]) {
+        const e = Math.hypot((hq.x - s2 * EYE_AT[0]) / 1.25, hq.y - EYE_AT[1], hq.z - EYE_AT[2]);
+        c = mix(c, LIP, smooth(0.017, 0.0095, e) * 0.8).clone();
+      }
+      pile = lerp(0.55, 0.15, smooth(0.09, 0.17, hq.z)) * (1 - lip);
       // The nose: black leather, a little wet.
-      const nose = Math.hypot(hq.x / 0.0192, (hq.y - 0.017) / 0.0152, (hq.z - 0.194) / 0.014);
+      const nose = Math.hypot(hq.x / 0.0165, (hq.y - 0.014) / 0.0135, (hq.z - 0.17) / 0.013);
       if (nose < 1.25) {
         const k = smooth(1.25, 1.0, nose);
         c = mix(c, NOSE, k).clone();
@@ -665,25 +675,25 @@ export class Dog {
 
   private buildFace(): void {
     // Eyes: dark brown, almond-shaped, set forward in their sockets; they blink.
-    const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x4a2810, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04 });
+    const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x24120a, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04 });
     for (const s of [-1, 1]) {
       const eye = new THREE.Group();
       eye.position.set(s * EYE_AT[0], EYE_AT[1], EYE_AT[2] - 0.002);
       eye.rotation.set(0.05, s * 0.32, s * -0.12);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.009, 16, 12), eyeMat);
-      ball.scale.set(1.12, 0.72, 0.8);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0039, 10, 8), toon(0x050302, { roughness: 0.15 }));
-      pupil.position.z = 0.0062;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0108, 16, 12), eyeMat);
+      ball.scale.set(1.18, 0.78, 0.72);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0058, 10, 8), toon(0x050302, { roughness: 0.15 }));
+      pupil.position.z = 0.0058;
       pupil.scale.z = 0.35;
       const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0013, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      glint.position.set(0.0026, 0.0017, 0.0073);
+      glint.position.set(0.003, 0.0022, 0.0078);
       eye.add(ball, pupil, glint);
       this.head.add(eye);
       this.eyes.push(eye);
       // Half-pricked ears set high on the skull; the folded tips bounce on springs.
       const ear = new THREE.Group();
-      ear.position.set(s * 0.042, 0.062, 0.05);
-      const earGeo = earGeometry(0.13, 0.1, s);
+      ear.position.set(s * 0.05, 0.062, 0.03);
+      const earGeo = earGeometry(0.11, 0.082, s);
       const flap = new THREE.Mesh(earGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
       flap.castShadow = true;
       ear.add(flap);
@@ -691,15 +701,15 @@ export class Dog {
       this.ears.push(ear);
     }
     // Inside the mouth: dark gums and palate, with the tongue lolling out over the lip.
-    const palate = ell(0.02, 0.007, 0.05, 0x8a4448, 0.6);
-    palate.position.set(0, -0.024, 0.13);
+    const palate = ell(0.016, 0.006, 0.042, 0x8a4448, 0.6);
+    palate.position.set(0, -0.022, 0.108);
     this.head.add(palate);
-    const floor = ell(0.02, 0.006, 0.05, 0x8a4448, 0.6);
+    const floor = ell(0.016, 0.005, 0.042, 0x8a4448, 0.6);
     floor.position.set(0, -0.004, 0.06);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
     tongue.scale.setScalar(0.62);
     this.tongue.add(tongue);
-    this.mouth.position.set(0, 0.004, 0.1);
+    this.mouth.position.set(0, 0.004, 0.08);
     this.jaw.add(floor, this.tongue, this.mouth);
   }
 
@@ -1046,7 +1056,8 @@ export class Dog {
     // Panting after a run or when she's excited: jaw open, the tongue bouncing out.
     // Standing about, her mouth rests nearly shut.
     const pant = Math.sin(t * pantRate);
-    this.panting = Math.max(0, Math.min(1, this.panting + dt * (moving || this.joy > 0 ? 1.5 : -0.25)));
+    const happy = moving || this.joy > 0 || Math.sin(t * 0.21) + Math.sin(t * 0.13) > 0.3;
+    this.panting = Math.max(0, Math.min(1, this.panting + dt * (happy ? 1.2 : -0.6)));
     const open = this.panting;
     this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : 0.03 + open * (0.08 + pant * 0.04);
     this.tongue.visible = this.fetch !== 'carry' && open > 0.15;
