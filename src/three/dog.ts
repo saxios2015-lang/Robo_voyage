@@ -146,7 +146,9 @@ function sculpt(): Prim[] {
     P(h, [0.011, -0.002, 0.128], [0.0105, 0.0105, 0.032], 0.012),
     P(h, [0, 0.012, 0.169], [0.011, 0.009, 0.009], 0.01),
     // Lower jaw (hinged at the cheek, open as she pants).
-    P(j, [0, -0.011, 0.022], [0.0155, 0.0085, 0.05], 0.02),
+    // Lower jaw follows the upper jaw's outline, a little narrower, with a rounded chin.
+    P(j, [0, -0.011, 0.012], [0.0175, 0.0095, 0.042], 0.02),
+    P(j, [0, -0.01, 0.052], [0.0135, 0.009, 0.02], 0.016),
   ];
   // Legs.
   LEG_AT.forEach(([, , , front], i) => {
@@ -711,10 +713,10 @@ export class Dog {
     }
     // Inside the mouth: dark gums and palate, with the tongue lolling out over the lip.
     const palate = ell(0.011, 0.004, 0.02, 0x8a4448, 0.6);
-    palate.position.set(0, -0.013, 0.115);
+    palate.position.set(0, -0.009, 0.108);
     this.head.add(palate);
     const floor = ell(0.012, 0.004, 0.03, 0x8a4448, 0.6);
-    floor.position.set(0, -0.004, 0.034);
+    floor.position.set(0, -0.008, 0.03);
     const tongue = new THREE.Mesh(tongueGeometry(), new THREE.MeshPhysicalMaterial({ color: TONGUE, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }));
     tongue.scale.setScalar(0.62);
     this.tongue.add(tongue);
@@ -1068,12 +1070,12 @@ export class Dog {
     const happy = moving || this.joy > 0 || Math.sin(t * 0.21) + Math.sin(t * 0.13) > 0.3;
     this.panting = Math.max(0, Math.min(1, this.panting + dt * (happy ? 1.2 : -0.6)));
     const open = this.panting;
-    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : open * (0.36 + pant * 0.05);
+    this.jaw.rotation.x = this.fetch === 'carry' ? 0.12 : -0.035 + open * (0.39 + pant * 0.05);
     const out = smooth(0.45, 0.9, open);
     this.tongue.visible = this.fetch !== 'carry' && out > 0.02;
     this.tongue.rotation.x = (pant * 0.05 + (moving ? 0.06 : 0)) * out;
     this.tongue.position.set(0, 0.002 * (1 - out), -0.04 * (1 - out));
-    this.tongue.scale.setScalar(0.85 + 0.15 * out + (moving ? 0.06 : 0.02) * (1 + pant) * out);
+    this.tongue.scale.setScalar(0.7 + 0.12 * out + (moving ? 0.06 : 0.02) * (1 + pant) * out);
 
     // Blinks.
     this.nextBlink -= dt;
