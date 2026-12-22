@@ -460,8 +460,8 @@ const PICKUPS_1: Pickup[] = [
   { id: 'l1-crate-a', kind: 'crate', x: 520, y: 1880 },
   { id: 'l1-barrel-a', kind: 'barrel', x: 930, y: 1760 },
   { id: 'l1-crate-b', kind: 'crate', x: 760, y: 1620 },
-  { id: 'l1-barrel-b', kind: 'barrel', x: 420, y: 1460 },
-  { id: 'l1-crate-c', kind: 'crate', x: 1010, y: 1330 },
+  { id: 'l1-barrel-b', kind: 'barrel', x: 820, y: 3530 },
+  { id: 'l1-crate-c', kind: 'crate', x: 600, y: 4060 },
   { id: 'l1-bottle', kind: 'bottle', x: 600, y: 1250, map: 'map-1' },
 ];
 
@@ -475,7 +475,7 @@ const PICKUPS_3: Pickup[] = [
 
 const PICKUPS_2: Pickup[] = [
   { id: 'l2-crate-a', kind: 'crate', x: 700, y: 2050 },
-  { id: 'l2-crate-needles', kind: 'crate', x: 1350, y: 5480 },
+  { id: 'l2-crate-needles', kind: 'crate', x: 1350, y: 5230 },
   { id: 'l2-barrel-a', kind: 'barrel', x: 360, y: 1700 },
   { id: 'l2-crate-b', kind: 'crate', x: 880, y: 1520 },
   { id: 'l2-barrel-b', kind: 'barrel', x: 560, y: 1300 },
@@ -658,42 +658,43 @@ export const LEGS: LegData[] = [
   {
     id: 1,
     width: 1400,
-    height: 6200,
-    start: { x: 700, y: 6000 },
+    // 1050 fathoms to the beach (stefanos): short, with something always coming up.
+    height: 4553,
+    start: { x: 700, y: 4353 },
     islandId: 1,
     island: { x: 600, y: 160 },
     squidPass: { y: 1100 },
     fog: { y0: 1180, y1: 1850 },
     pickups: PICKUPS_1,
     from: 'The wreck',
-    wreck: { x: 790, y: 5740 },
+    wreck: { x: 790, y: 4093 },
     hazards: [
       // Rocks strewn across the approach to the island: weave through them to land.
       { kind: 'rocks', rocks: [{ x: 560, y: 360, r: 10 }, { x: 880, y: 350, r: 11 }, { x: 470, y: 440, r: 9 }, { x: 980, y: 460, r: 10 }, { x: 640, y: 520, r: 8 }, { x: 820, y: 560, r: 9 }, { x: 380, y: 600, r: 10 }, { x: 1080, y: 620, r: 9 }, { x: 700, y: 680, r: 11 }, { x: 520, y: 740, r: 9 }, { x: 930, y: 760, r: 10 }, { x: 300, y: 500, r: 8 }, { x: 1150, y: 420, r: 9 }, { x: 760, y: 420, r: 7 }] },
       // 1. A side current: cut across it at an angle.
-      { kind: 'current', y: 4950, height: 220, dx: -1, dy: 0.15, strength: 48 },
+      { kind: 'current', y: 3700, height: 220, dx: -1, dy: 0.15, strength: 48 },
       // Off to the right: a cliff with something glinting at its foot, behind spikes.
-      { kind: 'cliff', x: 1300, y0: 3800, y1: 4750, loot: { id: 'l1-cliff', x: 1284, y: 4330 } },
+      { kind: 'cliff', x: 1300, y0: 3000, y1: 3700, loot: { id: 'l1-cliff', x: 1284, y: 3330 } },
       {
         kind: 'rocks',
         spiky: true,
         rocks: [
-          { x: 1180, y: 4180, r: 9 }, { x: 1235, y: 4230, r: 8 }, { x: 1150, y: 4290, r: 8 },
-          { x: 1210, y: 4370, r: 9 }, { x: 1265, y: 4420, r: 8 }, { x: 1160, y: 4450, r: 9 },
-          { x: 1240, y: 4520, r: 8 }, { x: 1275, y: 4250, r: 7 }, { x: 1120, y: 4370, r: 7 },
+          { x: 1180, y: 3180, r: 9 }, { x: 1235, y: 3230, r: 8 }, { x: 1150, y: 3290, r: 8 },
+          { x: 1210, y: 3370, r: 9 }, { x: 1265, y: 3420, r: 8 }, { x: 1160, y: 3450, r: 9 },
+          { x: 1240, y: 3520, r: 8 }, { x: 1275, y: 3250, r: 7 }, { x: 1120, y: 3370, r: 7 },
         ],
       },
       // 2. The first big wave, alone and in clear view: turn the bow into it.
-      { kind: 'wave', triggerY: 4300, from: 'east', speed: 62 },
+      { kind: 'wave', triggerY: 3350, from: 'east', speed: 62 },
       // 3. A whirlpool on the direct route, ringed by rocks.
-      { kind: 'whirlpool', x: 760, y: 3300, radius: 190, core: 16, pull: 75 },
+      { kind: 'whirlpool', x: 760, y: 2740, radius: 190, core: 16, pull: 75 },
       {
         kind: 'rocks',
         rocks: [
-          { x: 520, y: 3180, r: 11 },
-          { x: 990, y: 3420, r: 12 },
-          { x: 600, y: 3520, r: 9 },
-          { x: 930, y: 3110, r: 10 },
+          { x: 520, y: 2620, r: 11 },
+          { x: 990, y: 2860, r: 12 },
+          { x: 600, y: 2960, r: 9 },
+          { x: 930, y: 2550, r: 10 },
         ],
       },
       // Reefs scattered under the storm: hard to see in the rain, so pick your line early.
@@ -701,12 +702,12 @@ export const LEGS: LegData[] = [
         kind: 'rocks',
         rocks: [
           { x: 180, y: 2420, r: 10 }, { x: 470, y: 2380, r: 11 }, { x: 800, y: 2470, r: 10 }, { x: 1110, y: 2410, r: 9 },
-          { x: 260, y: 2760, r: 9 }, { x: 1080, y: 2800, r: 11 }, { x: 250, y: 3050, r: 10 }, { x: 300, y: 3700, r: 10 },
-          { x: 660, y: 3720, r: 11 }, { x: 1040, y: 3740, r: 10 }, { x: 120, y: 3600, r: 8 },
+          { x: 260, y: 2760, r: 9 }, { x: 1100, y: 2560, r: 11 }, { x: 180, y: 2620, r: 10 }, { x: 300, y: 3040, r: 10 },
+          { x: 660, y: 3060, r: 11 }, { x: 1040, y: 3080, r: 10 }, { x: 120, y: 2940, r: 8 },
         ],
       },
       // A storm cell rolling across the middle of the crossing: wait for it to pass or dodge it.
-      { kind: 'stormcell', x: 150, y: 2900, radius: 990, speed: 9 },
+      { kind: 'stormcell', x: 150, y: 2550, radius: 700, speed: 9 },
       // 4. A current pushing straight back, faster than you row: burst through or go round its west end.
       { kind: 'current', y: 2150, height: 260, dx: 0, dy: 1, strength: 27, x0: 340, x1: 1400 },
       // 5. A last wave from the other side.
@@ -717,14 +718,14 @@ export const LEGS: LegData[] = [
   {
     id: 2,
     width: 1600,
-    height: 7400,
-    start: { x: 800, y: 7200 },
+    height: 6630,
+    start: { x: 800, y: 6430 },
     islandId: 2,
     island: { x: 450, y: 160 },
     squidPass: { y: 1100, attack: true },
     fog: { y0: 1180, y1: 1800 },
     pickups: PICKUPS_2,
-    battle: { x: -60, y: 5700 },
+    battle: { x: -60, y: 5450 },
     from: 'Gull Rock',
     weather: 'storm',
     hazards: [
@@ -732,33 +733,33 @@ export const LEGS: LegData[] = [
       // A reef in two arms funnels you into a channel up to the island.
       { kind: 'rocks', rocks: [{ x: 200, y: 820, r: 12 }, { x: 960, y: 860, r: 11 }, { x: 221, y: 748, r: 11 }, { x: 910, y: 785, r: 10 }, { x: 243, y: 676, r: 10 }, { x: 860, y: 710, r: 9 }, { x: 265, y: 605, r: 12 }, { x: 810, y: 635, r: 11 }, { x: 286, y: 533, r: 11 }, { x: 760, y: 560, r: 10 }, { x: 308, y: 461, r: 10 }, { x: 710, y: 485, r: 9 }, { x: 330, y: 390, r: 12 }, { x: 660, y: 410, r: 11 }] },
       // 1. Off Gull Rock, a current shoves you east.
-      { kind: 'current', y: 6300, height: 250, dx: 1, dy: 0.1, strength: 32, bend: { amp: 160, len: 1500 } },
+      { kind: 'current', y: 5750, height: 250, dx: 1, dy: 0.1, strength: 32, bend: { amp: 160, len: 1500 } },
       // Off to the right: the Needles, tall sea stacks with wreck salvage caught among them.
       {
         kind: 'rocks',
         rocks: [
-          { x: 1300, y: 5300, r: 34 }, { x: 1420, y: 5420, r: 40 }, { x: 1250, y: 5520, r: 28 },
-          { x: 1390, y: 5640, r: 36 }, { x: 1500, y: 5560, r: 26 }, { x: 1180, y: 5380, r: 22 },
+          { x: 1300, y: 5050, r: 34 }, { x: 1420, y: 5170, r: 40 }, { x: 1250, y: 5270, r: 28 },
+          { x: 1390, y: 5390, r: 36 }, { x: 1500, y: 5310, r: 26 }, { x: 1180, y: 5130, r: 22 },
         ],
       },
       // Two pirate sloops work this stretch: one past the Needles, one before the heavy seas.
-      { kind: 'pirate', y: 4800, x0: 200, x1: 1400, speed: 36, range: 320 },
+      { kind: 'pirate', y: 4550, x0: 200, x1: 1400, speed: 36, range: 320 },
       { kind: 'pirate', y: 2000, x0: 250, x1: 1350, speed: 40, range: 340 },
       // 2. The first squid, just off the direct line.
-      { kind: 'squid', x: 860, y: 5600, radius: 110 },
+      { kind: 'squid', x: 860, y: 5350, radius: 110 },
       // 3. A big wave from the west while you steer around it.
-      { kind: 'wave', triggerY: 5200, from: 'west', speed: 70 },
+      { kind: 'wave', triggerY: 4950, from: 'west', speed: 70 },
       // 4. Twin whirlpools with rocks between: thread the gap or go wide.
-      { kind: 'whirlpool', x: 520, y: 4300, radius: 180, core: 16, pull: 80 },
-      { kind: 'whirlpool', x: 1100, y: 4050, radius: 180, core: 16, pull: 80 },
+      { kind: 'whirlpool', x: 520, y: 4050, radius: 180, core: 16, pull: 80 },
+      { kind: 'whirlpool', x: 1100, y: 3800, radius: 180, core: 16, pull: 80 },
       {
         kind: 'rocks',
         rocks: [
-          { x: 800, y: 4380, r: 12 },
-          { x: 760, y: 4020, r: 10 },
-          { x: 880, y: 3900, r: 11 },
-          { x: 300, y: 3950, r: 9 },
-          { x: 1350, y: 4400, r: 10 },
+          { x: 800, y: 4130, r: 12 },
+          { x: 760, y: 3770, r: 10 },
+          { x: 880, y: 3650, r: 11 },
+          { x: 300, y: 3700, r: 9 },
+          { x: 1350, y: 4150, r: 10 },
         ],
       },
       // Heavy seas: a cock-boat barely survives them; a coble or bigger rides them out.
@@ -770,7 +771,7 @@ export const LEGS: LegData[] = [
       // 6. A head current: dig in and row.
       { kind: 'current', y: 2450, height: 300, dx: 0, dy: 1, strength: 30, x0: 0, x1: 1220, bend: { amp: 120, len: 1300, phase: 1.2 } },
       // More rocks (stefanos): the long open run to the island, with a few big ones off to the sides.
-      { kind: 'rocks', rocks: [...rocky(21, 1050, 2400, 14, 12, 30, [...clearOf(PICKUPS_2), { x: 720, y: 3250, r: 120 }]), { x: 220, y: 1700, r: 60 }, { x: 1380, y: 2250, r: 70 }, { x: 1300, y: 4700, r: 55 }, { x: 250, y: 5200, r: 65 }] },
+      { kind: 'rocks', rocks: [...rocky(21, 1050, 2400, 14, 12, 30, [...clearOf(PICKUPS_2), { x: 720, y: 3250, r: 120 }]), { x: 220, y: 1700, r: 60 }, { x: 1380, y: 2250, r: 70 }, { x: 1300, y: 4450, r: 55 }, { x: 250, y: 4950, r: 65 }] },
       // 7. Two last waves from opposite sides.
       { kind: 'wave', triggerY: 1900, from: 'east', speed: 75 },
       { kind: 'wave', triggerY: 1350, from: 'north', speed: 62 },
