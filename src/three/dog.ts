@@ -19,14 +19,17 @@ export const DOG_NAME = 'Penny';
 // and poses blended together: standing, trotting, galloping, sitting, lying down and
 // a play bow. Faces +Z like a Person; the root sits on the ground under her paws.
 
-const COAT = new THREE.Color(0xc98840);
-const COAT_DARK = new THREE.Color(0x9a5524);
-const COAT_LIGHT = new THREE.Color(0xe0ab70);
-const CREAM = new THREE.Color(0xeedcbf);
-const WHITE = new THREE.Color(0xf3ece0);
-const MUZZLE = new THREE.Color(0xdfd6ca);
-const EAR = new THREE.Color(0x8c4a20);
+const COAT = new THREE.Color(0xc98642);
+const COAT_DARK = new THREE.Color(0xa05a26);
+const COAT_LIGHT = new THREE.Color(0xdda66c);
+const CREAM = new THREE.Color(0xecd8b8);
+const WHITE = new THREE.Color(0xf6ead8);
+const MUZZLE = new THREE.Color(0xeee6da);
+const CHIN = new THREE.Color(0x6a5446);
+const EAR = new THREE.Color(0xa45c28);
 const EAR_INNER = new THREE.Color(0xc98a76);
+const HARNESS = 0xd81b6e;
+const TRIM = 0x18161a;
 const NOSE = 0x121010;
 const TONGUE = 0xdf6a78;
 const PAD = 0x2a221e;
@@ -151,7 +154,7 @@ let earMat: THREE.MeshStandardMaterial | null = null;
  */
 function shellMaterial(): THREE.MeshStandardMaterial {
   if (shellMat) return shellMat;
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace(
@@ -167,7 +170,7 @@ function shellMaterial(): THREE.MeshStandardMaterial {
         `#include <begin_vertex>
         vShell = float(gl_InstanceID + 1) / ${SHELLS}.0;
         vFurP = furUv * 300.0;
-        float len = 0.0085 * fur * vShell;
+        float len = 0.0058 * fur * vShell;
         transformed += normalize(objectNormal) * len;
         transformed.y -= len * vShell * 0.45;`,
       );
@@ -190,7 +193,7 @@ function shellMaterial(): THREE.MeshStandardMaterial {
           float thin = 1.0 - vShell / h;
           if (thin <= 0.0 || length(f) > 0.12 + 0.55 * thin) discard;
           float tone = 0.9 + 0.2 * furHash(cell + 7.0);
-          diffuseColor.rgb *= mix(0.62, 1.1, vShell) * tone;
+          diffuseColor.rgb *= mix(0.72, 1.08, vShell) * tone;
         }`,
       );
   };
@@ -218,30 +221,51 @@ const ell = (rx: number, ry: number, rz: number, colour: number | THREE.Color, r
 };
 
 /**
- * A soft folded ear hanging flat against the side of the head: a rounded leaf, widest
- * a little below the fold, bulging outward in the middle with the tip lifting away.
- * Two skins: the coat outside, the paler inner ear facing the head.
+ * Her ears, as in stefanos's photos: half-pricked "rose" ears set high on the skull.
+ * The lower part stands up and a little outward, then the top half folds over
+ * forward and out so the tip hangs down beside the eye. A broad base tapering to a
+ * rounded tip, cupped at the base. Two skins: the coat outside, the paler inner ear.
  */
 function earGeometry(len: number, wide: number, side: number): THREE.BufferGeometry {
   const cols = 9;
-  const rows = 12;
+  const rows = 16;
   const pos: number[] = [];
   const col: number[] = [];
   const fur: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
+  // Frame: the base rises up and out from the top of the skull; the flap folds over
+  // outward and down. The width runs front to back, the front edge turned in a little.
+  const be = 0.7;
+  const Up = new THREE.Vector3(side * Math.sin(be), Math.cos(be), 0.12).normalize();
+  const N = new THREE.Vector3(side * Math.cos(be), -Math.sin(be), 0.1).normalize();
+  const Wd = new THREE.Vector3(-side * 0.25, 0, 0.97).normalize();
+  // The spine: up from the base, folding over forward and out past the crease.
+  const spine: THREE.Vector3[] = [];
+  const norm: THREE.Vector3[] = [];
+  const p = new THREE.Vector3();
+  for (let r = 0; r <= rows; r++) {
+    const v = r / rows;
+    const th = 0.05 + 1.95 * smooth(0.18, 0.5, v);
+    const dir = Up.clone().multiplyScalar(Math.cos(th)).addScaledVector(N, Math.sin(th));
+    spine.push(p.clone());
+    norm.push(Up.clone().multiplyScalar(-Math.sin(th)).addScaledVector(N, Math.cos(th)));
+    p.addScaledVector(dir, len / rows);
+  }
   for (const face of [0, 1]) {
     for (let r = 0; r <= rows; r++) {
       const v = r / rows;
-      const half = wide * 0.5 * Math.sin(Math.PI * (0.12 + 0.88 * v)) ** 0.6 * (1 - 0.25 * v * v);
+      const half = wide * 0.5 * (1 - v ** 2.6) ** 0.5 * (0.8 + 0.2 * smooth(0, 0.15, v)) * (1 - 0.25 * v);
       for (let c = 0; c <= cols; c++) {
         const u = (c / cols) * 2 - 1;
-        const out = 0.012 * (1 - u * u) + v * v * 0.012 - (face ? 0.0035 : 0);
-        pos.push(side * (0.004 + out), -v * len, u * half);
-        const edge = smooth(0.6, 1, Math.abs(u)) * 0.6 + v * 0.25;
-        const cc = face ? mix(EAR_INNER, EAR, 0.35 + edge) : mix(EAR, COAT_DARK.clone().multiplyScalar(0.7), edge);
+        // Cupped near the base, flatter in the folded flap.
+        const cup = 0.014 * u * u * (1 - smooth(0.2, 0.55, v));
+        const q = spine[r].clone().addScaledVector(Wd, u * half).addScaledVector(norm[r], cup + (face ? 0.003 : 0));
+        pos.push(q.x, q.y, q.z);
+        const edge = smooth(0.7, 1, Math.abs(u)) * 0.5 + smooth(0.6, 1, v) * 0.3;
+        const cc = face ? mix(EAR_INNER, EAR, 0.3 + edge) : mix(mix(COAT, EAR, smooth(0.1, 0.5, v)).clone(), COAT_DARK.clone().multiplyScalar(0.75), edge);
         col.push(cc.r, cc.g, cc.b);
-        fur.push(face ? 0 : 0.45);
+        fur.push(face ? 0 : 0.5);
         uv.push(v * len, u * half);
       }
     }
@@ -287,7 +311,7 @@ class Tail {
     const idx: number[] = [];
     for (let r = 0; r < rings; r++) {
       const s = r / (rings - 1);
-      const rad = r === rings - 1 ? 0.004 : lerp(0.036, 0.011, s ** 0.85);
+      const rad = r === rings - 1 ? 0.004 : lerp(0.03, 0.009, s ** 0.8);
       for (let j = 0; j < ring; j++) {
         const a = (j / ring) * Math.PI * 2;
         this.rest.push({ ring: r, ox: Math.cos(a) * rad, oz: Math.sin(a) * rad * 1.05 });
@@ -295,7 +319,7 @@ class Tail {
         // Darker on top, paler under, a lighter flag at the tip.
         const c = mix(mix(COAT, COAT_DARK, Math.max(0, -Math.sin(a)) * 0.5 + 0.15), COAT_LIGHT, smooth(0.75, 1, s) * 0.6);
         col.push(c.r, c.g, c.b);
-        fur.push(1.4 + s * 0.7);
+        fur.push(0.9 + Math.max(0, -Math.sin(a)) * 0.9 * smooth(0.2, 0.7, s));
         uv.push(s * TAIL_LEN, (j / ring) * Math.PI * 2 * rad);
       }
     }
@@ -373,10 +397,10 @@ interface Pose {
   head: number;
   tail: number;
 }
-const STAND: Pose = { y: 0.47, pitch: 0, fHip: 0.02, fKnee: 0.04, hHip: -0.32, hKnee: 0.62, neck: -0.62, head: 0.58, tail: -0.75 };
-const SIT: Pose = { y: 0.37, pitch: -0.6, fHip: 0.62, fKnee: 0, hHip: -0.72, hKnee: 2.0, neck: -0.3, head: 0.72, tail: -1.2 };
-const LIE: Pose = { y: 0.2, pitch: 0.04, fHip: -1.32, fKnee: 0.1, hHip: -1.2, hKnee: 2.55, neck: -0.25, head: 0.5, tail: -1.55 };
-const BOW: Pose = { y: 0.37, pitch: 0.45, fHip: -1.45, fKnee: 0.32, hHip: -0.75, hKnee: 0.62, neck: -0.95, head: 0.95, tail: -0.55 };
+const STAND: Pose = { y: 0.49, pitch: 0, fHip: 0.02, fKnee: 0.04, hHip: -0.32, hKnee: 0.62, neck: -0.62, head: 0.58, tail: -2.3 };
+const SIT: Pose = { y: 0.39, pitch: -0.6, fHip: 0.62, fKnee: 0, hHip: -0.72, hKnee: 2.0, neck: -0.3, head: 0.88, tail: -1.2 };
+const LIE: Pose = { y: 0.205, pitch: 0.04, fHip: -1.32, fKnee: 0.1, hHip: -1.2, hKnee: 2.55, neck: -0.25, head: 0.5, tail: -1.55 };
+const BOW: Pose = { y: 0.38, pitch: 0.45, fHip: -1.45, fKnee: 0.32, hHip: -0.75, hKnee: 0.62, neck: -0.95, head: 0.95, tail: -0.55 };
 
 export class Dog {
   readonly root = new THREE.Group();
@@ -439,7 +463,7 @@ export class Dog {
   /** Seconds of extra delight after a pat. */
   private joy = 0;
 
-  constructor() {
+  constructor(opts: { harness?: boolean } = {}) {
     this.ball = inked(new THREE.SphereGeometry(BALL_R, 16, 12), toon(0xb0662e, { roughness: 0.7 }));
     const seam = new THREE.Mesh(new THREE.TorusGeometry(BALL_R * 1.005, BALL_R * 0.08, 4, 24), toon(0xe8dcc0, { roughness: 0.8 }));
     this.ball.add(seam);
@@ -454,27 +478,31 @@ export class Dog {
     // that falls slightly from the withers to the croup. A white bib down the front of
     // the chest, a cream belly, and a longer coat over the shoulders and rump.
     const body: Station[] = [
-      [0.035, -0.385, 0.05, 0.05],
-      [0.03, -0.345, 0.104, 0.112],
-      [0.025, -0.265, 0.13, 0.142],
-      [0.025, -0.17, 0.128, 0.14],
-      [0.04, -0.07, 0.116, 0.122],
-      [0.025, 0.04, 0.134, 0.156],
-      [0.008, 0.14, 0.142, 0.176],
-      [0.02, 0.23, 0.13, 0.166],
-      [0.05, 0.3, 0.104, 0.136],
-      [0.07, 0.35, 0.055, 0.07],
+      [0.035, -0.385, 0.048, 0.048],
+      [0.03, -0.345, 0.1, 0.11],
+      [0.027, -0.265, 0.124, 0.138],
+      [0.03, -0.17, 0.12, 0.132],
+      [0.045, -0.07, 0.108, 0.114],
+      [0.03, 0.04, 0.126, 0.152],
+      [0.012, 0.14, 0.134, 0.172],
+      [0.022, 0.23, 0.122, 0.16],
+      [0.055, 0.295, 0.104, 0.142],
+      [0.075, 0.345, 0.074, 0.098],
+      [0.085, 0.372, 0.03, 0.04],
     ];
     this.chest.add(
       furred(
         loft(
           body,
           (p, v, _u, side) => {
-            const bib = smooth(0.12, 0.27, p.z) * smooth(0.5, -0.1, v) * smooth(1.0, 0.55, Math.abs(side));
-            const belly = smooth(-0.45, -0.85, v) * smooth(-0.22, -0.05, p.z);
-            return mix(coatShade(v), WHITE, Math.max(bib, belly * 0.85));
+            // A white bib down the chest, and a white patch on the front of her right
+            // shoulder (her left one stays ginger), as in the photos.
+            const bib = smooth(0.22, 0.31, p.z) * smooth(-0.05, -0.4, v) * smooth(0.34, 0.14, Math.abs(side));
+            const patch = side < 0 ? smooth(0.2, 0.27, p.z) * smooth(0.1, -0.35, v) * smooth(0.2, 0.55, -side) * smooth(0.98, 0.8, -side) : 0;
+            const belly = smooth(-0.82, -0.97, v) * smooth(-0.15, 0.0, p.z) * smooth(0.22, 0.12, p.z);
+            return mix(coatShade(v), WHITE, Math.max(bib, patch * 0.95, belly * 0.4));
           },
-          (p, v) => 1 + 0.35 * smooth(0.2, 0.32, p.z) * (v > -0.2 ? 1 : 0.5) + 0.25 * smooth(-0.2, -0.33, p.z) - 0.35 * smooth(-0.5, -0.9, v),
+          (p, v) => 1 + 0.15 * smooth(0.2, 0.32, p.z) * (v > -0.2 ? 1 : 0.5) - 0.3 * smooth(-0.5, -0.9, v),
           36,
           22,
         ),
@@ -486,14 +514,15 @@ export class Dog {
     this.neck.rotation.x = STAND.neck;
     this.torso.add(this.neck);
     const neck: Station[] = [
-      [-0.1, -0.02, 0.09, 0.1],
-      [-0.03, -0.012, 0.096, 0.108],
-      [0.05, 0.0, 0.088, 0.092],
-      [0.14, 0.01, 0.078, 0.08],
-      [0.22, 0.02, 0.07, 0.074],
+      [-0.12, -0.06, 0.08, 0.07],
+      [-0.04, -0.03, 0.088, 0.092],
+      [0.05, 0.0, 0.078, 0.086],
+      [0.14, 0.01, 0.068, 0.076],
+      [0.22, 0.02, 0.064, 0.07],
     ];
     // In neck space the path runs up +Y, so the section's "up" is -Z: v > 0 is the nape.
-    this.neck.add(furred(loft(neck, (_p, v, _u, side) => mix(coatShade(v), WHITE, smooth(0.05, -0.5, v) * smooth(1.0, 0.45, Math.abs(side))), 1.35, 14, 18)));
+    this.neck.add(furred(loft(neck, (_p, v, _u, side) => mix(coatShade(v), WHITE, smooth(-0.2, -0.65, v) * smooth(0.6, 0.3, Math.abs(side))), 1.05, 14, 18)));
+    if (opts.harness) this.buildHarness();
 
     this.buildHead();
     this.buildLegs();
@@ -511,94 +540,140 @@ export class Dog {
   private buildHead(): void {
     this.head.position.set(0, 0.2, 0.012);
     this.head.rotation.x = STAND.head;
-    this.head.scale.setScalar(1.12);
+    this.head.scale.setScalar(1.2);
     this.neck.add(this.head);
-    // A broad Lab skull with a clear stop, a strong muzzle greying white toward the tip
-    // and along the lips, and a touch of darker ginger across the forehead.
+    // Her head from the photos: a flat-topped skull with broad cheeks, a clear stop and
+    // a longish shepherd muzzle. Ginger all over, a white muzzle running up between
+    // the eyes in a thin blaze, and a dusky grey chin and lips.
     const head: Station[] = [
-      [0.04, -0.115, 0.03, 0.03],
-      [0.04, -0.09, 0.08, 0.078],
-      [0.034, -0.04, 0.1, 0.08],
-      [0.026, 0.02, 0.096, 0.078],
-      [0.012, 0.066, 0.078, 0.07],
-      [-0.012, 0.1, 0.064, 0.058],
-      [-0.02, 0.15, 0.06, 0.052],
-      [-0.02, 0.2, 0.052, 0.044],
-      [-0.018, 0.226, 0.038, 0.034],
-      [-0.016, 0.238, 0.016, 0.016],
+      [0.03, -0.11, 0.03, 0.03],
+      [0.034, -0.085, 0.082, 0.072],
+      [0.03, -0.04, 0.1, 0.076],
+      [0.02, 0.015, 0.104, 0.076],
+      [0.002, 0.065, 0.084, 0.068],
+      [-0.016, 0.1, 0.066, 0.058],
+      [-0.022, 0.145, 0.06, 0.053],
+      [-0.024, 0.19, 0.053, 0.047],
+      [-0.022, 0.222, 0.042, 0.037],
+      [-0.02, 0.236, 0.016, 0.016],
     ];
     this.head.add(
       furred(
         loft(
           head,
-          (p, v) => {
-            const grey = smooth(0.11, 0.2, p.z) * (v < 0.3 ? 1 : 0.5) + smooth(0.06, 0.13, p.z) * smooth(-0.15, -0.65, v);
-            const brow = v > 0.45 && p.z < 0.09 ? (v - 0.45) * 0.9 : 0;
-            return mix(mix(COAT, COAT_DARK, brow).clone(), MUZZLE, grey);
+          (p, v, _u, side) => {
+            const as = Math.abs(side);
+            // White over the front of the muzzle, wider toward the nose.
+            const tipWhite = smooth(0.15, 0.2, p.z) * smooth(0.95, 0.6, as) * (v > -0.4 ? 1 : 0);
+            const topWhite = smooth(0.1, 0.17, p.z) * smooth(0.2, 0.55, v) * smooth(0.55, 0.3, as);
+            // The blaze: a thin white line up the bridge to between the eyes.
+            const blaze = smooth(0.0, 0.07, p.z) * smooth(0.35, 0.75, v) * smooth(0.16, 0.06, as);
+            // Dusky chin and lips underneath the muzzle.
+            const dusk = smooth(0.08, 0.15, p.z) * smooth(-0.35, -0.75, v);
+            const brow = v > 0.5 && p.z < 0.06 ? (v - 0.5) * 0.6 : 0;
+            const base = mix(mix(COAT, COAT_DARK, brow).clone(), COAT_LIGHT, smooth(0.08, 0.16, p.z) * 0.35).clone();
+            return mix(mix(base, WHITE, Math.max(tipWhite, topWhite, blaze)).clone(), CHIN, dusk * 0.8);
           },
-          (p) => lerp(0.75, 0.22, smooth(-0.02, 0.15, p.z)),
-          30,
-          20,
+          (p) => lerp(0.6, 0.18, smooth(-0.02, 0.15, p.z)),
+          32,
+          22,
         ),
       ),
     );
-    // Flews: the soft upper lips drape over the jaw and turn up at the corners in a smile.
+    // Flews: the soft upper lips over the jaw, white with a dark lip line, turned up
+    // at the corners in a smile.
     for (const s of [-1, 1]) {
-      const lip = ell(0.02, 0.02, 0.062, MUZZLE, 0.75);
-      lip.position.set(s * 0.03, -0.044, 0.155);
+      const lip = ell(0.02, 0.018, 0.06, mix(MUZZLE, CHIN, 0.25).clone(), 0.75);
+      lip.position.set(s * 0.03, -0.05, 0.158);
       lip.rotation.set(-0.12, s * 0.1, 0);
       this.head.add(lip);
     }
     // A big, wet black nose with nostrils.
-    const nose = ell(0.034, 0.025, 0.022, NOSE, 0.22);
-    nose.position.set(0, -0.004, 0.238);
+    const nose = ell(0.032, 0.024, 0.022, NOSE, 0.22);
+    nose.position.set(0, -0.006, 0.236);
     this.head.add(nose);
     for (const s of [-1, 1]) {
       const nostril = ell(0.008, 0.005, 0.004, 0x000000, 0.6);
-      nostril.position.set(s * 0.013, -0.01, 0.258);
+      nostril.position.set(s * 0.013, -0.012, 0.255);
       this.head.add(nostril);
     }
-    const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x3b220f, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
+    const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x3a200c, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
     for (const s of [-1, 1]) {
-      // Warm brown eyes, set forward, with dark rims; they blink.
+      // Dark brown almond eyes, set forward, with dark lids; they blink.
       const eye = new THREE.Group();
-      eye.position.set(s * 0.064, 0.03, 0.086);
-      eye.rotation.y = s * 0.42;
-      const ball = inked(new THREE.SphereGeometry(0.021, 16, 12), eyeMat);
-      ball.scale.set(1, 0.9, 0.62);
+      eye.position.set(s * 0.058, 0.03, 0.082);
+      eye.rotation.set(0, s * 0.36, s * -0.18);
+      const ball = inked(new THREE.SphereGeometry(0.02, 16, 12), eyeMat);
+      ball.scale.set(1.12, 0.74, 0.6);
       const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), toon(0x050302, { roughness: 0.2 }));
       pupil.position.z = 0.009;
       pupil.scale.z = 0.4;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.0185, 0.0035, 6, 20), toon(0x2a1a10, { roughness: 0.6 }));
-      rim.scale.set(1, 0.88, 1);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.0195, 0.0038, 6, 20), toon(0x1c120c, { roughness: 0.6 }));
+      rim.scale.set(1.12, 0.72, 1);
       rim.position.z = 0.002;
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      glint.position.set(0.006, 0.006, 0.012);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0034, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      glint.position.set(0.006, 0.004, 0.012);
       eye.add(ball, pupil, rim, glint);
       this.head.add(eye);
       this.eyes.push(eye);
-      // Folded ears hang from the top corners of the skull and swing on springs.
+      // Half-pricked ears set high on the skull; the folded tips bounce on springs.
       const ear = new THREE.Group();
-      ear.position.set(s * 0.09, 0.05, -0.03);
-      const earGeo = earGeometry(0.15, 0.115, s);
-      const flap = new THREE.Mesh(earGeo, earMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
+      ear.position.set(s * 0.07, 0.085, -0.04);
+      const earGeo = earGeometry(0.15, 0.13, s);
+      const flap = new THREE.Mesh(earGeo, earMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
       flap.castShadow = true;
       const earFur = new THREE.InstancedMesh(earGeo, shellMaterial(), SHELLS);
       ear.add(flap, earFur);
       this.head.add(ear);
       this.ears.push(ear);
     }
-    // Open, smiling mouth: a pale lower jaw and a pink tongue lolling out.
-    this.jaw.position.set(0, -0.058, 0.08);
-    const chin = ell(0.034, 0.016, 0.075, mix(MUZZLE, COAT, 0.25).clone());
-    chin.position.set(0, -0.002, 0.06);
-    const mouth = ell(0.036, 0.012, 0.07, 0x5a2a2c, 0.6); // the dark inside of the mouth
-    mouth.position.set(0, 0.012, 0.07);
+    // Open, smiling mouth: a dusky lower jaw and a pink tongue lolling out.
+    this.jaw.position.set(0, -0.062, 0.088);
+    const chin = ell(0.032, 0.015, 0.08, mix(CHIN, MUZZLE, 0.35).clone());
+    chin.position.set(0, -0.002, 0.066);
+    const mouth = ell(0.034, 0.012, 0.074, 0x5a2a2c, 0.6); // the dark inside of the mouth
+    mouth.position.set(0, 0.012, 0.074);
     this.tongue = ell(0.031, 0.009, 0.06, TONGUE, 0.3);
     this.tongue.position.set(0.004, 0.014, 0.105);
     this.mouth.position.set(0, 0.014, 0.125);
     this.jaw.add(chin, mouth, this.tongue, this.mouth);
     this.head.add(this.jaw);
+  }
+
+  /**
+   * Her pink harness with black trim, as in every photo: a padded pink plate down her
+   * chest, a black strap round her neck and a black girth strap behind her front legs,
+   * with a steel ring at the front.
+   */
+  private buildHarness(): void {
+    const pink = toon(HARNESS, { roughness: 0.75 });
+    const black = toon(TRIM, { roughness: 0.6 });
+    // Girth strap round the ribs, just behind the elbows.
+    const girth = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 8, 36), black);
+    girth.scale.set(0.135, 0.172, 0.14);
+    girth.rotation.set(0.12, 0, 0);
+    girth.position.set(0, 0.012, 0.115);
+    this.chest.add(girth);
+    // Neck strap at the base of the neck.
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 8, 30), black);
+    collar.scale.set(0.098, 0.11, 0.12);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, -0.06, -0.012);
+    this.neck.add(collar);
+    // The padded chest plate with its black edging, and the ring.
+    const plate = new THREE.Group();
+    plate.position.set(0, -0.045, 0.27);
+    plate.rotation.x = 0.75;
+    this.chest.add(plate);
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pink);
+    pad.scale.set(0.075, 0.11, 0.05);
+    const edge = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), black);
+    edge.scale.set(0.083, 0.118, 0.045);
+    edge.position.z = -0.004;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0035, 6, 16), toon(0xc8ccd0, { roughness: 0.3, metalness: 0.9 }));
+    ring.position.set(0, 0.05, 0.05);
+    plate.add(edge, pad, ring);
+    for (const m of [girth, collar, pad, edge]) m.castShadow = true;
   }
 
   private buildLegs(): void {
@@ -614,20 +689,20 @@ export class Dog {
       const side = Math.sign(x);
       const hip = new THREE.Group();
       hip.position.set(x, y, z);
-      const U = front ? 0.21 : 0.215;
+      const U = front ? 0.222 : 0.226;
       const upper: Station[] = front
-        ? [[0.1, 0.0, 0.03, 0.04], [0.02, 0.0, 0.054, 0.08], [-0.07, 0.006, 0.047, 0.06], [-0.15, 0.0, 0.035, 0.042], [-U - 0.03, 0.0, 0.026, 0.028]]
-        : [[0.11, -0.01, 0.03, 0.05], [0.03, -0.01, 0.062, 0.105], [-0.06, 0.0, 0.058, 0.09], [-0.15, 0.012, 0.04, 0.05], [-U - 0.03, 0.015, 0.026, 0.028]];
+        ? [[0.1, 0.0, 0.034, 0.044], [0.02, 0.0, 0.058, 0.084], [-0.07, 0.006, 0.05, 0.064], [-0.15, 0.0, 0.039, 0.046], [-U - 0.03, 0.0, 0.031, 0.033]]
+        : [[0.11, -0.01, 0.034, 0.054], [0.03, -0.01, 0.066, 0.11], [-0.06, 0.0, 0.062, 0.094], [-0.15, 0.012, 0.044, 0.054], [-U - 0.03, 0.015, 0.031, 0.033]];
       hip.add(furred(loft(upper, (_p, v, u) => mix(coatShade(v * 0.6).clone(), COAT_LIGHT, u * 0.35), (_p, _v, u) => lerp(1.2, 0.6, u), 16, 14)));
       const knee = new THREE.Group();
       knee.position.set(0, -U, front ? 0 : 0.015);
-      const L = front ? 0.2 : 0.22;
-      const lower: Station[] = [[0.045, 0, 0.026, 0.028], [0.0, 0, 0.031, 0.034], [-0.08, front ? 0.004 : -0.006, 0.026, 0.03], [-L + 0.01, 0.006, 0.026, 0.027], [-L, 0.006, 0.022, 0.022]];
-      knee.add(furred(loft(lower, (_p, _v, u) => mix(COAT, COAT_LIGHT, 0.35 + u * 0.4), 0.55, 12, 12)));
+      const L = front ? 0.21 : 0.232;
+      const lower: Station[] = [[0.045, 0, 0.031, 0.033], [0.0, 0, 0.036, 0.039], [-0.08, front ? 0.004 : -0.006, 0.03, 0.034], [-L + 0.01, 0.006, 0.029, 0.03], [-L, 0.006, 0.025, 0.025]];
+      knee.add(furred(loft(lower, (_p, _v, u) => mix(mix(COAT, COAT_LIGHT, 0.3 + u * 0.3).clone(), WHITE, smooth(0.8, 1, u)), 0.45, 12, 12)));
       // The paw: a pad and four toes with dark nails, pale like her toes in the photo.
       const paw = new THREE.Group();
       paw.position.set(0, -L, 0.004);
-      const toeCol = front ? mix(COAT_LIGHT, CREAM, 0.5).clone() : CREAM.clone();
+      const toeCol = WHITE.clone();
       const pawBase = ell(0.034, 0.022, 0.04, toeCol);
       pawBase.position.set(0, -0.006, 0.012);
       paw.add(pawBase);
@@ -1018,7 +1093,8 @@ export class Dog {
       s.a += s.v * h;
       s.bv += ((targetBack - s.b) * 110 - s.bv * 8 + (moving ? Math.sin(g * 2) * 6 * stride : 0)) * h;
       s.b += s.bv * h;
-      ear.rotation.set(s.b, 0, sgn * s.a);
+      // Half-pricked ears: the base stands firm, so the swing is a smaller bob than a hound's.
+      ear.rotation.set(s.b * 0.4, 0, sgn * (s.a - 0.2) * 0.5);
     });
 
     // The tail: always wagging, harder when she's on the move or excited. Lying down it
@@ -1029,7 +1105,8 @@ export class Dog {
     this.wagPhase += dt * wagRate;
     const wagAmp = (0.5 + this.hop * 0.3 + wb * 0.2 + (this.joy > 0 ? 0.2 : 0)) * (moving ? 0.8 : 1);
     const ph = this.wagPhase;
-    this.tail.bend(pose('tail') - (moving ? 0.15 * gallop : 0), -0.06 + wl * 0.04, (i) => Math.sin(ph - i * 0.5) * wagAmp * (i === 0 ? 1 : 0.22 + i * 0.015));
+    // Standing she carries it low with the tip curving up; sitting or lying it trails out.
+    this.tail.bend(pose('tail') + (moving ? 0.3 - 0.15 * gallop : 0), lerp(0.06, -0.06, Math.max(ws, wl)) + wl * 0.04, (i) => Math.sin(ph - i * 0.5) * wagAmp * (i === 0 ? 1 : 0.22 + i * 0.015));
     // The whole rear sways a little with each wag (a happy wiggle).
     this.torso.rotation.y = -Math.sin(ph) * (0.04 + wb * 0.04) * (1 - wl * 0.6);
     this.torso.rotation.z = Math.sin(ph) * 0.015 * (1 - wl);
