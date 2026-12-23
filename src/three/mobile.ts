@@ -69,6 +69,7 @@ html.touch .prompt kbd { display: none; }
 .tbtn { position: absolute; display: none; align-items: center; justify-content: center; width: 58px; height: 58px; border-radius: 50%; background: rgba(12,20,30,0.38); border: 1px solid rgba(255,255,255,0.3); color: #f3f1ea; font: 600 10px "Segoe UI", "Helvetica Neue", Arial, sans-serif; letter-spacing: 1px; text-transform: uppercase; text-align: center; line-height: 1.2; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .tbtn.press { background: rgba(255,255,255,0.25); }
 html.touch .tbtn { display: flex; }
+html.touch .tbtn.idle { display: none; }
 #hud .tbtn.fishb { left: calc(27px + env(safe-area-inset-left)); bottom: calc(114px + env(safe-area-inset-bottom)); width: 64px; height: 64px; }
 #hud .tbtn.throwb { left: calc(33px + env(safe-area-inset-left)); bottom: calc(190px + env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 9px; }
 #hud .tbtn.logb, .isle-hud .tbtn.logb { right: calc(14px + env(safe-area-inset-right)); top: calc(250px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 10px; }
@@ -100,6 +101,8 @@ html.compact #hud .sail-t { font-size: 10px; }
 .isle-hud .tbtn.ballb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); background: rgba(176,102,46,0.8); }
 .isle-hud .tbtn.treatb { left: calc(14px + env(safe-area-inset-left)); bottom: calc(154px + env(safe-area-inset-bottom)); background: rgba(150,80,40,0.8); }
 #hud .tbtn.treatb { right: calc(14px + env(safe-area-inset-right)); top: calc(350px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 9px; background: rgba(150,80,40,0.8); }
+/* No crew yet, so no CREW button: TREAT takes its place. */
+#hud .tbtn.crewb.idle ~ .treatb { top: calc(300px + env(safe-area-inset-top)); }
 .isle-hud .tbtn.menub { right: calc(14px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
 .fish .tbtn { width: 62px; height: 62px; right: 10px; bottom: 10px; z-index: 2; }
 .fish .tbtn.closeb { width: 30px; height: 30px; top: 6px; right: 6px; bottom: auto; font-size: 14px; letter-spacing: 0; }
@@ -127,6 +130,7 @@ html.touch .fish .title { padding: 0 36px; }
   html.compact .isle-hud .tbtn.ballb { left: calc(84px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
   html.compact .isle-hud .tbtn.treatb { left: calc(154px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
   html.compact #hud:not(.cave-hud) .tbtn.treatb { left: calc(106px + env(safe-area-inset-left)); right: auto; top: calc(196px + env(safe-area-inset-top)); width: 42px; height: 42px; }
+  html.compact #hud:not(.cave-hud) .tbtn.crewb.idle ~ .treatb { left: calc(58px + env(safe-area-inset-left)); top: calc(196px + env(safe-area-inset-top)); }
   html.compact .isle-hud .tbtn.crewb { top: auto; bottom: calc(134px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
   /* Messages wrap between the gauges and the chart instead of running under them. */
   html.compact #hud .banner { left: calc(50% + 26px); width: calc(100vw - 340px); font-size: 20px; }
@@ -170,6 +174,7 @@ export function installMobile(): void {
 export function keyButton(code: string, label: string, cls: string): HTMLDivElement {
   const el = document.createElement('div');
   el.className = `tbtn ${cls}`;
+  el.dataset.key = code;
   el.innerHTML = label;
   let down = false;
   const key = (type: 'keydown' | 'keyup') => window.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
