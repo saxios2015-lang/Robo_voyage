@@ -36,6 +36,8 @@ export interface SeaSpot {
 export interface SaveData {
   /** Last island reached; 0 means still at the starting harbour. */
   islandReached: number;
+  /** The island you were last ashore on: Continue puts you back there. Absent = islandReached. */
+  ashore?: number;
   coin: number;
   dug: string[];
   capsizes: number;

@@ -49,6 +49,9 @@ import { ISLE_TILE, S, adrift, cliffWall, gorgeWalls, cloudLayer, clouds, flotsa
 // The simulation runs in the 2D map units the leg data is written in (px, y grows south);
 // the renderer maps them to the 3D world with S.
 
+/** The island to carry on from: the last one you were ashore on. 0 before the first landfall. */
+const lastAshore = (s: SaveData) => Math.min(s.ashore ?? s.islandReached, s.islandReached);
+
 type State = 'title' | 'sailing' | 'capsized' | 'landing' | 'arrived';
 
 // Tuning in map units. The spec's dinghy "rowed well" is speed 1.0.
@@ -354,6 +357,7 @@ class Game {
       fishOut: (id) => this.fishAround(id),
       title: () => this.toTitle(),
       quest: () => this.startQuest(),
+      log: () => this.openLog(),
       trip: (id) => this.startTrip(id),
     });
     window.addEventListener('resize', () => {
@@ -610,7 +614,7 @@ class Game {
       if (e.repeat) return;
       // L opens the captain's log, at sea or ashore.
       if (e.code === 'KeyL' && this.state !== 'title' && !journalOpen() && !rosterOpen()) {
-        openJournal(loadSave() ?? this.save);
+        this.openLog();
         return;
       }
       // C opens the crew roster, at sea or ashore.
@@ -681,7 +685,7 @@ class Game {
   private drawTitle(): void {
     this.overlay?.remove();
     this.save = loadSave() ?? freshSave();
-    const reached = ISLANDS.find((i) => i.id === this.save.islandReached);
+    const reached = ISLANDS.find((i) => i.id === lastAshore(this.save));
     const sea = this.save.sea;
     const bound = sea && ISLANDS.find((i) => i.id === LEGS.find((l) => l.id === sea.leg)?.islandId);
     const go = bound ? 'Continue at sea' : reached ? `Continue at ${reached.name}` : 'Take up the oars';
@@ -706,7 +710,7 @@ class Game {
       // Read again: a newer save may just have come down from another device.
       const now = loadSave();
       if (now?.sea && this.resumeAtSea(now.sea)) return;
-      const at = now?.islandReached ?? 0;
+      const at = now ? lastAshore(now) : 0;
       if (at) this.enterIsland(at, false);
       else this.startSailing();
     });
@@ -2085,7 +2089,30 @@ class Game {
       for (const e of this.save.escorts ?? []) delete e.hull;
       writeSave(this.save);
     }
+    if (this.save.ashore !== id) {
+      this.save.ashore = id;
+      writeSave(this.save);
+    }
     this.isleMode.enter(id, arrived, undefined, outing);
+  }
+
+  /** The captain's log, with its map. Fast travel is only from land, so it is never a way out of danger at sea. */
+  private openLog(): void {
+    const ashore = this.mode === 'island';
+    openJournal(loadSave() ?? this.save, {
+      here: ashore ? this.isleMode.islandId : null,
+      blocked: ashore ? (this.isleMode.busy ? 'Finish what you are doing first, then you can sail.' : null) : 'You can sail to these islands from the map once you are ashore.',
+      go: (id) => this.fastTravel(id),
+    });
+  }
+
+  /** Straight to an island already reached (stefanos). Not a crossing: no wages, no danger, provisions keep. */
+  private fastTravel(id: number): void {
+    if (this.mode !== 'island' || this.isleMode.busy || id > (loadSave() ?? this.save).islandReached) return;
+    this.isleMode.leave();
+    this.enterIsland(id, true, true);
+    this.isleMode.announce(`You sailed to ${ISLANDS.find((i) => i.id === id)!.name}`);
+    audio.sfx('arrive');
   }
 
   private sailFromIsland(legId: number): void {
@@ -2259,7 +2286,7 @@ class Game {
         back: cave ? 'Back to the cave' : 'Back to the oars',
         keeps: cave ? 'Puts you in your boat at the cave mouth. The fight in here starts over.' : 'Keeps your place on the water, your boat and your catch.',
         save: () => this.saveAtSea(),
-        log: () => openJournal(loadSave() ?? this.save),
+        log: () => this.openLog(),
         exit: () => this.toTitle(),
       }),
       onClose: () => (this.menu = null),
