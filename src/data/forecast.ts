@@ -65,7 +65,8 @@ export function forecast(leg: LegData, omens: Omens): string {
   const pirates = h.filter((x) => x.kind === 'pirate');
   if (pirates.length) {
     const ships = pirates.reduce((n, p) => n + (p.kind === 'pirate' ? (p.count ?? 1) : 0), 0);
-    lines.push(`${ships} pirate sail${ships > 1 ? 's' : ''} hunt those waters${pirates.some((p) => p.kind === 'pirate' && p.big) ? ', and one is a great warship' : ''}. Once they've seen you they don't let go.`);
+    const great = pirates.reduce((n, p) => n + (p.kind === 'pirate' && p.big ? (p.count ?? 1) : 0), 0);
+    lines.push(`${ships} pirate sail${ships > 1 ? 's' : ''} hunt those waters${great ? `, and ${great > 1 ? `${great} are great warships` : 'one is a great warship'}` : ''}. Once they've seen you they don't let go.`);
   }
   if (leg.fog) lines.push('A fog bank lies across the middle. Steer by the gulls and the surf.');
   if (has('ice')) lines.push(h.some((x) => x.kind === 'ice' && x.glacier) ? 'Moving glaciers, mountains of ice. They close the gaps.' : 'Ice adrift. It\'s harder than rock.');

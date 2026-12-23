@@ -958,7 +958,7 @@ export const LEGS: LegData[] = [
     islandId: 5,
     island: { x: 640, y: 160 },
     from: 'Skerry Holm',
-    brief: 'South to the burning isle: boiling vents, a volcano that throws rock, and pirates working the ash.',
+    brief: 'South to the burning isle: boiling vents, a volcano that throws rock, and pirate sloops and two great pirate ships working the ash.',
     ash: true,
     // A modest step up from leg 4 (stefanos): bigger, more frequent swells.
     waves: { height: 2.9, damage: 2, bigShare: 0.68 },
@@ -975,6 +975,8 @@ export const LEGS: LegData[] = [
       { kind: 'rocks', rocks: [...rocky(51, 7900, 9300, 14, 13, 30, clearOf(PICKUPS_5), 150, 1650), { x: 300, y: 8700, r: 70 }, { x: 1500, y: 8000, r: 85 }, { x: 1550, y: 3300, r: 70 }] },
       // 2. The first pirate sloop works the open water.
       { kind: 'pirate', y: 8400, x0: 200, x1: 1600, speed: 40, range: 340 },
+      // Behind her, the first great pirate ship (stefanos: this level was too easy).
+      { kind: 'pirate', y: 7600, x0: 300, x1: 1500, speed: 60, range: 540, big: true },
       // 3. The first vents: the sea bubbles, then blows steam. Watch for the boil.
       { kind: 'vent', radius: 85, every: [5, 9], vents: [{ x: 420, y: 7750 }, { x: 900, y: 7600, r: 110 }, { x: 1350, y: 7800 }, { x: 650, y: 7300 }, { x: 1150, y: 7200, r: 95 }, { x: 260, y: 7150 }] },
       { kind: 'sharks', x: 1450, y: 7350, radius: 340, count: 4 },
@@ -985,6 +987,8 @@ export const LEGS: LegData[] = [
       { kind: 'rocks', rocks: [{ x: 60, y: 5986, r: 13 }, { x: 117, y: 6004, r: 20 }, { x: 175, y: 5959, r: 18 }, { x: 233, y: 5978, r: 16 }, { x: 291, y: 5933, r: 14 }, { x: 349, y: 5952, r: 21 }, { x: 523, y: 5881, r: 15 }, { x: 581, y: 5900, r: 13 }, { x: 639, y: 5854, r: 20 }, { x: 697, y: 5873, r: 18 }, { x: 755, y: 5828, r: 16 }, { x: 813, y: 5847, r: 14 }, { x: 871, y: 5802, r: 21 }, { x: 1044, y: 5795, r: 15 }, { x: 1102, y: 5750, r: 13 }, { x: 1160, y: 5769, r: 20 }, { x: 1218, y: 5723, r: 18 }, { x: 1276, y: 5742, r: 16 }, { x: 1334, y: 5697, r: 14 }, { x: 1392, y: 5716, r: 21 }, { x: 1566, y: 5645, r: 15 }, { x: 1624, y: 5664, r: 13 }, { x: 1682, y: 5619, r: 20 }, { x: 1740, y: 5638, r: 18 }] },
       // 5. The second sloop, beyond the causeway.
       { kind: 'pirate', y: 5050, x0: 250, x1: 1550, speed: 44, range: 360 },
+      // And the second great ship, met in clear water before the fog.
+      { kind: 'pirate', y: 5200, x0: 300, x1: 1500, speed: 60, range: 540, big: true },
       { kind: 'whirlpool', x: 1250, y: 4500, radius: 200, core: 16, pull: 84 },
       // 6. Vents in the fog: you hear the boil before you see it.
       { kind: 'vent', radius: 90, every: [4.5, 8], vents: [{ x: 500, y: 4550 }, { x: 820, y: 4250 }, { x: 380, y: 4000 }, { x: 980, y: 3950, r: 110 }] },
@@ -1008,7 +1012,7 @@ export const LEGS: LegData[] = [
     islandId: 6,
     island: { x: 540, y: 160 },
     from: 'Brimstone Isle',
-    brief: 'North to Gale Head: squalls that throw you onto the rocks, waterspouts, and pirates hunting in packs.',
+    brief: 'North to Gale Head: squalls that throw you onto the rocks, waterspouts, and pirates hunting in packs, with two great ships among them.',
     // Another modest step up from leg 5 in swell size and frequency.
     waves: { height: 3.1, damage: 2, bigShare: 0.72 },
     randomStorms: true,
@@ -1024,6 +1028,8 @@ export const LEGS: LegData[] = [
       { kind: 'wave', triggerY: 9650, from: 'east', speed: 72 },
       // 2. The first pirate pack: three sloops on one beat, and they hunt together.
       { kind: 'pirate', y: 9000, x0: 150, x1: 1650, speed: 42, range: 440, count: 3 },
+      // A great pirate ship sails with them (stefanos: this level was too easy).
+      { kind: 'pirate', y: 8700, x0: 300, x1: 1500, speed: 60, range: 700, big: true },
       // 3. Two waterspouts wander across the way.
       { kind: 'spout', x: 500, y: 8250, radius: 230, speed: 36, x0: 150, x1: 1000 },
       { kind: 'spout', x: 1300, y: 7950, radius: 210, speed: 30, x0: 850, x1: 1650 },
@@ -1035,6 +1041,8 @@ export const LEGS: LegData[] = [
       { kind: 'roughsea', y0: 6300, y1: 6750, every: [3, 5], rating: 6 },
       // 5. The second pack.
       { kind: 'pirate', y: 5650, x0: 200, x1: 1600, speed: 44, range: 460, count: 3 },
+      // Another great ship just behind.
+      { kind: 'pirate', y: 5400, x0: 300, x1: 1500, speed: 60, range: 700, big: true },
       { kind: 'sharks', x: 420, y: 5250, radius: 340, count: 5 },
       // Two whirlpools either side of the way, between the pack and the fog.
       { kind: 'whirlpool', x: 1350, y: 5150, radius: 200, core: 16, pull: 84 },
