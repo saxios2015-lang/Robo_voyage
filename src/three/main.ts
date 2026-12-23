@@ -12,7 +12,7 @@ import { Fishing } from './fishing';
 import { audio } from './audio';
 import { IslandMode } from './island';
 import { shipByGrade, shortHanded } from '../data/ships';
-import { adjustAll, isSulking } from '../systems/crewlife';
+import { adjustAll, isSulking, sulkText } from '../systems/crewlife';
 import { crewById } from '../data/crew';
 import { Person, crewLook } from './people';
 import { journalOpen, openJournal } from './journal';
@@ -279,7 +279,7 @@ class Game {
   private haulTick = 0;
   private haulBtn: HTMLElement | null = null;
   /** Names of hands too fed up to work this crossing. */
-  private sulkers: string[] = [];
+  private sulking = '';
   private patchAt = Infinity;
   private warnedWhirls = new Set<object>();
   private lastStroke = { side: null as Side | null, time: -10 };
@@ -615,7 +615,7 @@ class Game {
       }
       // C opens the crew roster, at sea or ashore.
       if (e.code === 'KeyC' && this.state !== 'title' && !journalOpen() && !rosterOpen()) {
-        openRoster(loadSave() ?? this.save, this.overboard?.id);
+        openRoster(loadSave() ?? this.save, this.overboard?.id, this.mode === 'island' ? (id) => this.isleMode.standDrink(id) : undefined);
         return;
       }
       // Escape opens the menu. A line in the water comes in first; the island has its own handler.
@@ -748,7 +748,7 @@ class Game {
     const sailors = count('sailing');
     const rowers = count('rowing');
     const wantSailors = ship.needs?.sailing ?? 1;
-    this.sulkers = sulkers.map((c) => c.name);
+    this.sulking = sulkText(this.save, aboard);
     this.outfit = {
       key,
       // 10% slower for each missing hand (stefanos).
@@ -764,7 +764,8 @@ class Game {
       helm: stats.includes('helm'),
       carpenters: count('carpenter'),
       turnMul: Math.max(0.6, 1 - 0.08 * missing),
-      short: shortHanded(ship, stats),
+      // Hands she hasn't got. A sulking one is aboard, so is reported as sulking, not missing (stefanos).
+      short: shortHanded(ship, crew.map((c) => c.stat)),
     };
     this.maxHull = ship.hull;
     this.hud.setMaxHull(ship.hull);
@@ -783,10 +784,12 @@ class Game {
     this.rollEncounters();
     this.state = 'sailing';
     const ship = shipByGrade(this.save.shipGrade);
-    if (this.sulkers.length) {
+    if (this.sulking) {
+      // After the short-handed banner, if there is one.
+      const wait = this.outfit.short ? 4200 : 300;
       window.setTimeout(() => {
-        if (this.state === 'sailing') this.hud.showBanner(`${this.sulkers.join(' and ')} ${this.sulkers.length > 1 ? 'are' : 'is'} sulking and won't work. Low morale.`, 3200);
-      }, this.leg.wreck ? 7200 : 4200);
+        if (this.state === 'sailing') this.hud.showBanner(`${this.sulking}. A round at a tavern would help.`, 3600);
+      }, this.leg.wreck ? wait + 3000 : wait);
     }
     if (this.outfit.short) {
       window.setTimeout(() => {

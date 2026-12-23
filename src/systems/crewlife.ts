@@ -1,4 +1,5 @@
 import { crewById, temperOf } from '../data/crew';
+import { STAT_NAME } from '../data/ships';
 import type { SaveData } from './save';
 
 // Crew are people: each hand has a morale from 0 to 100. Pay, food and an easy
@@ -9,6 +10,9 @@ import type { SaveData } from './save';
 // when you land (see payWages in island.ts).
 
 export const START_MORALE = 70;
+/** Ale for one hand: what it costs and how much it lifts them, whether bought singly or as a round for all. */
+export const DRINK_COST = 2;
+export const DRINK_LIFT = 15;
 
 export function moraleOf(save: SaveData, id: string): number {
   return save.morale[id] ?? START_MORALE;
@@ -19,11 +23,34 @@ export function isSulking(save: SaveData, id: string): boolean {
   return moraleOf(save, id) < temperOf(id).sulk;
 }
 
+/** "Sergio the helmsman is sulking and won't work", or '' if every one of these hands is willing. */
+export function sulkText(save: SaveData, ids: string[]): string {
+  const who = ids
+    .filter((id) => isSulking(save, id))
+    .map((id) => crewById(id))
+    .filter((c) => !!c)
+    .map((c) => `${c.name} the ${STAT_NAME[c.stat][0]}`);
+  if (!who.length) return '';
+  const list = who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : who[0];
+  return `${list} ${who.length > 1 ? 'are' : 'is'} sulking and won't work`;
+}
+
 /** Lift or knock a hand's morale, by as much of it as their temper lets through. */
 export function adjustMorale(save: SaveData, id: string, by: number): void {
   const t = temperOf(id);
   const d = by * (by < 0 ? t.loss : t.gain);
   save.morale[id] = Math.max(0, Math.min(100, moraleOf(save, id) + d));
+}
+
+/** Stand one hand a drink (stefanos). Changes `save` in place and returns what to tell the player, or null if the coin isn't there. */
+export function buyDrink(save: SaveData, id: string): string | null {
+  const c = crewById(id);
+  if (!c || save.coin < DRINK_COST) return null;
+  const sulked = isSulking(save, id);
+  save.coin -= DRINK_COST;
+  adjustMorale(save, id, DRINK_LIFT);
+  if (isSulking(save, id)) return `${c.name} drinks up, but is still sulking. Another might do it.`;
+  return sulked ? `${c.name} cheers up and is ready to work again.` : `${c.name} raises the cup to you.`;
 }
 
 export function adjustAll(save: SaveData, by: number): void {

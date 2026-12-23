@@ -192,6 +192,70 @@ try {
   check(mended === '0/2/true/0/2/true/0', `every trip starts with a full hull, and a save at sea keeps its damage (${mended})`);
   await holed.close();
 
+  // A sulking helmsman is aboard: the game must say sulking, and say missing only when nobody was hired.
+  const sulky = await start({ islandReached: 8, coin: 500, shipGrade: 6, crew: ['i7-sailing-1', 'i7-sailing-2', 'diarmuid'], morale: { diarmuid: 10 } });
+  const told = await sulky.evaluate(async () => {
+    const banner = async () => {
+      const said = [];
+      const show = game.hud.showBanner;
+      game.hud.showBanner = (text) => said.push(text);
+      game.isleMode.hooks.sail(9);
+      await wait(4500);
+      game.hud.showBanner = show;
+      return said.filter((t) => /sulking|Short-handed/.test(t)).join('|');
+    };
+    const crewPage = async () => {
+      press('KeyC');
+      await wait(20);
+      const text = document.querySelector('.roster .needs').parentElement.textContent;
+      press('KeyC');
+      await wait(20);
+      return `${/1 sulking/.test(text)},${/1 short/.test(text)},${/Hire in a tavern/.test(text)}`;
+    };
+    const out = [await banner(), await crewPage()];
+    game.save.crew = game.save.crew.filter((id) => id !== 'diarmuid');
+    localStorage.setItem('rowboat-voyage-save-v1', JSON.stringify(game.save));
+    out.push(await banner(), await crewPage());
+    return out;
+  });
+  check(/^\w+ the helmsman is sulking/.test(told[0]) && !told[0].includes('Short-handed') && told[1] === 'true,false,false', `a sulking helmsman is reported as sulking, not missing (${told[0]}, ${told[1]})`);
+  check(told[2].includes('wants 1 helmsman') && !told[2].includes('sulking') && told[3] === 'false,true,true', `a missing helmsman is still reported as missing (${told[2]}, ${told[3]})`);
+  // One hand can be stood a drink, on the crew page and in the tavern, and letting one go asks first.
+  const treated = await sulky.evaluate(async () => {
+    const saved = () => JSON.parse(localStorage.getItem('rowboat-voyage-save-v1'));
+    localStorage.setItem('rowboat-voyage-save-v1', JSON.stringify({ ...game.save, coin: 100, crew: ['i7-sailing-1', 'diarmuid'], morale: { 'i7-sailing-1': 50, diarmuid: 10 } }));
+    game.goIsland(8);
+    const out = [];
+    const { coin } = saved();
+    press('KeyC');
+    await wait(20);
+    document.querySelector('[data-drink="diarmuid"]').click();
+    document.querySelector('[data-drink="diarmuid"]').click();
+    out.push(coin - saved().coin, saved().morale.diarmuid, saved().morale['i7-sailing-1'], /Sulking/.test(document.querySelector('.roster').textContent));
+    press('KeyC');
+    await wait(20);
+    game.island.openTavern('crew');
+    const row = () => [...document.querySelectorAll('.menu .item.multi')].find((i) => i.textContent.includes('Sevin'));
+    const click = (text) => [...row().querySelectorAll('button')].find((b) => b.textContent.includes(text)).click();
+    click('Buy a drink');
+    out.push(saved().morale.diarmuid);
+    click('Let go');
+    out.push(saved().crew.length, /Are you sure/.test(row().textContent));
+    click('No');
+    out.push(saved().crew.length, /Are you sure/.test(row().textContent));
+    click('Let go');
+    click('Yes');
+    out.push(saved().crew.join());
+    game.island.menu.close();
+    game.isleMode.hooks.sail(9);
+    press('KeyC');
+    await wait(20);
+    out.push(document.querySelectorAll('[data-drink]').length);
+    return out.join('/');
+  });
+  check(treated === '4/37/50/false/50.5/2/true/2/false/i7-sailing-1/0', `one hand can be bought a drink ashore, and letting one go asks first (${treated})`);
+  await sulky.close();
+
   const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });
   // Counted from the leg data, so new islands are covered without touching this test.
   const legs = readFileSync(new URL('../src/data/legs.ts', import.meta.url), 'utf8').match(/^ {4}id: \d+,/gm).length;
