@@ -19,7 +19,7 @@ const CSS = `
 #hud .plank { width: 20px; height: 8px; border-radius: 2px; background: linear-gradient(#b98a5a, #7a5230); box-shadow: inset 0 -1px 0 rgba(0,0,0,0.4); }
 #hud .plank.gone { background: rgba(255,255,255,0.12); box-shadow: none; }
 #hud .coin { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff1b0, #d4a52c 60%, #8f6b16); vertical-align: middle; }
-#hud .coin-n, #hud .hold-n { font-size: 13px; letter-spacing: 0; text-transform: none; }
+#hud .coin-n, #hud .hold-n, #hud .speed-n { font-size: 13px; letter-spacing: 0; text-transform: none; }
 #hud .dist { left: 50%; top: 14px; transform: translateX(-50%); width: min(380px, 46vw); padding: 8px 14px; }
 #hud .dist .track { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); }
 #hud .dist .fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #7fb8d8, #e6f2f8); width: 0; }
@@ -35,13 +35,16 @@ const CSS = `
 #hud.sails .sail-only { display: flex; }
 #hud .sail-t { font-size: 12px; letter-spacing: 0; text-transform: none; color: #ffd58a; }
 #hud .sail-t.on { color: #bfe3f5; }
+#hud .speed-n.low { color: #ffd58a; }
+#hud .speed-n.bad { color: #ff9c86; }
 #hud .guns i { background: linear-gradient(90deg, #8a8f98, #d6dbe2); }
 #hud .guns.ready i { background: linear-gradient(90deg, #d9822b, #ffc46b); }
 #hud .planks { flex-wrap: wrap; }
 #hud .planks.many { gap: 3px; }
 #hud .planks.many .plank { width: 13px; height: 7px; }
-#hud .controls { top: 168px; }
-#hud.ship .controls { top: 236px; }
+#hud .controls { top: 199px; }
+#hud.sails .controls { top: 225px; }
+#hud.ship.armed .controls { top: 259px; }
 #hud .hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); text-align: center; font-size: 13px; line-height: 1.5; transition: opacity 1s; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); padding: 8px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); }
 #hud .warn { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); font-weight: 600; font-size: 15px; color: #ffd58a; text-shadow: 0 1px 6px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.25s; }
 #hud .warn.show { opacity: 1; }
@@ -152,6 +155,7 @@ export class Hud {
         <div class="row"><span class="name">Hull</span><div class="planks"></div></div>
         <div class="row"><span class="name">Coin</span><span class="coin"></span><span class="coin-n">0</span></div>
         <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span class="extra" style="opacity:.6;font-weight:500">fish &middot; J to cast</span></div>
+        <div class="row"><span class="name">Speed</span><span class="speed-n">100%</span><span class="extra" style="opacity:.6;font-weight:500">of her best</span></div>
         <div class="row sail-only"><span class="name">Sails</span><span class="sail-t"></span></div>
         <div class="row ship-only guns-only"><span class="name">Guns</span><div class="bar guns"><i></i></div></div>
       </div>
@@ -205,6 +209,14 @@ export class Hud {
     this.root.querySelector('.controls')!.outerHTML = controlsPanel(ship ? shipKeys(!!guns) : boatKeys(sail));
     this.oarLeft.innerHTML = ship ? '&#9664; WHEEL<br/>tap: oars' : 'LEFT<br/>OAR';
     this.oarRight.innerHTML = ship ? 'WHEEL &#9654;<br/>tap: oars' : 'RIGHT<br/>OAR';
+  }
+
+  /** The top speed she can reach with the hands now at work, as a percent of her best (stefanos). */
+  setTopSpeed(percent: number): void {
+    const e = this.root.querySelector('.speed-n') as HTMLElement;
+    e.textContent = `${percent}%`;
+    e.classList.toggle('low', percent < 100 && percent >= 60);
+    e.classList.toggle('bad', percent < 60);
   }
 
   /** Are the sails down, and are they driving her? */

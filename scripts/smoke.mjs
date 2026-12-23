@@ -286,6 +286,45 @@ try {
   check(treated === '4/37/50/false/50.5/2/true/2/false/i7-sailing-1/0', `one hand can be bought a drink ashore, and letting one go asks first (${treated})`);
   await sulky.close();
 
+  // The top speed on show drops for a sulking hand or one overboard, and it is the speed she really makes.
+  const pacer = await start({ islandReached: 8, coin: 500, shipGrade: 6, crew: ['i7-sailing-1', 'i7-sailing-2', 'diarmuid'] });
+  const paces = await pacer.evaluate((key) => {
+    const shown = () => parseInt(document.querySelector('#hud .speed-n').textContent, 10);
+    // Sails down and the oars pulled as well as can be, on an empty sea, until she goes no faster.
+    const run = () => {
+      game.leg.hazards = [];
+      game.spawnWave = () => {};
+      game.sailsSet = true;
+      let top = 0;
+      for (let i = 0; i < 1200; i++) {
+        game.heading = game.spin = 0;
+        if (i % 10 === 0) game.stroke(i % 20 ? 'left' : 'right');
+        game.simulate(1 / 35);
+        game.elapsed += 1 / 35;
+        top = Math.max(top, game.vel.length()); // Her best: a stray bump can slow her for a while.
+      }
+      return top;
+    };
+    const out = [];
+    const sail = (morale) => {
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), morale }));
+      game.isleMode.hooks.sail(9);
+      out.push([shown(), run()]);
+    };
+    sail({});
+    sail({ diarmuid: 5 });
+    sail({ 'i7-sailing-1': 5 });
+    sail({ 'i7-sailing-1': 5, 'i7-sailing-2': 5 });
+    sail({});
+    game.throwOverboard(0, 1);
+    const wet = shown();
+    game.clearOverboard();
+    game.fitOut();
+    return { shown: out.map((o) => o[0]), real: out.map((o) => Math.round((100 * o[1]) / out[0][1])), wet, back: shown() };
+  }, KEY);
+  check(paces.shown[0] === 100 && paces.shown[1] < 100 && paces.wet < 100 && paces.back === 100 && paces.shown.every((n, i) => Math.abs(n - paces.real[i]) <= 3), `the top speed on show falls with idle hands and matches her real speed (${JSON.stringify(paces)})`);
+  await pacer.close();
+
   // A trip undone, by sinking or turning back, leaves the crew as they were when it set out, even across a save at sea.
   const moody = await start({ islandReached: 8, coin: 500, shipGrade: 6, crew: ['i7-sailing-1', 'i7-sailing-2', 'diarmuid'], morale: { 'i7-sailing-1': 60, diarmuid: 29 } });
   const moods = await moody.evaluate(async (key) => {

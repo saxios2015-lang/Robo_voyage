@@ -13,6 +13,7 @@ import { audio } from './audio';
 import { IslandMode } from './island';
 import { shipByGrade, shortHanded } from '../data/ships';
 import { adjustAll, isSulking, noteMood, resetMood, sulkText } from '../systems/crewlife';
+import { OARS_UNDER_SAIL, driveOf, topSpeedPercent } from '../systems/shipspeed';
 import { crewById } from '../data/crew';
 import { Person, crewLook } from './people';
 import { journalOpen, openJournal } from './journal';
@@ -83,10 +84,6 @@ const PATCH_KEY = isTouch ? 'PATCH' : 'F';
  * wheel turns her, rad/s, by grade.
  */
 const SAIL = {
-  /** With one sailor of the many she needs, this share of her sail speed; it climbs to all of it with a full crew. */
-  oneHand: 0.4,
-  /** With the sails down, each pull on the oars counts this much; with them up it counts whole. */
-  oarsUnderSail: 0.5,
   oarsBurst: 0.55,
   /** A tap on one side still swings her, this share of a small boat's turn. */
   tapTurn: 0.45,
@@ -258,7 +255,7 @@ class Game {
   private hull = TUNE.maxHull;
   private maxHull = TUNE.maxHull;
   /** What the boat carries this crossing: speed from the ship, help from the crew. */
-  private outfit = { key: '1|', speedMul: 1, grade: 1, gunners: 0, guns: 0, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
+  private outfit = { key: '1|', speedMul: 1, rowMul: 1, grade: 1, gunners: 0, guns: 0, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
   /** Big ships: the wheel (-1 port .. 1 starboard) and the guns. Any boat with a sail: is it down? */
   private wheel = 0;
   private held: Record<Side, number | null> = { left: null, right: null };
@@ -747,24 +744,18 @@ class Game {
     const sulkers = crew.filter((c) => isSulking(this.save, c.id));
     const stats = crew.filter((c) => !sulkers.includes(c)).map((c) => c.stat);
     const count = (k: string) => stats.filter((x) => x === k).length;
-    // Every hand short of what she needs makes her slower and slower to answer the oars.
-    const missing = Object.entries(ship.needs ?? {}).reduce((n, [k, want]) => n + Math.max(0, want - count(k)), 0);
-    const sailors = count('sailing');
-    const rowers = count('rowing');
-    const wantSailors = ship.needs?.sailing ?? 1;
+    const { missing, speedMul, rowMul, sail } = driveOf(ship, stats);
     this.sulking = sulkText(this.save, aboard);
     this.outfit = {
       key,
-      // 10% slower for each missing hand (stefanos).
-      speedMul: (1 + (ship.speed - 1) * 0.5) * Math.pow(0.9, missing),
+      speedMul,
+      rowMul,
       grade: ship.grade,
       gunners: count('gunner'),
       guns: ship.guns ?? 0,
-      rowers,
+      rowers: count('rowing'),
       lookout: stats.includes('lookout'),
-      // Speed under sail (px/s): it takes a sailor to work the sails at all, and all the sailors
-      // she needs to get the most from them. Other missing hands slow her as they do under oars.
-      sail: sailors > 0 ? (ship.sailSpeed ?? 0) * (SAIL.oneHand + (1 - SAIL.oneHand) * Math.min(1, sailors / wantSailors)) * Math.pow(0.9, missing - Math.max(0, wantSailors - sailors)) : 0,
+      sail,
       helm: stats.includes('helm'),
       carpenters: count('carpenter'),
       turnMul: Math.max(0.6, 1 - 0.08 * missing),
@@ -774,6 +765,8 @@ class Game {
     this.maxHull = ship.hull;
     this.hud.setMaxHull(ship.hull);
     this.hud.setShip(this.boat.ship ? (ship.guns ?? 0) : null, !!ship.sailSpeed);
+    const hired = this.save.crew.map((id) => crewById(id)?.stat).filter((k) => k !== undefined);
+    this.hud.setTopSpeed(topSpeedPercent(ship, hired, stats, TUNE.strokeImpulse / (TUNE.goodRhythm[0] * TUNE.forwardDrag)));
   }
 
   /** `at`: carrying on from a save made at sea. */
@@ -1197,8 +1190,8 @@ class Game {
     this.north.stroke(this.pos.x, this.pos.y);
     // Under sail the oars only add to the push; with the sails up they do it all.
     const ship = this.boat.ship;
-    const share = !this.underSail() ? 1 : this.burstOn ? SAIL.oarsBurst : SAIL.oarsUnderSail;
-    const thrust = TUNE.strokeImpulse * quality * tired * share * this.outfit.speedMul * (1 + (ship ? 0.1 : 0.22) * this.outfit.rowers) * (1 - weed);
+    const share = !this.underSail() ? 1 : this.burstOn ? SAIL.oarsBurst : OARS_UNDER_SAIL;
+    const thrust = TUNE.strokeImpulse * quality * tired * share * this.outfit.speedMul * this.outfit.rowMul * (1 - weed);
     this.vel.x += Math.sin(this.heading) * thrust;
     this.vel.y += -Math.cos(this.heading) * thrust;
 
