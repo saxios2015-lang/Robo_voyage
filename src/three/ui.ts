@@ -145,17 +145,25 @@ export interface MenuItem {
   quick?: boolean;
   /** Ask before doing it: the first pick shows this in place of the price, a second one goes ahead. */
   confirm?: string;
+  /** Ask before doing it, with a yes and a no button: the first pick shows the question in place of the detail. */
+  ask?: Question;
   /** Buttons on the row, in place of picking the row itself. Left/Right move between them. */
   actions?: MenuAction[];
   /** Return a message to show, or 'close' to close the menu. */
   pick?: () => string | void;
 }
 
+export interface Question {
+  question: string;
+  yes: string;
+  no: string;
+}
+
 export interface MenuAction {
   label: string;
   disabled?: boolean;
   /** Ask this first, with a yes and a no button. */
-  confirm?: { question: string; yes: string; no: string };
+  confirm?: Question;
   pick: () => string | void;
 }
 
@@ -193,7 +201,7 @@ export class Menu {
   private items: MenuItem[] = [];
   private msg = '';
   private tab = '';
-  /** The item waiting for a second pick (MenuItem.confirm) or a yes or no (MenuAction.confirm), or -1, and which button asked. */
+  /** The item waiting for a second pick (MenuItem.confirm) or a yes or no (MenuItem.ask, MenuAction.confirm), or -1, and which button asked. */
   private armed = -1;
   private asking = 0;
   /** The button the keyboard is on, in a row that has them. */
@@ -216,8 +224,8 @@ export class Menu {
       }
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') this.move(1);
       else if (e.code === 'ArrowUp' || e.code === 'KeyW') this.move(-1);
-      else if (spec.tabs && (e.code === 'ArrowRight' || e.code === 'KeyD')) this.sideways(1);
-      else if (spec.tabs && (e.code === 'ArrowLeft' || e.code === 'KeyA')) this.sideways(-1);
+      else if ((spec.tabs || this.armed >= 0) && (e.code === 'ArrowRight' || e.code === 'KeyD')) this.sideways(1);
+      else if ((spec.tabs || this.armed >= 0) && (e.code === 'ArrowLeft' || e.code === 'KeyA')) this.sideways(-1);
       else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') this.choose(this.sel);
       else return;
       e.preventDefault();
@@ -243,14 +251,13 @@ export class Menu {
 
   /** Along the row's buttons first, then on to the next tab. */
   private sideways(d: number): void {
-    const n = this.items[this.sel]?.actions?.length ?? 0;
-    const buttons = this.armed === this.sel ? 2 : n;
-    if (n && this.act + d >= 0 && this.act + d < buttons) {
+    const buttons = this.armed === this.sel ? 2 : this.items[this.sel]?.actions?.length ?? 0;
+    if (buttons && this.act + d >= 0 && this.act + d < buttons) {
       audio.sfx('click');
       this.act += d;
       return this.render();
     }
-    this.turn(d);
+    if (this.spec.tabs) this.turn(d);
   }
 
   private turn(d: number): void {
@@ -275,6 +282,7 @@ export class Menu {
     const it = this.items[i];
     if (!it || it.disabled) return;
     if (it.actions) return this.press(i, this.act);
+    if (it.ask) return this.armed === i ? this.press(i, this.act) : this.arm(i, 0);
     if (it.confirm && this.armed !== i) {
       audio.sfx('click');
       this.armed = i;
@@ -286,27 +294,36 @@ export class Menu {
 
   /** One of the buttons on a row, or the yes (0) or no (1) of the question it asked. */
   private press(i: number, k: number): void {
-    const actions = this.items[i]?.actions;
-    if (!actions) return;
+    const it = this.items[i];
+    const actions = it?.actions;
+    if (!actions && !it?.ask) return;
     this.sel = i;
     if (this.armed === i) {
-      const asked = actions[this.asking];
+      const pick = actions ? actions[this.asking].pick : it.pick;
       this.act = 0;
-      if (k === 0) return this.run(asked.pick);
+      if (k === 0 && pick) return this.run(pick);
       audio.sfx('click');
       this.armed = -1;
       return this.render();
     }
-    const a = actions[k];
+    const a = actions?.[k];
     if (!a || a.disabled) return;
     this.act = k;
     if (!a.confirm) return this.run(a.pick);
+    this.arm(i, k);
+  }
+
+  /** Put the question of row i (or of its button k) in the row, with a yes and a no. */
+  private arm(i: number, k: number): void {
     audio.sfx('click');
+    this.sel = i;
     this.armed = i;
     this.asking = k;
     this.act = 1; // On "no", so a double press changes nothing.
     this.msg = '';
     this.render();
+    // The row grows with the question: keep its buttons in view on a small screen.
+    this.wrap.querySelector('.item.armed')?.scrollIntoView({ block: 'nearest' });
   }
 
   private run(pick: () => string | void): void {
@@ -326,7 +343,7 @@ export class Menu {
   private itemHtml(it: MenuItem, i: number): string {
     const armed = i === this.armed;
     const price = armed && it.confirm ? it.confirm : it.price;
-    const ask = armed ? it.actions?.[this.asking].confirm : undefined;
+    const ask = armed ? it.ask ?? it.actions?.[this.asking].confirm : undefined;
     const detail = ask ? ask.question : it.detail;
     const buttons = ask ? [{ label: ask.yes }, { label: ask.no }] : it.actions;
     return `<div class="item${i === this.sel ? ' sel' : ''}${it.disabled ? ' off' : ''}${armed ? ' armed' : ''}${buttons ? ' multi' : ''}" data-i="${i}">

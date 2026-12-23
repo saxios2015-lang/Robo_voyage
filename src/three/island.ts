@@ -2307,6 +2307,7 @@ export class IslandMode {
           writeSave(this.save);
           return null;
         },
+        map: 'Sail back to any you have reached.',
         log: () => this.hooks.log(),
         exit: () => this.hooks.title(),
       }),

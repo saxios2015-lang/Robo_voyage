@@ -378,6 +378,54 @@ try {
   check(travelled === '5/8/2/5/100/1/true/false/Continue at Saltmarsh Key/2/false', `the map sails you to reached islands, from land only (${travelled})`);
   await traveller.close();
 
+  // The menu at sea takes you back to the island you left, once you say yes: no wages, no catch, no prize.
+  const quitter = await start({ islandReached: 5, coin: 100, shipGrade: 4, crew: ['i5-sailing-1'], crewRestored: true, provisioned: true, hold: ['crab', 'crab'] });
+  const returned = await quitter.evaluate(async (key) => {
+    const saved = () => JSON.parse(localStorage.getItem(key));
+    const row = () => [...document.querySelectorAll('.menu .item')].find((i) => /^Return to/.test(i.querySelector('.t').textContent));
+    const button = (text) => [...row().querySelectorAll('button')].find((b) => b.textContent.startsWith(text));
+    const out = [];
+    game.isleMode.hooks.sail(4);
+    game.advance(3);
+    game.saveAtSea();
+    game.throwOverboard(1, 0);
+    press('Escape');
+    out.push(row().querySelector('.t').textContent, /from it to any/.test(document.querySelector('.menu').textContent));
+    row().click();
+    out.push(/Are you sure/.test(row().textContent), /2 fish/.test(row().textContent));
+    button('No').click();
+    out.push(game.mode, saved().hold.length, !!button('Yes'));
+    // By keys: the question opens on "no", so Enter twice changes nothing.
+    row().dispatchEvent(new PointerEvent('pointerenter'));
+    press('Enter');
+    press('Enter');
+    out.push(game.mode);
+    press('Enter');
+    press('ArrowLeft');
+    press('Enter');
+    let s = saved();
+    out.push(game.mode, game.island.islandId, s.islandReached, s.coin, s.crew.length, s.provisioned, s.hold.length, s.sea === undefined, game.overboard === null, !!document.querySelector('.menu'));
+    // Off an island with a prize aboard: it has to be fetched again.
+    game.isleMode.hooks.trip('gov-3');
+    const ex = game.trip.ex;
+    game.pos.set(ex.target.x, ex.target.y);
+    game.tickTrip();
+    out.push(saved().trips[ex.id]);
+    press('Escape');
+    row().click();
+    button('Yes').click();
+    s = saved();
+    out.push(game.island.islandId === ex.island, s.trips[ex.id] === undefined, game.trip === null);
+    // The first crossing starts at the wreck: nowhere to go back to.
+    game.sailFromIsland(1);
+    press('Escape');
+    out.push(!!row());
+    press('Escape');
+    return out.join('/');
+  }, KEY);
+  check(returned === 'Return to Whalebone Cay/true/true/true/sea/2/false/sea/island/3/5/100/1/true/0/true/true/false/got/true/true/true/false', `the menu at sea returns you to the island you left, after asking (${returned})`);
+  await quitter.close();
+
   // The island camera stays behind the hero, and walking back doesn't set him spinning.
   const chase = await page.evaluate(() => {
     game.goIsland(1);
