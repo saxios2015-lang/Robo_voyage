@@ -59,12 +59,13 @@ export interface Whirlpool {
  */
 const WHIRL_PULL: readonly (readonly [fathoms: number, pull: number])[] = [
   [7, 15],
-  [35, 10],
+  [35, 8],
   [55, 6],
   [80, 5],
-  [110, 2],
+  [110, 4],
   [135, 2],
-  [165, 0],
+  [165, 2],
+  [180, 0], // a short fade, so it doesn't start with a jerk
 ];
 const WHIRL_RIM = 109.3;
 
@@ -1288,7 +1289,7 @@ export const LEGS: LegData[] = [
       // A pod of great whales cruising under the water in the head current (stefanos): steer round them.
       { kind: 'whalepod', y: 14300, x0: 250, x1: 1550, speed: 22, drift: 220, count: 5 },
       // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each drifting east and west with the wind blowing into it.
-      // A carrack rows free from just inside the rim, or with a burst from 0.75 of the way out; a great ship with a burst from half.
+      // A carrack rows free from just outside the rim, or with a burst from 0.75 of the way out; a great ship from there, or with a burst from 0.4.
       WH10A,
       { kind: 'gust', y0: 21600, y1: 22800, every: [2.2, 3.6], strength: 105, toward: WH10A },
       WH10B,
