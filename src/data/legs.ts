@@ -76,9 +76,14 @@ const WHIRL_PULL: PullTable = [
   [200, 1],
   [215, 0],
 ];
-/** On the way to Frisland (stefanos): 3 at the rim, rising to 3.8 near the eye, about what a Hulk can row against with a burst. */
+/**
+ * On the way to Frisland (stefanos): 3 at the rim, then a bit harder toward the eye, so a Hulk
+ * giving it a full burst gets out from 80 fathoms about one time in two, and seldom from deeper.
+ */
 const FRISLAND_PULL: PullTable = [
-  [7, 3.8],
+  [7, 4.6],
+  [55, 4.2],
+  [80, 3.8],
   [110, 3],
   [135, 2],
   [165, 2],
@@ -86,6 +91,8 @@ const FRISLAND_PULL: PullTable = [
   [200, 1],
   [215, 0],
 ];
+/** The two giants there: wider, so the burst has further to last, and the same odds take a gentler climb. */
+const GIANT_PULL: PullTable = [[7, 4.1], ...FRISLAND_PULL.slice(3)];
 const WHIRL_RIM = 109.3;
 
 /** A whirlpool's pull at this distance (px) from its eye, on the scale of WHIRL_PULL. */
@@ -693,8 +700,8 @@ const PICKUPS_13: Pickup[] = [
 // The first two are a pair of giants (stefanos), one on either side with a comfortable way between.
 // They swing together, so that way moves but never narrows, and their pull reaches less far past the
 // rim than the others' does, so the middle of it is quiet.
-const WH10A: Whirlpool = { kind: 'whirlpool', x: 255, y: 22200, radius: 500, core: 23, pull: 310, pulls: FRISLAND_PULL, reach: 250, wander: { range: 55, period: 64 } };
-const WH10A2: Whirlpool = { kind: 'whirlpool', x: 1545, y: 22200, radius: 500, core: 23, pull: 310, pulls: FRISLAND_PULL, reach: 250, wander: { range: 55, period: 64 } };
+const WH10A: Whirlpool = { kind: 'whirlpool', x: 255, y: 22200, radius: 500, core: 23, pull: 310, pulls: GIANT_PULL, reach: 250, wander: { range: 55, period: 64 } };
+const WH10A2: Whirlpool = { kind: 'whirlpool', x: 1545, y: 22200, radius: 500, core: 23, pull: 310, pulls: GIANT_PULL, reach: 250, wander: { range: 55, period: 64 } };
 const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 60, phase: Math.PI } };
 const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 66, phase: 1 } };
 const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
@@ -1324,7 +1331,7 @@ export const LEGS: LegData[] = [
       // A pod of great whales cruising under the water in the head current (stefanos): steer round them.
       { kind: 'whalepod', y: 14300, x0: 250, x1: 1550, speed: 22, drift: 220, count: 5 },
       // Whirlpools, 400 px across the pull, each drifting east and west with the wind blowing into it.
-      // Their pull is FRISLAND_PULL: a Hulk with a burst can often fight out from deep inside (stefanos).
+      // Their pull is FRISLAND_PULL, set by how far in a Hulk can still fight its way out (stefanos).
       // The pair first, with no wind: gusts toward an eye would throw a Hulk out of the way between them.
       WH10A,
       WH10A2,
