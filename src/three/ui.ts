@@ -28,6 +28,12 @@ const CSS = `
 .menu .pn { font-size: 11px; opacity: 0.8; margin-top: 2px; text-align: right; white-space: nowrap; }
 .menu .item.armed { border-color: #d9705a; background: rgba(200,70,50,0.22); }
 .menu .item.armed .p { color: #ffb3a0; }
+.menu .item.multi.armed .d { font-size: 14px; opacity: 1; color: #ffb3a0; }
+.menu .item.multi { cursor: default; }
+.menu .acts { display: flex; gap: 6px; }
+.menu .acts button { min-height: 36px; padding: 6px 12px; border: 1px solid rgba(255,255,255,0.25); border-radius: 7px; background: rgba(255,255,255,0.08); color: inherit; font: 600 13px "Segoe UI", "Helvetica Neue", Arial, sans-serif; white-space: nowrap; cursor: pointer; }
+.menu .acts button:hover:not(:disabled), .menu .item.sel .acts button.on { border-color: #f0cf7a; }
+.menu .acts button:disabled { opacity: 0.4; cursor: default; }
 .menu .sect { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 18px 2px 6px; }
 .menu .sect:first-child { margin-top: 4px; }
 .menu .sect b { font: 400 18px Georgia, "Times New Roman", serif; letter-spacing: 0.03em; }
@@ -52,6 +58,10 @@ const CSS = `
 .menu.tabbed .msg { flex: 0 0 auto; margin-top: 0; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.2); max-height: 24vh; overflow: auto; }
 .menu.tabbed .msg:empty { display: none; }
 @media (max-width: 480px) {
+  .menu .item.multi { flex-wrap: wrap; }
+  .menu .item.multi .txt { flex: 1 1 60%; }
+  .menu .acts { flex: 1 0 100%; }
+  .menu .acts button { flex: 1; }
   .menu .quick .item { flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 10px; }
   .menu .quick .t { font-size: 13px; }
   .menu .quick .d { display: none; }
@@ -135,7 +145,17 @@ export interface MenuItem {
   quick?: boolean;
   /** Ask before doing it: the first pick shows this in place of the price, a second one goes ahead. */
   confirm?: string;
+  /** Buttons on the row, in place of picking the row itself. Left/Right move between them. */
+  actions?: MenuAction[];
   /** Return a message to show, or 'close' to close the menu. */
+  pick?: () => string | void;
+}
+
+export interface MenuAction {
+  label: string;
+  disabled?: boolean;
+  /** Ask this first, with a yes and a no button. */
+  confirm?: { question: string; yes: string; no: string };
   pick: () => string | void;
 }
 
@@ -173,8 +193,11 @@ export class Menu {
   private items: MenuItem[] = [];
   private msg = '';
   private tab = '';
-  /** The item waiting for a second pick (see MenuItem.confirm), or -1. */
+  /** The item waiting for a second pick (MenuItem.confirm) or a yes or no (MenuAction.confirm), or -1, and which button asked. */
   private armed = -1;
+  private asking = 0;
+  /** The button the keyboard is on, in a row that has them. */
+  private act = 0;
   private onKey: (e: KeyboardEvent) => void;
 
   constructor(private spec: MenuSpec) {
@@ -193,8 +216,8 @@ export class Menu {
       }
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') this.move(1);
       else if (e.code === 'ArrowUp' || e.code === 'KeyW') this.move(-1);
-      else if (spec.tabs && (e.code === 'ArrowRight' || e.code === 'KeyD')) this.turn(1);
-      else if (spec.tabs && (e.code === 'ArrowLeft' || e.code === 'KeyA')) this.turn(-1);
+      else if (spec.tabs && (e.code === 'ArrowRight' || e.code === 'KeyD')) this.sideways(1);
+      else if (spec.tabs && (e.code === 'ArrowLeft' || e.code === 'KeyA')) this.sideways(-1);
       else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') this.choose(this.sel);
       else return;
       e.preventDefault();
@@ -209,12 +232,25 @@ export class Menu {
     if (!n) return;
     audio.sfx('click');
     this.sel = (this.sel + d + n) % n;
+    this.act = 0;
     this.armed = -1;
     this.render();
     // The first item brings any heading or advice above it back into view too.
     const first = this.items.findIndex((it) => !it.quick);
     if (this.sel <= first) this.scroller().scrollTop = 0;
     else this.wrap.querySelector('.item.sel')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Along the row's buttons first, then on to the next tab. */
+  private sideways(d: number): void {
+    const n = this.items[this.sel]?.actions?.length ?? 0;
+    const buttons = this.armed === this.sel ? 2 : n;
+    if (n && this.act + d >= 0 && this.act + d < buttons) {
+      audio.sfx('click');
+      this.act += d;
+      return this.render();
+    }
+    this.turn(d);
   }
 
   private turn(d: number): void {
@@ -229,6 +265,7 @@ export class Menu {
     this.tab = id;
     this.msg = '';
     this.armed = -1;
+    this.act = 0;
     this.sel = Math.max(0, this.spec.items(id).findIndex((it) => !it.quick));
     this.render();
     this.scroller().scrollTop = 0;
@@ -237,15 +274,45 @@ export class Menu {
   private choose(i: number): void {
     const it = this.items[i];
     if (!it || it.disabled) return;
+    if (it.actions) return this.press(i, this.act);
     if (it.confirm && this.armed !== i) {
       audio.sfx('click');
       this.armed = i;
       this.msg = '';
       return this.render();
     }
+    if (it.pick) this.run(it.pick);
+  }
+
+  /** One of the buttons on a row, or the yes (0) or no (1) of the question it asked. */
+  private press(i: number, k: number): void {
+    const actions = this.items[i]?.actions;
+    if (!actions) return;
+    this.sel = i;
+    if (this.armed === i) {
+      const asked = actions[this.asking];
+      this.act = 0;
+      if (k === 0) return this.run(asked.pick);
+      audio.sfx('click');
+      this.armed = -1;
+      return this.render();
+    }
+    const a = actions[k];
+    if (!a || a.disabled) return;
+    this.act = k;
+    if (!a.confirm) return this.run(a.pick);
+    audio.sfx('click');
+    this.armed = i;
+    this.asking = k;
+    this.act = 1; // On "no", so a double press changes nothing.
+    this.msg = '';
+    this.render();
+  }
+
+  private run(pick: () => string | void): void {
     this.armed = -1;
     audio.sfx('select');
-    const r = it.pick();
+    const r = pick();
     if (r === 'close') return this.close();
     this.msg = r ?? '';
     this.render();
@@ -258,10 +325,14 @@ export class Menu {
 
   private itemHtml(it: MenuItem, i: number): string {
     const armed = i === this.armed;
-    const price = armed ? it.confirm : it.price;
-    return `<div class="item${i === this.sel ? ' sel' : ''}${it.disabled ? ' off' : ''}${armed ? ' armed' : ''}" data-i="${i}">
+    const price = armed && it.confirm ? it.confirm : it.price;
+    const ask = armed ? it.actions?.[this.asking].confirm : undefined;
+    const detail = ask ? ask.question : it.detail;
+    const buttons = ask ? [{ label: ask.yes }, { label: ask.no }] : it.actions;
+    return `<div class="item${i === this.sel ? ' sel' : ''}${it.disabled ? ' off' : ''}${armed ? ' armed' : ''}${buttons ? ' multi' : ''}" data-i="${i}">
       ${it.icon ? `<div class="icon">${it.icon}</div>` : ''}
-      <div class="txt"><div class="t">${it.title}</div>${it.detail ? `<div class="d">${it.detail}</div>` : ''}</div>
+      <div class="txt"><div class="t">${it.title}</div>${detail ? `<div class="d">${detail}</div>` : ''}</div>
+      ${buttons ? `<div class="acts">${buttons.map((b: { label: string; disabled?: boolean }, k) => `<button data-k="${k}"${b.disabled ? ' disabled' : ''}${i === this.sel && k === this.act ? ' class="on"' : ''}>${b.label}</button>`).join('')}</div>` : ''}
       ${price ? `<div class="pr"><div class="p">${price}</div>${it.priceNote ? `<div class="pn">${it.priceNote}</div>` : ''}</div>` : ''}
     </div>`;
   }
@@ -304,7 +375,7 @@ export class Menu {
         </div>
         <div class="body">${note ? `<div class="note">${note}</div>` : ''}${this.listHtml()}</div>
         <div class="msg">${this.msg}</div>
-        <div class="keys">Left/Right to change tab, Up/Down to choose, Enter to pick, Esc to leave</div>
+        <div class="keys">Left/Right to change ${this.items.some((it) => it.actions) ? 'button or ' : ''}tab, Up/Down to choose, Enter to pick, Esc to leave</div>
       </div>`;
       this.wrap.querySelector('.x')!.addEventListener('click', () => this.close());
       this.wrap.querySelectorAll<HTMLElement>('.tabs button').forEach((b) => b.addEventListener('click', () => this.openTab(b.dataset.tab!)));
@@ -323,7 +394,9 @@ export class Menu {
         this.sel = Number(el.dataset.i);
         this.wrap.querySelectorAll('.item').forEach((o) => o.classList.toggle('sel', o === el));
       });
-      el.addEventListener('click', () => this.choose(Number(el.dataset.i)));
+      const buttons = el.querySelectorAll<HTMLElement>('.acts button');
+      buttons.forEach((b) => b.addEventListener('click', () => this.press(Number(el.dataset.i), Number(b.dataset.k))));
+      if (!buttons.length) el.addEventListener('click', () => this.choose(Number(el.dataset.i)));
     });
   }
 
