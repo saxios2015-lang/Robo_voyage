@@ -183,6 +183,29 @@ export interface Siren {
   radius: number;
 }
 
+type HitChance = readonly (readonly [fathoms: number, chance: number])[];
+
+/** The great pirate ships on the way to Frisland (stefanos). Past their range, 157 fathoms, they don't fire. */
+const FRISLAND_GUNS: HitChance = [
+  [50, 0.9],
+  [75, 0.75],
+  [100, 0.5],
+  [125, 0.33],
+  [150, 0.1],
+];
+
+/** The chance that a volley hits at this distance (px): straight lines between the figures, flat beyond either end. */
+export function volleyChance(table: HitChance, distance: number): number {
+  const d = (distance * 0.5) / 1.83;
+  let [d0, p0] = table[0];
+  if (d <= d0) return p0;
+  for (const [d1, p1] of table) {
+    if (d < d1) return p0 + ((p1 - p0) * (d - d0)) / (d1 - d0);
+    [d0, p0] = [d1, p1];
+  }
+  return p0;
+}
+
 /** A hostile ship sailing back and forth across the route, firing its cannon at boats in range. */
 export interface Pirate {
   kind: 'pirate';
@@ -201,6 +224,8 @@ export interface Pirate {
   chaseShare?: number;
   /** How far off she spots you and gives chase, as a multiple of the usual distance. */
   sight?: number;
+  /** Chance that a volley hits a boat holding its course, by distance. Unset: she aims by the usual gunnery (creatures.ts). */
+  hitChance?: HitChance;
 }
 
 /**
@@ -1341,10 +1366,10 @@ export const LEGS: LegData[] = [
       { kind: 'ice', y0: 17000, y1: 17900, count: 26, drift: -9, seed: 1010 },
       { kind: 'spout', x: 900, y: 17400, radius: 250, speed: 40, x0: 200, x1: 1600 },
       // 3. The great pirate ships: every pirate on this crossing is a big one (stefanos).
-      { kind: 'pirate', y: 21000, x0: 200, x1: 1600, speed: 96, range: 620, big: true, chaseShare: 0.8, sight: 1.6 },
-      { kind: 'pirate', y: 15200, x0: 150, x1: 1650, speed: 96, range: 620, count: 2, big: true, chaseShare: 0.8, sight: 1.6 },
-      { kind: 'pirate', y: 10100, x0: 200, x1: 1600, speed: 98, range: 640, big: true, chaseShare: 0.8, sight: 1.6 },
-      { kind: 'pirate', y: 4300, x0: 150, x1: 1650, speed: 98, range: 640, count: 2, big: true, chaseShare: 0.8, sight: 1.6 },
+      { kind: 'pirate', y: 21000, x0: 200, x1: 1600, speed: 96, range: 640, big: true, hitChance: FRISLAND_GUNS, chaseShare: 0.8, sight: 1.6 },
+      { kind: 'pirate', y: 15200, x0: 150, x1: 1650, speed: 96, range: 640, count: 2, big: true, hitChance: FRISLAND_GUNS, chaseShare: 0.8, sight: 1.6 },
+      { kind: 'pirate', y: 10100, x0: 200, x1: 1600, speed: 98, range: 640, big: true, hitChance: FRISLAND_GUNS, chaseShare: 0.8, sight: 1.6 },
+      { kind: 'pirate', y: 4300, x0: 150, x1: 1650, speed: 98, range: 640, count: 2, big: true, hitChance: FRISLAND_GUNS, chaseShare: 0.8, sight: 1.6 },
       // 4. The hailstorm: a black cloud east of the route, glaciers inside it. Row round it west, or through.
       { kind: 'hail', x: 1050, y: 12500, radius: 760, every: [1.3, 2.3] },
       { kind: 'ice', y0: 11850, y1: 13150, count: 7, drift: 6, seed: 1011, glacier: true, size: 1.2, x0: 420, x1: 1750 },
