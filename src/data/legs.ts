@@ -187,11 +187,12 @@ type HitChance = readonly (readonly [fathoms: number, chance: number])[];
 
 /** The great pirate ships on the way to Frisland (stefanos). Past their range, 157 fathoms, they don't fire. */
 const FRISLAND_GUNS: HitChance = [
-  [50, 0.9],
-  [75, 0.75],
-  [100, 0.5],
-  [125, 0.33],
-  [150, 0.1],
+  [25, 0.9],
+  [50, 0.65],
+  [75, 0.45],
+  [100, 0.33],
+  [125, 0.1],
+  [150, 0.05],
 ];
 
 /** The chance that a volley hits at this distance (px): straight lines between the figures, flat beyond either end. */
