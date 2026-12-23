@@ -318,11 +318,22 @@ try {
     sail({});
     game.throwOverboard(0, 1);
     const wet = shown();
+    // The speedometer counts a current that carries her as well as her own way through the water.
+    const log = (drift) => {
+      for (let i = 0; i < 100; i++) {
+        game.elapsed += 1 / 30;
+        game.pos.y -= (40 + drift) / 30;
+        game.hud.setKnots(game.knots());
+      }
+      return document.querySelector('#hud .knots-n').textContent;
+    };
+    const knots = [log(0), log(20)].join();
     game.clearOverboard();
     game.fitOut();
-    return { shown: out.map((o) => o[0]), real: out.map((o) => Math.round((100 * o[1]) / out[0][1])), wet, back: shown() };
+    return { shown: out.map((o) => o[0]), real: out.map((o) => Math.round((100 * o[1]) / out[0][1])), wet, back: shown(), knots };
   }, KEY);
   check(paces.shown[0] === 100 && paces.shown[1] < 100 && paces.wet < 100 && paces.back === 100 && paces.shown.every((n, i) => Math.abs(n - paces.real[i]) <= 3), `the top speed on show falls with idle hands and matches her real speed (${JSON.stringify(paces)})`);
+  check(paces.knots === '4.0 knots,6.0 knots', `the speedometer reads her speed over the ground (${paces.knots})`);
   await pacer.close();
 
   // A trip undone, by sinking or turning back, leaves the crew as they were when it set out, even across a save at sea.

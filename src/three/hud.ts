@@ -19,7 +19,7 @@ const CSS = `
 #hud .plank { width: 20px; height: 8px; border-radius: 2px; background: linear-gradient(#b98a5a, #7a5230); box-shadow: inset 0 -1px 0 rgba(0,0,0,0.4); }
 #hud .plank.gone { background: rgba(255,255,255,0.12); box-shadow: none; }
 #hud .coin { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff1b0, #d4a52c 60%, #8f6b16); vertical-align: middle; }
-#hud .coin-n, #hud .hold-n, #hud .speed-n { font-size: 13px; letter-spacing: 0; text-transform: none; }
+#hud .coin-n, #hud .hold-n, #hud .knots-n, #hud .speed-n { font-size: 13px; letter-spacing: 0; text-transform: none; }
 #hud .dist { left: 50%; top: 14px; transform: translateX(-50%); width: min(380px, 46vw); padding: 8px 14px; }
 #hud .dist .track { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); }
 #hud .dist .fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #7fb8d8, #e6f2f8); width: 0; }
@@ -42,9 +42,9 @@ const CSS = `
 #hud .planks { flex-wrap: wrap; }
 #hud .planks.many { gap: 3px; }
 #hud .planks.many .plank { width: 13px; height: 7px; }
-#hud .controls { top: 199px; }
-#hud.sails .controls { top: 225px; }
-#hud.ship.armed .controls { top: 259px; }
+#hud .controls { top: 222px; }
+#hud.sails .controls { top: 248px; }
+#hud.ship.armed .controls { top: 282px; }
 #hud .hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); text-align: center; font-size: 13px; line-height: 1.5; transition: opacity 1s; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); padding: 8px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); }
 #hud .warn { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); font-weight: 600; font-size: 15px; color: #ffd58a; text-shadow: 0 1px 6px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.25s; }
 #hud .warn.show { opacity: 1; }
@@ -155,7 +155,8 @@ export class Hud {
         <div class="row"><span class="name">Hull</span><div class="planks"></div></div>
         <div class="row"><span class="name">Coin</span><span class="coin"></span><span class="coin-n">0</span></div>
         <div class="row"><span class="name">Hold</span><span class="hold-n">0/3</span><span class="extra" style="opacity:.6;font-weight:500">fish &middot; J to cast</span></div>
-        <div class="row"><span class="name">Speed</span><span class="speed-n">100%</span><span class="extra" style="opacity:.6;font-weight:500">of her best</span></div>
+        <div class="row"><span class="name">Speed</span><span class="knots-n">0.0 knots</span></div>
+        <div class="row"><span class="name">Max</span><span class="speed-n">100%</span><span class="extra" style="opacity:.6;font-weight:500">of her best</span></div>
         <div class="row sail-only"><span class="name">Sails</span><span class="sail-t"></span></div>
         <div class="row ship-only guns-only"><span class="name">Guns</span><div class="bar guns"><i></i></div></div>
       </div>
@@ -209,6 +210,13 @@ export class Hud {
     this.root.querySelector('.controls')!.outerHTML = controlsPanel(ship ? shipKeys(!!guns) : boatKeys(sail));
     this.oarLeft.innerHTML = ship ? '&#9664; WHEEL<br/>tap: oars' : 'LEFT<br/>OAR';
     this.oarRight.innerHTML = ship ? 'WHEEL &#9654;<br/>tap: oars' : 'RIGHT<br/>OAR';
+  }
+
+  /** The speedometer. */
+  setKnots(knots: number): void {
+    const text = `${knots.toFixed(1)} knots`;
+    const e = this.root.querySelector('.knots-n') as HTMLElement;
+    if (e.textContent !== text) e.textContent = text;
   }
 
   /** The top speed she can reach with the hands now at work, as a percent of her best (stefanos). */

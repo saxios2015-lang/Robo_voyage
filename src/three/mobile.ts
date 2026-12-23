@@ -30,7 +30,7 @@ html.compact #hud .row .name { width: 40px; }
 html.compact #hud .row .extra { display: none; }
 html.compact #hud .plank { width: 12px; height: 6px; }
 html.compact #hud .planks { gap: 3px; flex-wrap: wrap; }
-html.compact #hud .coin-n, html.compact #hud .hold-n, html.compact #hud .speed-n { font-size: 11px; }
+html.compact #hud .coin-n, html.compact #hud .hold-n, html.compact #hud .knots-n, html.compact #hud .speed-n { font-size: 11px; }
 html.compact #hud .dist { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); width: auto; transform: none; padding: 6px 10px; border-radius: 8px; }
 html.compact #hud .dist .label { font-size: 9px; letter-spacing: 0.8px; margin-bottom: 4px; gap: 8px; }
 html.compact #hud .dist .label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -117,8 +117,8 @@ html.touch .fish .title { padding: 0 36px; }
   html.compact #hud .stats { padding: 3px 9px; }
   html.compact #hud .stats .row { margin: 1px 0; }
   /* Log under the stats, haul above FISH, harpoon above BURST: clear of the oars and the chart. */
-  html.compact #hud:not(.cave-hud) .tbtn.logb { left: calc(10px + env(safe-area-inset-left)); right: auto; top: calc(182px + env(safe-area-inset-top)); width: 42px; height: 42px; }
-  html.compact #hud:not(.cave-hud) .tbtn.crewb { left: calc(58px + env(safe-area-inset-left)); right: auto; top: calc(182px + env(safe-area-inset-top)); width: 42px; height: 42px; }
+  html.compact #hud:not(.cave-hud) .tbtn.logb { left: calc(10px + env(safe-area-inset-left)); right: auto; top: calc(196px + env(safe-area-inset-top)); width: 42px; height: 42px; }
+  html.compact #hud:not(.cave-hud) .tbtn.crewb { left: calc(58px + env(safe-area-inset-left)); right: auto; top: calc(196px + env(safe-area-inset-top)); width: 42px; height: 42px; }
   html.compact #hud .tbtn.haulb { left: calc(156px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; font-size: 11px; }
   html.compact #hud .tbtn.patchb { left: calc(226px + env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); }
   html.compact #hud .tbtn.harpb { right: calc(118px + env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
@@ -126,7 +126,7 @@ html.touch .fish .title { padding: 0 36px; }
   html.compact .isle-hud .tbtn.logb { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
   html.compact .isle-hud .tbtn.ballb { left: calc(84px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
   html.compact .isle-hud .tbtn.treatb { left: calc(154px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); }
-  html.compact #hud:not(.cave-hud) .tbtn.treatb { left: calc(106px + env(safe-area-inset-left)); right: auto; top: calc(182px + env(safe-area-inset-top)); width: 42px; height: 42px; }
+  html.compact #hud:not(.cave-hud) .tbtn.treatb { left: calc(106px + env(safe-area-inset-left)); right: auto; top: calc(196px + env(safe-area-inset-top)); width: 42px; height: 42px; }
   html.compact .isle-hud .tbtn.crewb { top: auto; bottom: calc(134px + env(safe-area-inset-bottom)); right: calc(21px + env(safe-area-inset-right)); }
   /* Messages wrap between the gauges and the chart instead of running under them. */
   html.compact #hud .banner { left: calc(50% + 26px); width: calc(100vw - 340px); font-size: 20px; }

@@ -256,6 +256,8 @@ class Game {
   private maxHull = TUNE.maxHull;
   /** What the boat carries this crossing: speed from the ship, help from the crew. */
   private outfit = { key: '1|', speedMul: 1, rowMul: 1, grade: 1, gunners: 0, guns: 0, rowers: 0, lookout: false, sail: 0, helm: false, carpenters: 0, turnMul: 1, short: '' };
+  /** Where she was at the last reading of the speedometer, and her evened-out speed (px/s). */
+  private speedLog = { t: 0, x: 0, y: 0, v: 0 };
   /** Big ships: the wheel (-1 port .. 1 starboard) and the guns. Any boat with a sail: is it down? */
   private wheel = 0;
   private held: Record<Side, number | null> = { left: null, right: null };
@@ -1246,6 +1248,7 @@ class Game {
       const total = qt ? qt.total : Math.hypot(this.leg.start.x - target.x, this.leg.start.y - target.y);
       const left = qt ? qt.left : Math.hypot(this.pos.x - target.x, this.pos.y - target.y);
       const bearing = Math.atan2(target.x - this.pos.x, -(target.y - this.pos.y));
+      this.hud.setKnots(this.knots());
       this.hud.update({
         stamina: this.stamina,
         tilt: this.tilt,
@@ -1294,6 +1297,23 @@ class Game {
     post(this.renderer).setMood(Math.max(this.storm ? 1 : 0, this.hail.depth() * 0.8), 1 - daylight().day);
     post(this.renderer).render(this.scene, this.camera);
     this.dayNight.restore();
+  }
+
+  /**
+   * The speedometer: how fast she really moves over the sea bed, currents and all. True to the
+   * game's scale she'd do 60 knots, so it reads a tenth of that, as a ship of 1400 might.
+   */
+  private knots(): number {
+    const log = this.speedLog;
+    const dt = this.elapsed - log.t;
+    if (dt > 0) {
+      const v = Math.hypot(this.pos.x - log.x, this.pos.y - log.y) / dt;
+      // A leap is a new crossing or being washed back, not sailing. Oar strokes are evened out.
+      if (v < 600) log.v += (v - log.v) * (1 - Math.exp(-dt / 0.5));
+      else log.v = 0;
+      Object.assign(log, { t: this.elapsed, x: this.pos.x, y: this.pos.y });
+    }
+    return log.v / 10;
   }
 
   private simulate(dt: number): void {
