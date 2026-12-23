@@ -48,7 +48,7 @@ const CHEST_RISE = 1;
 export const HARPOON_RANGE = 170;
 const SERPENT_HITS = 3;
 const SERPENT_BOUNTY = 250;
-const SERPENT_STAY = 80;
+const SERPENT_STAY = 60;
 const SEGMENTS = 18;
 /** Metres between body segments. */
 const SEG_GAP = 2.2;
