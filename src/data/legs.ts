@@ -189,8 +189,8 @@ type HitChance = readonly (readonly [fathoms: number, chance: number])[];
 const FRISLAND_GUNS: HitChance = [
   [25, 0.9],
   [50, 0.65],
-  [75, 0.45],
-  [100, 0.33],
+  [75, 0.33],
+  [100, 0.2],
   [125, 0.1],
   [150, 0.05],
 ];
