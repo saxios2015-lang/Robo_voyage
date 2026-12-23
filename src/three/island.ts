@@ -9,7 +9,6 @@ import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue, ty
 import { crewById, temperOf, type CrewData, type CrewStat } from '../data/crew';
 import { CHATTER, RUMOURS } from '../data/rumours';
 import { START_MORALE, adjustMorale, crewLanding, moodWord, moraleOf } from '../systems/crewlife';
-import { berths, takeBoat } from '../systems/berths';
 import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
 import { gameMenu } from './gamemenu';
@@ -26,6 +25,7 @@ import { openJournal } from './journal';
 import { bounty, excursionFor, type Excursion } from '../data/excursions';
 import { RICKY_GRUMBLES, RICKY_RICH_THANKS, RICKY_THANKS, rickyBusiness } from '../data/ricky';
 import { FORECAST_PRICE, WEATHER_WISE, forecast, rollOmens } from '../data/forecast';
+import { berths, takeBoat } from '../systems/berths';
 import { noteCatch, noteCloseCall } from '../systems/journal';
 import {
   CHARMS, COMPLIMENTS, CONTEST_FEE, CONTEST_PRIZE, CONTEST_RIVALS, CRABS, CRAB_BET, DINNER_PRICE, HAZARD_BETS, HERMIT_LINES,
