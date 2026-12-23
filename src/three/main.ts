@@ -1256,6 +1256,7 @@ class Game {
         bursting: this.burstOn,
         hold: `${this.save.hold.length}/${shipByGrade(this.save.shipGrade).hold}`,
       });
+      this.hud.setQuest(this.enc.note(this.pos));
       this.hud.chart.draw(
         {
           x: this.pos.x,

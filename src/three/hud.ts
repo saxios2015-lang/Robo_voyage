@@ -25,6 +25,8 @@ const CSS = `
 #hud .dist .fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #7fb8d8, #e6f2f8); width: 0; }
 #hud .dist .label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 6px; opacity: 0.9; }
 #hud .banner { position: absolute; left: 50%; top: 28%; width: 90vw; transform: translate(-50%, -50%); font-family: Georgia, "Times New Roman", serif; font-size: clamp(20px, 3.4vw, 36px); font-weight: 400; font-style: italic; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.5s; text-align: center; }
+#hud .dist .quest { display: none; margin-top: 6px; font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; color: #9dffe0; }
+#hud .dist .quest.show { display: block; }
 #hud .banner.show { opacity: 1; }
 #hud .ship-only { display: none; }
 #hud.ship .ship-only { display: flex; }
@@ -153,7 +155,7 @@ export class Hud {
         <div class="row sail-only"><span class="name">Sails</span><span class="sail-t"></span></div>
         <div class="row ship-only guns-only"><span class="name">Guns</span><div class="bar guns"><i></i></div></div>
       </div>
-      <div class="panel dist"><div class="label"><span class="from-t">The wreck</span><span class="dist-t"></span><span class="to-t">Landfall</span></div><div class="track"><div class="fill"></div></div></div>
+      <div class="panel dist"><div class="label"><span class="from-t">The wreck</span><span class="dist-t"></span><span class="to-t">Landfall</span></div><div class="track"><div class="fill"></div></div><div class="quest"></div></div>
       <div class="banner"></div>
       <div class="warn"></div>
       <div class="hint">${HINT}</div>
@@ -247,6 +249,13 @@ export class Hud {
     this.stamina.classList.toggle('burst', !!s.bursting);
     this.warn.textContent = s.exhausted ? 'Burst spent. It refills while you row.' : '';
     this.warn.classList.toggle('show', s.exhausted);
+  }
+
+  /** A line under the distance bar for something to chase on the way ('' hides it). */
+  setQuest(text: string): void {
+    const e = this.root.querySelector('.quest') as HTMLElement;
+    if (e.textContent !== text) e.textContent = text;
+    e.classList.toggle('show', !!text);
   }
 
   showBanner(text: string, ms: number): void {
