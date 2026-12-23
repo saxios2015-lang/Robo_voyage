@@ -388,6 +388,7 @@ class Game {
       sailing: () => this.state === 'sailing' && !this.inGorge(),
       hold: () => this.save.hold.length,
       lookout: () => this.outfit.lookout,
+      armed: () => this.outfit.guns > 0,
       hullSize: () => ({ half: this.boat.length / 2 / S, beam: this.boat.beam / 2 / S }),
       hit: (banner, tilt) => {
         if (this.invulnerable > 0 || this.state !== 'sailing') return;

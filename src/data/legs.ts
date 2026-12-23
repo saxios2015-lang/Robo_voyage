@@ -51,15 +51,20 @@ export interface Whirlpool {
   pull: number; // how strong it is overall; WHIRL_PULL says how that changes with distance
   /** Past the rim the pull fades as it does round a whirlpool of this radius (default its own), so a big one need not reach far. */
   reach?: number;
+  /** Its own table of pull by distance, in place of WHIRL_PULL. */
+  pulls?: PullTable;
   /** A wandering whirlpool (leg 10 on): its eye swings east and west by `range` px, there and back every `period` s. */
   wander?: { range: number; period: number; phase?: number };
 }
+
+/** Fathoms from the eye and the pull there, nearest first. */
+type PullTable = readonly (readonly [fathoms: number, pull: number])[];
 
 /**
  * How hard a whirlpool pulls, by fathoms from its eye: stefanos's own figures, given for leg 10's
  * whirlpools (WHIRL_RIM fathoms from eye to rim). Other sizes stretch or shrink the table to fit.
  */
-const WHIRL_PULL: readonly (readonly [fathoms: number, pull: number])[] = [
+const WHIRL_PULL: PullTable = [
   [7, 8],
   [35, 6],
   [55, 6],
@@ -71,15 +76,26 @@ const WHIRL_PULL: readonly (readonly [fathoms: number, pull: number])[] = [
   [200, 1],
   [215, 0],
 ];
+/** On the way to Frisland (stefanos): 3 at the rim, rising to 3.8 near the eye, about what a Hulk can row against with a burst. */
+const FRISLAND_PULL: PullTable = [
+  [7, 3.8],
+  [110, 3],
+  [135, 2],
+  [165, 2],
+  [175, 1],
+  [200, 1],
+  [215, 0],
+];
 const WHIRL_RIM = 109.3;
 
 /** A whirlpool's pull at this distance (px) from its eye, on the scale of WHIRL_PULL. */
 export function whirlPull(h: Whirlpool, distance: number): number {
   const past = Math.max(0, distance - h.radius);
   const d = (Math.min(distance, h.radius) / h.radius + past / (h.reach ?? h.radius)) * WHIRL_RIM;
-  let [d0, p0] = WHIRL_PULL[0];
+  const table = h.pulls ?? WHIRL_PULL;
+  let [d0, p0] = table[0];
   if (d <= d0) return p0;
-  for (const [d1, p1] of WHIRL_PULL) {
+  for (const [d1, p1] of table) {
     if (d < d1) return p0 + ((p1 - p0) * (d - d0)) / (d1 - d0);
     [d0, p0] = [d1, p1];
   }
@@ -188,6 +204,8 @@ export interface Pirate {
   chaseShare?: number;
   /** How far off she spots you and gives chase, as a multiple of the usual distance. */
   sight?: number;
+  /** She lets a ship that carries no guns sail by, unless it runs into her. */
+  sparesUnarmed?: boolean;
 }
 
 /**
@@ -675,15 +693,15 @@ const PICKUPS_13: Pickup[] = [
 // The first two are a pair of giants (stefanos), one on either side with a comfortable way between.
 // They swing together, so that way moves but never narrows, and their pull reaches less far past the
 // rim than the others' does, so the middle of it is quiet.
-const WH10A: Whirlpool = { kind: 'whirlpool', x: 255, y: 22200, radius: 500, core: 23, pull: 240, reach: 250, wander: { range: 55, period: 64 } };
-const WH10A2: Whirlpool = { kind: 'whirlpool', x: 1545, y: 22200, radius: 500, core: 23, pull: 240, reach: 250, wander: { range: 55, period: 64 } };
-const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 60, phase: Math.PI } };
-const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 66, phase: 1 } };
-const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
-const WH10E: Whirlpool = { kind: 'whirlpool', x: 450, y: 9000, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 62, phase: 2 } };
-const WH10F: Whirlpool = { kind: 'whirlpool', x: 1350, y: 7600, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 56, phase: Math.PI + 2 } };
-const WH10G: Whirlpool = { kind: 'whirlpool', x: 600, y: 5200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 64, phase: 0.5 } };
-const WH10H: Whirlpool = { kind: 'whirlpool', x: 1300, y: 3400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI } };
+const WH10A: Whirlpool = { kind: 'whirlpool', x: 255, y: 22200, radius: 500, core: 23, pull: 310, pulls: FRISLAND_PULL, reach: 250, wander: { range: 55, period: 64 } };
+const WH10A2: Whirlpool = { kind: 'whirlpool', x: 1545, y: 22200, radius: 500, core: 23, pull: 310, pulls: FRISLAND_PULL, reach: 250, wander: { range: 55, period: 64 } };
+const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 60, phase: Math.PI } };
+const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 66, phase: 1 } };
+const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
+const WH10E: Whirlpool = { kind: 'whirlpool', x: 450, y: 9000, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 62, phase: 2 } };
+const WH10F: Whirlpool = { kind: 'whirlpool', x: 1350, y: 7600, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 56, phase: Math.PI + 2 } };
+const WH10G: Whirlpool = { kind: 'whirlpool', x: 600, y: 5200, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 64, phase: 0.5 } };
+const WH10H: Whirlpool = { kind: 'whirlpool', x: 1300, y: 3400, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 58, phase: Math.PI } };
 const WH11A: Whirlpool = { kind: 'whirlpool', x: 900, y: 24300, radius: 400, core: 18, pull: 315, wander: { range: 480, period: 60 } };
 const WH11B: Whirlpool = { kind: 'whirlpool', x: 900, y: 19000, radius: 400, core: 18, pull: 315, wander: { range: 500, period: 52, phase: Math.PI } };
 const WH11C: Whirlpool = { kind: 'whirlpool', x: 600, y: 13400, radius: 380, core: 17, pull: 310, wander: { range: 320, period: 44 } };
@@ -1297,27 +1315,25 @@ export const LEGS: LegData[] = [
       { kind: 'current', y: 13800, height: 1600, dx: 0.35, dy: 1, strength: 24, bend: { amp: 180, len: 1900, phase: 0.8 } },
       // A pod of great whales cruising under the water in the head current (stefanos): steer round them.
       { kind: 'whalepod', y: 14300, x0: 250, x1: 1550, speed: 22, drift: 220, count: 5 },
-      // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each drifting east and west with the wind blowing into it.
-      // A carrack rows free from just outside the rim, or with a burst from 0.65 of the way out; a great ship from 0.75, or with a burst from 0.2.
-      // The pair first, with only a light wind: a full gust would throw a Hulk out of the way between them.
+      // Whirlpools, 400 px across the pull, each drifting east and west with the wind blowing into it.
+      // Their pull is FRISLAND_PULL: a Hulk with a burst can often fight out from deep inside (stefanos).
+      // The pair first, with no wind: gusts toward an eye would throw a Hulk out of the way between them.
       WH10A,
       WH10A2,
-      { kind: 'gust', y0: 22201, y1: 22800, every: [2.2, 3.6], strength: 50, toward: WH10A },
-      { kind: 'gust', y0: 21600, y1: 22200, every: [2.2, 3.6], strength: 50, toward: WH10A2 },
       WH10B,
-      { kind: 'gust', y0: 19800, y1: 21000, every: [2.2, 3.6], strength: 105, toward: WH10B },
+      { kind: 'gust', y0: 19800, y1: 21000, every: [2.2, 3.6], strength: 75, toward: WH10B },
       WH10C,
-      { kind: 'gust', y0: 17700, y1: 18900, every: [2.2, 3.6], strength: 105, toward: WH10C },
+      { kind: 'gust', y0: 17700, y1: 18900, every: [2.2, 3.6], strength: 75, toward: WH10C },
       WH10D,
-      { kind: 'gust', y0: 15600, y1: 16800, every: [2.2, 3.6], strength: 105, toward: WH10D },
+      { kind: 'gust', y0: 15600, y1: 16800, every: [2.2, 3.6], strength: 75, toward: WH10D },
       WH10E,
-      { kind: 'gust', y0: 8400, y1: 9600, every: [2.2, 3.6], strength: 105, toward: WH10E },
+      { kind: 'gust', y0: 8400, y1: 9600, every: [2.2, 3.6], strength: 75, toward: WH10E },
       WH10F,
-      { kind: 'gust', y0: 7000, y1: 8200, every: [2.2, 3.6], strength: 105, toward: WH10F },
+      { kind: 'gust', y0: 7000, y1: 8200, every: [2.2, 3.6], strength: 75, toward: WH10F },
       WH10G,
-      { kind: 'gust', y0: 4600, y1: 5800, every: [2.2, 3.6], strength: 105, toward: WH10G },
+      { kind: 'gust', y0: 4600, y1: 5800, every: [2.2, 3.6], strength: 75, toward: WH10G },
       WH10H,
-      { kind: 'gust', y0: 2800, y1: 4000, every: [2.2, 3.6], strength: 105, toward: WH10H },
+      { kind: 'gust', y0: 2800, y1: 4000, every: [2.2, 3.6], strength: 75, toward: WH10H },
       // Three rogue waves in the whole crossing (stefanos): you see each building far off,
       // twice the height of leg 9's, and side-on one stoves in 3 planks.
       { kind: 'wave', triggerY: 19600, from: 'west', speed: 95, strength: 4, far: 1500, planks: 3 },
@@ -1327,10 +1343,11 @@ export const LEGS: LegData[] = [
       { kind: 'ice', y0: 17000, y1: 17900, count: 26, drift: -9, seed: 1010 },
       { kind: 'spout', x: 900, y: 17400, radius: 250, speed: 40, x0: 200, x1: 1600 },
       // 3. The great pirate ships: every pirate on this crossing is a big one (stefanos).
-      { kind: 'pirate', y: 21000, x0: 200, x1: 1600, speed: 96, range: 620, big: true, chaseShare: 0.8, sight: 1.6 },
-      { kind: 'pirate', y: 15200, x0: 150, x1: 1650, speed: 96, range: 620, count: 2, big: true, chaseShare: 0.8, sight: 1.6 },
-      { kind: 'pirate', y: 10100, x0: 200, x1: 1600, speed: 98, range: 640, big: true, chaseShare: 0.8, sight: 1.6 },
-      { kind: 'pirate', y: 4300, x0: 150, x1: 1650, speed: 98, range: 640, count: 2, big: true, chaseShare: 0.8, sight: 1.6 },
+      // They leave a ship without guns alone, so a Hulk has a fair chance (stefanos).
+      { kind: 'pirate', y: 21000, x0: 200, x1: 1600, speed: 96, range: 620, big: true, chaseShare: 0.8, sight: 1.6, sparesUnarmed: true },
+      { kind: 'pirate', y: 15200, x0: 150, x1: 1650, speed: 96, range: 620, count: 2, big: true, chaseShare: 0.8, sight: 1.6, sparesUnarmed: true },
+      { kind: 'pirate', y: 10100, x0: 200, x1: 1600, speed: 98, range: 640, big: true, chaseShare: 0.8, sight: 1.6, sparesUnarmed: true },
+      { kind: 'pirate', y: 4300, x0: 150, x1: 1650, speed: 98, range: 640, count: 2, big: true, chaseShare: 0.8, sight: 1.6, sparesUnarmed: true },
       // 4. The hailstorm: a black cloud east of the route, glaciers inside it. Row round it west, or through.
       { kind: 'hail', x: 1050, y: 12500, radius: 760, every: [1.3, 2.3] },
       { kind: 'ice', y0: 11850, y1: 13150, count: 7, drift: 6, seed: 1011, glacier: true, size: 1.2, x0: 420, x1: 1750 },
