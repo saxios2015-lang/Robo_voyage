@@ -71,11 +71,14 @@ const LEG_AT: [number, number, number, boolean][] = [
   [-0.072, 0.03, -0.24, false],
   [0.072, 0.03, -0.24, false],
 ];
-// Segment lengths: shoulder to elbow, elbow to wrist; hip to stifle, stifle to hock.
+// Segment lengths: shoulder to elbow, elbow to wrist; hip to stifle, stifle to hock; hock to
+// the ground (HOCK). A Lab's hock sits about a quarter of the way up the leg, so the hind
+// pastern is long and the thigh and shin share the rest.
 const ARM = 0.134;
 const FOREARM = 0.207;
-const THIGH = 0.198;
-const SHIN = 0.157;
+const THIGH = 0.178;
+const SHIN = 0.129;
+const HOCK = 0.145;
 const NECK_LEN = 0.095;
 const JAW_AT: V3 = [0, -0.009, 0.085];
 const EYE_AT: V3 = [0.033, 0.044, 0.112];
@@ -97,8 +100,8 @@ interface Pose {
 // Standing square like a Lab: the upper arm laid back to the elbow under the chest, the
 // forearm straight down; the thigh forward to the stifle, the shin back to the hock.
 const STAND: Pose = { y: 0.424, pitch: 0.03, fHip: 0.43, fKnee: -0.46, hHip: -0.2, hKnee: 0.7, neck: 0.56, head: -0.58, tail: -2.85, hPaw: 0 };
-const SIT: Pose = { y: 0.27, pitch: -0.7, fHip: 0.85, fKnee: -0.15, hHip: -0.4, hKnee: 2.6, neck: 0.85, head: 0.0, tail: -1.25, hPaw: -1.4 };
-const LIE: Pose = { y: 0.14, pitch: 0.04, fHip: 0.75, fKnee: -2.3, hHip: -1.45, hKnee: 2.85, neck: 1.0, head: -0.9, tail: -1.55, hPaw: -1.45 };
+const SIT: Pose = { y: 0.27, pitch: -0.7, fHip: 0.85, fKnee: -0.15, hHip: -0.4, hKnee: 2.6, neck: 0.85, head: 0.0, tail: -1.25, hPaw: -1.0 };
+const LIE: Pose = { y: 0.14, pitch: 0.04, fHip: 0.75, fKnee: -2.3, hHip: -1.45, hKnee: 2.85, neck: 1.0, head: -0.9, tail: -1.55, hPaw: -1.05 };
 const BOW: Pose = { y: 0.31, pitch: 0.4, fHip: 0.6, fKnee: -2.1, hHip: -0.6, hKnee: 1.05, neck: 1.2, head: -1.25, tail: -0.55, hPaw: 0 };
 
 // ---------------------------------------------------------------- the sculpt
@@ -182,13 +185,13 @@ function sculpt(): Prim[] {
       out.push(
         P(hip, [0, -0.05, 0.005], [0.046, 0.092, 0.072], 0.05),
         C(hip, [0, 0, 0], [0, -THIGH, 0], 0.045, 0.03, 0.03),
-        P(knee, [0, -0.05, -0.024], [0.027, 0.055, 0.03], 0.025),
-        C(knee, [0, 0, 0], [0, -SHIN, 0], 0.026, 0.015, 0.02),
-        P(paw, [0, 0.004, -0.012], [0.011, 0.016, 0.011], 0.02),
-        C(paw, [0, 0, -0.006], [0, -0.1, 0.012], 0.015, 0.015, 0.014),
-        P(paw, [0, -0.113, 0.028], [0.027, 0.017, 0.031], 0.012),
+        P(knee, [0, -0.042, -0.018], [0.022, 0.046, 0.023], 0.025),
+        C(knee, [0, 0, 0], [0, -SHIN, 0], 0.024, 0.015, 0.02),
+        P(paw, [0, 0.002, -0.01], [0.01, 0.014, 0.01], 0.02),
+        C(paw, [0, 0, -0.006], [0, -HOCK, 0.012], 0.015, 0.015, 0.014),
+        P(paw, [0, -HOCK - 0.013, 0.028], [0.027, 0.017, 0.031], 0.012),
       );
-      for (const [x, z] of [[-0.015, 0.05], [-0.005, 0.056], [0.005, 0.056], [0.015, 0.05]]) out.push(P(paw, [x, -0.119, z], [0.01, 0.0105, 0.0115], 0.008));
+      for (const [x, z] of [[-0.015, 0.05], [-0.005, 0.056], [0.005, 0.056], [0.015, 0.05]]) out.push(P(paw, [x, -HOCK - 0.019, z], [0.01, 0.0105, 0.0115], 0.008));
     }
   });
   // An otter tail: thick at the root and tapering to the tip.
@@ -548,7 +551,7 @@ function buildBody(boneRoot: THREE.Matrix4[]): THREE.BufferGeometry {
       const leg = Math.floor((b0 - B.legs) / 3);
       const front = LEG_AT[leg][3];
       const pq = local(B.legs + leg * 3 + 2);
-      const ground = front ? -0.07 : -0.132;
+      const ground = front ? -0.07 : -HOCK - 0.032;
       c = mix(c, COAT_LIGHT, 0.12).clone();
       // White toes; dark pads underneath.
       const toes = smooth(ground + 0.04, ground + 0.025, pq.y) * smooth(-0.005, 0.015, pq.z);
