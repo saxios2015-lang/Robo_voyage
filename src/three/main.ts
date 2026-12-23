@@ -2286,11 +2286,46 @@ class Game {
         back: cave ? 'Back to the cave' : 'Back to the oars',
         keeps: cave ? 'Puts you in your boat at the cave mouth. The fight in here starts over.' : 'Keeps your place on the water, your boat and your catch.',
         save: () => this.saveAtSea(),
+        map: 'Once ashore, you can sail from it to any you have reached.',
+        turnBack: cave ? undefined : this.turnBack(),
         log: () => this.openLog(),
         exit: () => this.toTitle(),
       }),
       onClose: () => (this.menu = null),
     });
+  }
+
+  /**
+   * Give up the trip and go back to the island it started from (stefanos). Not a landing:
+   * no wages, and provisions keep. It costs the catch, as sinking does, and a prize not yet
+   * handed over goes back to its islet, so it's no quick way home with either.
+   */
+  private turnBack(): { island: string; question: string; go: () => void } | undefined {
+    const id = this.homeWaters ? this.isle.id : this.leg.islandId - 1;
+    const isle = ISLANDS.find((i) => i.id === id);
+    if (!isle) return undefined; // The first crossing starts at the wreck.
+    const n = this.save.hold.length;
+    const trip = this.trip;
+    const prize = trip?.stage === 'home' && this.save.trips?.[trip.ex.id] === 'got' ? trip.ex : null;
+    const lost = [n ? `your catch (${n} fish)` : '', prize ? prize.prize : ''].filter(Boolean).join(' and ');
+    const question = `Are you sure? ${this.homeWaters ? 'This trip ends' : 'You lose your progress on this crossing and start it again from the beginning'}.${lost ? ` You also lose ${lost}.` : ''}`;
+    return {
+      island: isle.name,
+      question,
+      go: () => {
+        if (this.mode !== 'sea' || this.state !== 'sailing') return;
+        this.save = loadSave() ?? this.save;
+        this.save.hold = [];
+        if (prize) delete this.save.trips![prize.id];
+        writeSave(this.save);
+        const swimmer = this.overboard?.name;
+        this.clearOverboard();
+        this.homeWaters = null;
+        this.enterIsland(id, true, true);
+        this.isleMode.announce(swimmer ? `Back at ${isle.name}, with ${swimmer} fished out of the water` : `Back at ${isle.name}`);
+        audio.sfx('arrive');
+      },
+    };
   }
 
   /** Save this spot on the water. Returns why not, if this is no moment for it. */

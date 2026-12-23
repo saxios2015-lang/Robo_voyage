@@ -12,6 +12,10 @@ export interface GameMenuHost {
   keeps: string;
   /** Write the save. Returns why not, if this is no moment to save. */
   save: () => string | null;
+  /** The log's line about its map, which only sails you anywhere from land. */
+  map: string;
+  /** At sea: give up and go back to the island you came from. */
+  turnBack?: { island: string; question: string; go: () => void };
   log: () => void;
   exit: () => void;
 }
@@ -21,6 +25,7 @@ export function gameMenu(host: GameMenuHost): () => MenuItem[] {
   let saved = '';
   let refused = '';
   return () => {
+    const back = host.turnBack;
     const online = onlineItem(host.save);
     return [
       { title: host.back, pick: () => 'close' },
@@ -45,10 +50,23 @@ export function gameMenu(host: GameMenuHost): () => MenuItem[] {
           return 'close';
         },
       },
+      ...(back
+        ? [
+            {
+              title: `Return to ${back.island}`,
+              detail: 'Give up this trip and go back ashore.',
+              ask: { question: back.question, yes: 'Yes, turn back', no: 'No, keep going' },
+              pick: () => {
+                back.go();
+                return 'close';
+              },
+            },
+          ]
+        : []),
       ...(online ? [online] : []),
       {
         title: "Captain's log",
-        detail: 'Your catches, close calls, letters, and a map of the islands. Sail back to any you have reached.',
+        detail: `Your catches, close calls, letters, and a map of the islands. ${host.map}`,
         pick: () => {
           window.setTimeout(host.log, 50);
           return 'close';

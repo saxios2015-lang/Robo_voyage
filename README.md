@@ -19,7 +19,7 @@ Then open the address Vite prints (usually http://localhost:5173).
 | --- | --- |
 | A / D or Left / Right | Pull the left or right oar. Alternate at a steady beat to row fast. Tap one side only to turn that way. Mashing is slow. |
 | Tap the left or right half of the screen | Same, on touch screens |
-| Esc (MENU on a phone) | Menu: save, save online, exit to the title |
+| Esc (MENU on a phone) | Menu: save, save online, return to the last island, exit to the title |
 
 | On an island | |
 | --- | --- |

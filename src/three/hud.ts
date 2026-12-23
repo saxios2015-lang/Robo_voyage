@@ -106,7 +106,7 @@ const MORE_KEYS: Keys = [
   ['T', '', 'Give Penny a treat'],
   ['M', '', 'Sound on / off'],
   ['V', '', 'Frame rate'],
-  ['Esc', '', 'Menu: save, exit'],
+  ['Esc', '', 'Menu: save, turn back, exit'],
 ];
 const SAIL_KEY: Keys[number] = ['W', '&uarr;', 'Sails down (go) or up'];
 const boatKeys = (sail: boolean): Keys => [['A', '&larr;', 'Left oar'], ['D', '&rarr;', 'Right oar'], ...((sail ? [SAIL_KEY] : []) as Keys), ['Shift', '', 'Tap to burst (2x)'], ...MORE_KEYS];
