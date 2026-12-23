@@ -109,7 +109,7 @@ export interface IslandHooks {
   fishOut: (islandId: number) => void;
   /** Back to the title screen. */
   title: () => void;
-  /** The treasure quest to the Devil's Crevice (from Hy-Brasil). */
+  /** The treasure quest to the Devil's Crevice (from Ben's Island). */
   quest: () => void;
   /** Row out on an excursion (data/excursions.ts) by its id. */
   trip: (id: string) => void;
@@ -1423,7 +1423,7 @@ export class IslandMode {
         this.save.coin -= RICKY_TAB;
         this.save.rickyTab = true;
         if (!this.save.maps.includes(RICKY_SECRET)) this.save.maps = [...this.save.maps, RICKY_SECRET];
-        noteCloseCall(this.save.journal, 'Paid Ricky\'s tab. He told of a purse buried on Hy-Brasil, by the lone tree south of the ruin.', this.isle.name);
+        noteCloseCall(this.save.journal, 'Paid Ricky\'s tab. He told of a purse buried on Ben\'s Island, by the lone tree south of the ruin.', this.isle.name);
         audio.sfx('treasure');
         writeSave(this.save);
         this.refreshHud();

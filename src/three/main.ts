@@ -300,7 +300,7 @@ class Game {
   private shake = 0;
   private overlay: HTMLDivElement | null = null;
   private mode: 'sea' | 'island' | 'cave' = 'sea';
-  /** The treasure quest from Hy-Brasil: rowing out to the crevice's cave, or home again after. */
+  /** The treasure quest from Ben's Island: rowing out to the crevice's cave, or home again after. */
   private quest: { stage: 'out' | 'home'; h: Gorge } | null = null;
   /** An excursion from the island (data/excursions.ts): rowing out to its islet, or home with the prize. */
   private trip: { ex: Excursion; stage: 'out' | 'home' } | null = null;
@@ -2099,7 +2099,7 @@ class Game {
   }
 
   /**
-   * The treasure quest (stefanos): from Hy-Brasil, row back down the hard crossing you
+   * The treasure quest (stefanos): from Ben's Island, row back down the hard crossing you
    * came by, along its west side, into the Devil's Crevice: 1000 fathoms of channel
    * between cliffs, to a cave where five skeletons guard a pirates' hoard.
    */

@@ -116,7 +116,7 @@ export const HERMIT_LINES = [
 export const RICKY_TAB = 30;
 export const RICKY_SECRET = 'ricky-secret';
 export const RICKY_SECRET_TEXT =
-  'Ricky leans in, ale on his breath. “Since you paid... On Hy-Brasil, by the lone tree south of the old ruin, there\'s a pirate\'s purse buried two spades down. I was going to dig it. Never got round to it. Bad knees.”';
+  'Ricky leans in, ale on his breath. “Since you paid... On Ben\'s Island, by the lone tree south of the old ruin, there\'s a pirate\'s purse buried two spades down. I was going to dig it. Never got round to it. Bad knees.”';
 
 // ---------------------------------------------------------------- serving wenches
 

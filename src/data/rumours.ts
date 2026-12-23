@@ -53,7 +53,7 @@ export const RUMOURS: Record<number, string[]> = {
     'My father saw three sloops take a cog off the point and burn her to the waterline.',
   ],
   7: [
-    'West of here is Hy-Brasil, if it is there at all. They say it shows itself one day in seven.',
+    'West of here is Ben\'s Island, if it is there at all. They say it shows itself one day in seven.',
     'Out west the waves come in sets: three, four, one after another. Do not turn side-on between them.',
     'The pirates out west are the fastest on the sea. You will not outrun them. Out-steer them.',
     'The glaciers out there are as big as towns. Find the gaps early.',
@@ -62,7 +62,7 @@ export const RUMOURS: Record<number, string[]> = {
     'A fish box saved my catch more times than I can count. Get one at the tackle shop.',
   ],
   8: [
-    'You found Hy-Brasil. Nobody back home will believe you.',
+    'You found Ben\'s Island. Nobody back home will believe you.',
     'The mist comes in every evening and the island goes with it. Be gone before then.',
     'They say the mainland is close now. A few more crossings.',
     'South-west lies Antillia, the isle of the seven cities. Warm water all the way, and weed you could walk on.',

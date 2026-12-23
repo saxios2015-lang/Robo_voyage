@@ -382,7 +382,7 @@ export const ISLANDS: IslandData[] = [
   },
   {
     id: 8,
-    name: 'Hy-Brasil',
+    name: 'Ben\'s Island',
     map: [
       '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
       '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',

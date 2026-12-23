@@ -8,7 +8,7 @@ import { S } from './world';
 /** 10% fewer swordfish everywhere (stefanos, Dec 21): every gap between charges is 1/0.9 as long. */
 const SPACING = 1 / 0.9;
 
-// Swordfish (leg 9, the warm sea west of Hy-Brasil). In a swordfish run, every few
+// Swordfish (leg 9, the warm sea west of Ben's Island). In a swordfish run, every few
 // seconds a big fish picks out the boat and charges: you see its tall fin and a
 // white wake slicing in across the swell, straight at you. At the last moment it
 // leaps clear of the water. Be somewhere else by then, or its bill goes through a

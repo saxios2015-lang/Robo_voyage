@@ -6,7 +6,7 @@ import type { Escort } from '../data/escorts';
 import type { FishRequest } from '../data/requests';
 import type { Omens } from '../data/forecast';
 import type { Contest } from '../data/pastimes';
-import { freshJournal, type Journal } from './journal';
+import { freshJournal, renamePlaces, type Journal } from './journal';
 // The save game lives in localStorage. Landing on an island saves silently.
 // New fields get defaults when an older save is loaded, so saves from the first slice still work.
 
@@ -138,7 +138,7 @@ export function loadSave(): SaveData | null {
     if (!raw) return null;
     const data = JSON.parse(raw) as Partial<SaveData>;
     const fresh = freshSave();
-    const save: SaveData = { ...fresh, ...data, crewRestored: data.crewRestored ?? false, stats: { ...fresh.stats, ...(data.stats ?? {}) }, journal: { ...fresh.journal, ...(data.journal ?? {}) } };
+    const save: SaveData = { ...fresh, ...data, crewRestored: data.crewRestored ?? false, stats: { ...fresh.stats, ...(data.stats ?? {}) }, journal: renamePlaces({ ...fresh.journal, ...(data.journal ?? {}) }) };
     tradeCurrach(save);
     if (!save.grants?.includes(HULK_DOWN)) {
       moveHulkDown(save);

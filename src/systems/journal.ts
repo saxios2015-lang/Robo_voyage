@@ -29,3 +29,9 @@ export function noteCatch(j: Journal, fishId: string): void {
 export function noteCloseCall(j: Journal, text: string, where: string): void {
   j.closeCalls = [{ text, where }, ...j.closeCalls].slice(0, KEEP);
 }
+
+/** Island 8 was called Hy-Brasil until stefanos renamed it; logs in older saves still say so. */
+export function renamePlaces(j: Journal): Journal {
+  const fix = (s: string) => s.replaceAll('Hy-Brasil', "Ben's Island");
+  return { ...j, closeCalls: j.closeCalls.map((c) => ({ text: fix(c.text), where: fix(c.where) })) };
+}

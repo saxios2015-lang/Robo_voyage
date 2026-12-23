@@ -100,7 +100,7 @@ export const CREW: CrewData[] = [
 
 /**
  * Extra hands so each shipwright's island has enough of every kind its biggest ship
- * needs (stefanos: Hy-Brasil had no carpenter and too few sailors for its ships).
+ * needs (stefanos: Ben's Island had no carpenter and too few sailors for its ships).
  * [island, stat, how many, fee, wage]; ids are `i<island>-<stat>-<n>`.
  */
 const EXTRA_HANDS: [number, CrewStat, number, number, number][] = [

@@ -555,7 +555,7 @@ const PICKUPS_8: Pickup[] = [
   { id: 'l8-crate-b', kind: 'crate', x: 300, y: 10000 },
   { id: 'l8-barrel-b', kind: 'barrel', x: 1300, y: 6000 },
   { id: 'l8-crate-c', kind: 'crate', x: 800, y: 2900 },
-  // A map of Hy-Brasil, the island that shows itself one day in seven.
+  // A map of Ben's Island, the island that shows itself one day in seven.
   { id: 'l8-bottle', kind: 'bottle', x: 1550, y: 8600, map: 'map-8' },
 ];
 
@@ -1101,7 +1101,7 @@ export const LEGS: LegData[] = [
     islandId: 8,
     island: { x: 540, y: 160 },
     from: "Saint Brendan's Isle",
-    brief: 'West to Hy-Brasil, 5000 fathoms: waves in sets, squalls, the biggest glaciers yet, and the fastest pirates.',
+    brief: 'West to Ben\'s Island, 5000 fathoms: waves in sets, squalls, the biggest glaciers yet, and the fastest pirates.',
     cold: true,
     // Waves come in sets of three or more (stefanos), with the odd rogue among them.
     waves: { height: 3.1, damage: 2, bigShare: 0.74, rogueShare: 0.2, rogueSize: 1.8, setShare: 0.3 },
@@ -1109,7 +1109,7 @@ export const LEGS: LegData[] = [
     fog: { y0: 8200, y1: 9000 },
     pickups: PICKUPS_8,
     hazards: [
-      // Rocks round Hy-Brasil; the way in is from the south.
+      // Rocks round Ben's Island; the way in is from the south.
       { kind: 'rocks', rocks: [{ x: 1451, y: 417, r: 11 }, { x: 1409, y: 538, r: 13 }, { x: 1335, y: 645, r: 13 }, { x: 1232, y: 733, r: 18 }, { x: 1108, y: 794, r: 17 }, { x: 692, y: 794, r: 14 }, { x: 568, y: 733, r: 14 }, { x: 465, y: 645, r: 12 }, { x: 391, y: 538, r: 13 }, { x: 349, y: 417, r: 12 }] },
       { kind: 'rocks', rocks: [{ x: 678, y: 17250, r: 22 }, { x: 292, y: 17360, r: 14 }, { x: 1520, y: 16988, r: 14 }, { x: 1432, y: 17229, r: 13 }, { x: 99, y: 16668, r: 16 }, { x: 933, y: 17529, r: 21 }, { x: 1391, y: 17485, r: 13 }, { x: 921, y: 17013, r: 20 }, { x: 775, y: 16794, r: 19 }, { x: 452, y: 16808, r: 22 }, { x: 1380, y: 12909, r: 20 }, { x: 630, y: 12636, r: 20 }, { x: 700, y: 12890, r: 22 }, { x: 958, y: 12764, r: 15 }, { x: 283, y: 13010, r: 22 }, { x: 245, y: 12503, r: 18 }, { x: 1275, y: 9735, r: 22 }, { x: 667, y: 9874, r: 19 }, { x: 1713, y: 9006, r: 20 }, { x: 233, y: 9658, r: 20 }, { x: 1249, y: 10173, r: 21 }, { x: 1672, y: 9486, r: 20 }, { x: 869, y: 10164, r: 14 }, { x: 911, y: 9281, r: 14 }, { x: 266, y: 10059, r: 11 }, { x: 949, y: 9537, r: 22 }, { x: 971, y: 5828, r: 15 }, { x: 1103, y: 5624, r: 12 }, { x: 392, y: 5480, r: 14 }, { x: 1447, y: 5522, r: 13 }, { x: 514, y: 5010, r: 15 }, { x: 541, y: 5974, r: 19 }, { x: 700, y: 5352, r: 15 }, { x: 1065, y: 5362, r: 21 }, { x: 1296, y: 2861, r: 21 }, { x: 1466, y: 3183, r: 14 }, { x: 412, y: 1855, r: 11 }, { x: 807, y: 2002, r: 15 }, { x: 515, y: 2612, r: 22 }, { x: 1050, y: 2194, r: 22 }, { x: 665, y: 3252, r: 17 }, { x: 465, y: 2231, r: 15 }, { x: 161, y: 2796, r: 17 }, { x: 716, y: 1751, r: 13 }, { x: 1004, y: 3133, r: 16 }, { x: 159, y: 1829, r: 11 }] },
       // 1. Out of the calm water: a current, then the first set of waves.
@@ -1166,7 +1166,7 @@ export const LEGS: LegData[] = [
       // Storm cells somewhere on the way (they move and resize every crossing).
       { kind: 'stormcell', x: 400, y: 12000, radius: 900, speed: 10 },
       { kind: 'stormcell', x: 1400, y: 5000, radius: 850, speed: -9 },
-      // 12. A head current off Hy-Brasil.
+      // 12. A head current off Ben's Island.
       { kind: 'current', y: 1250, height: 240, dx: 0, dy: 1, strength: 32, x0: 200, x1: 1600, bend: { amp: 150, len: 1500, phase: 1.9 } },
     ],
     randomWaveEvery: [6, 9],
@@ -1178,7 +1178,7 @@ export const LEGS: LegData[] = [
     start: { x: 900, y: 22500 },
     islandId: 9,
     island: { x: 540, y: 160 },
-    from: 'Hy-Brasil',
+    from: 'Ben\'s Island',
     brief: 'South-west to Antillia, 6000 fathoms of warm sea: the weed sea, swordfish that charge the boat, the Maelstrom, and the fastest pirates yet.',
     warm: true,
     // Bigger rogues again, and more sets.
