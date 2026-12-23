@@ -49,15 +49,20 @@ export interface Whirlpool {
   radius: number; // the rim of the foam; the pull reaches a little past it (see WHIRL_PULL)
   core: number; // capsize radius
   pull: number; // how strong it is overall; WHIRL_PULL says how that changes with distance
+  /** Its own table of pull by distance, in place of WHIRL_PULL. */
+  pulls?: PullTable;
   /** A wandering whirlpool (leg 10 on): its eye swings east and west by `range` px, there and back every `period` s. */
   wander?: { range: number; period: number; phase?: number };
 }
+
+/** Fathoms from the eye and the pull there, nearest first. */
+type PullTable = readonly (readonly [fathoms: number, pull: number])[];
 
 /**
  * How hard a whirlpool pulls, by fathoms from its eye: stefanos's own figures, given for leg 10's
  * whirlpools (WHIRL_RIM fathoms from eye to rim). Other sizes stretch or shrink the table to fit.
  */
-const WHIRL_PULL: readonly (readonly [fathoms: number, pull: number])[] = [
+const WHIRL_PULL: PullTable = [
   [7, 8],
   [35, 6],
   [55, 6],
@@ -69,14 +74,25 @@ const WHIRL_PULL: readonly (readonly [fathoms: number, pull: number])[] = [
   [200, 1],
   [215, 0],
 ];
+/** On the way to Frisland (stefanos): 3 at the rim, rising evenly to 3.8 near the eye, so a Hulk can fight its way out with a burst. */
+const FRISLAND_PULL: PullTable = [
+  [7, 3.8],
+  [110, 3],
+  [135, 2],
+  [165, 2],
+  [175, 1],
+  [200, 1],
+  [215, 0],
+];
 const WHIRL_RIM = 109.3;
 
 /** A whirlpool's pull at this distance (px) from its eye, on the scale of WHIRL_PULL. */
 export function whirlPull(h: Whirlpool, distance: number): number {
   const d = (distance / h.radius) * WHIRL_RIM;
-  let [d0, p0] = WHIRL_PULL[0];
+  const table = h.pulls ?? WHIRL_PULL;
+  let [d0, p0] = table[0];
   if (d <= d0) return p0;
-  for (const [d1, p1] of WHIRL_PULL) {
+  for (const [d1, p1] of table) {
     if (d < d1) return p0 + ((p1 - p0) * (d - d0)) / (d1 - d0);
     [d0, p0] = [d1, p1];
   }
@@ -669,14 +685,14 @@ const PICKUPS_13: Pickup[] = [
 // Wandering whirlpools: their gusts blow toward the eye wherever it has got to, so each
 // gust zone is handed the whirlpool itself as its `toward`.
 // Leg 10's drift too (stefanos), less far and more slowly than the later ones.
-const WH10A: Whirlpool = { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 64 } };
-const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 60, phase: Math.PI } };
-const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 66, phase: 1 } };
-const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
-const WH10E: Whirlpool = { kind: 'whirlpool', x: 450, y: 9000, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 62, phase: 2 } };
-const WH10F: Whirlpool = { kind: 'whirlpool', x: 1350, y: 7600, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 56, phase: Math.PI + 2 } };
-const WH10G: Whirlpool = { kind: 'whirlpool', x: 600, y: 5200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 64, phase: 0.5 } };
-const WH10H: Whirlpool = { kind: 'whirlpool', x: 1300, y: 3400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI } };
+const WH10A: Whirlpool = { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 64 } };
+const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 60, phase: Math.PI } };
+const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 66, phase: 1 } };
+const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
+const WH10E: Whirlpool = { kind: 'whirlpool', x: 450, y: 9000, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 62, phase: 2 } };
+const WH10F: Whirlpool = { kind: 'whirlpool', x: 1350, y: 7600, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 56, phase: Math.PI + 2 } };
+const WH10G: Whirlpool = { kind: 'whirlpool', x: 600, y: 5200, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 64, phase: 0.5 } };
+const WH10H: Whirlpool = { kind: 'whirlpool', x: 1300, y: 3400, radius: 400, core: 18, pull: 310, pulls: FRISLAND_PULL, wander: { range: 300, period: 58, phase: Math.PI } };
 const WH11A: Whirlpool = { kind: 'whirlpool', x: 900, y: 24300, radius: 400, core: 18, pull: 315, wander: { range: 480, period: 60 } };
 const WH11B: Whirlpool = { kind: 'whirlpool', x: 900, y: 19000, radius: 400, core: 18, pull: 315, wander: { range: 500, period: 52, phase: Math.PI } };
 const WH11C: Whirlpool = { kind: 'whirlpool', x: 600, y: 13400, radius: 380, core: 17, pull: 310, wander: { range: 320, period: 44 } };
@@ -1299,7 +1315,7 @@ export const LEGS: LegData[] = [
       // A pod of great whales cruising under the water in the head current (stefanos): steer round them.
       { kind: 'whalepod', y: 14300, x0: 250, x1: 1550, speed: 22, drift: 220, count: 5 },
       // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each drifting east and west with the wind blowing into it.
-      // A carrack rows free from just outside the rim, or with a burst from 0.65 of the way out; a great ship from 0.75, or with a burst from 0.2.
+      // Their pull is FRISLAND_PULL, gentler than elsewhere.
       WH10A,
       { kind: 'gust', y0: 21600, y1: 22800, every: [2.2, 3.6], strength: 105, toward: WH10A },
       WH10B,
