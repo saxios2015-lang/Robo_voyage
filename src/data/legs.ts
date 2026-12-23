@@ -65,7 +65,9 @@ const WHIRL_PULL: readonly (readonly [fathoms: number, pull: number])[] = [
   [110, 4],
   [135, 2],
   [165, 2],
-  [180, 0], // a short fade, so it doesn't start with a jerk
+  [175, 1], // eased in over a few fathoms, here and at the outer edge, so nothing jerks
+  [200, 1],
+  [215, 0],
 ];
 const WHIRL_RIM = 109.3;
 
@@ -667,8 +669,7 @@ const PICKUPS_13: Pickup[] = [
 // Wandering whirlpools: their gusts blow toward the eye wherever it has got to, so each
 // gust zone is handed the whirlpool itself as its `toward`.
 // Leg 10's drift too (stefanos), less far and more slowly than the later ones.
-// The first is the giant of the crossing, 1.75 times as wide as the rest (stefanos).
-const WH10A: Whirlpool = { kind: 'whirlpool', x: 500, y: 22200, radius: 700, core: 32, pull: 310, wander: { range: 300, period: 64 } };
+const WH10A: Whirlpool = { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 64 } };
 const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 60, phase: Math.PI } };
 const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 66, phase: 1 } };
 const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
