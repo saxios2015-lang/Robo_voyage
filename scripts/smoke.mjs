@@ -58,6 +58,46 @@ try {
   check(after === '6/11/1,4,6/8/777', `an old save keeps its Hulk, crew, planks and coin (${after})`);
   await moved.close();
 
+  // Any boat can be taken whatever the crew and catch; hands without a berth wait and come back.
+  const switcher = await start({ islandReached: 9, coin: 500, shipGrade: 6, owned: [4, 6, 7], crew, hold: Array(20).fill('crab'), crewRestored: true, grants: old.grants.concat('hulk-below-cog-dec21') });
+  const switched = await switcher.evaluate(async (key) => {
+    const saved = () => JSON.parse(localStorage.getItem(key));
+    const out = [];
+    const click = async (name) => {
+      await wait(50);
+      [...document.querySelectorAll('.menu .item:not(.off)')].find((i) => i.querySelector('.t').textContent === name)?.click();
+    };
+    game.goIsland(9);
+    for (const name of ['Cock-boat', 'Sailing coble', 'Cog']) {
+      press('KeyB');
+      await click(`Sail the ${name}`);
+      game.island.menu.close();
+      const s = saved();
+      out.push([s.shipGrade, s.crew.length, s.waiting.length, s.hold.length].join());
+    }
+    game.isleMode.hooks.sail(9);
+    out.push(game.outfit.grade);
+    // A free berth in a small boat can be filled with one of your own, for nothing.
+    game.goIsland(9);
+    press('KeyB');
+    await click('Sail the Sailing coble');
+    game.island.menu.close();
+    const im = game.island;
+    im.save.crew.pop();
+    const coin = im.save.coin;
+    im.openTavern();
+    await wait(50);
+    [...document.querySelectorAll('.menu .item:not(.off)')].find((i) => i.textContent.includes('Come aboard')).click();
+    im.menu.close();
+    out.push([saved().crew.length, saved().waiting.length, saved().coin === coin].join());
+    im.openShipwright();
+    out.push([...document.querySelectorAll('.menu .item')].some((i) => i.textContent.includes('Sell your Cock-boat')));
+    im.menu.close();
+    return out.join('/');
+  }, KEY);
+  check(switched === '1,0,8,20/4,2,6,20/7,8,0,20/7/2,5,true/false', `boats can always be switched, and the cock-boat is always yours (${switched})`);
+  await switcher.close();
+
   const convoy = await start({ islandReached: 10, coin: 9000, shipGrade: 8, crew: ['i7-sailing-1'] });
   const escorts = await convoy.evaluate(async (key) => {
     const saved = () => JSON.parse(localStorage.getItem(key)).escorts;

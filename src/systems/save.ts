@@ -44,6 +44,8 @@ export interface SaveData {
   shipPaid: number;
   /** Hired crew ids (see data/crew.ts). */
   crew: string[];
+  /** Hands with no berth in the boat you sail now: they wait ashore, unpaid (see systems/berths.ts). */
+  waiting?: string[];
   /** Fish ids in the hold. A capsize loses the whole hold. */
   hold: string[];
   /** Loot islets already looted, by id. */
@@ -54,7 +56,7 @@ export interface SaveData {
   bait: number;
   /** Planks left in your boat's hull on this trip, for a save made at sea. Every new trip starts sound (stefanos). Absent = sound. */
   hull?: number;
-  /** Every boat you own, by grade (stefanos: choose which of your boats to sail). Absent = just shipGrade. */
+  /** Every boat you own, by grade (stefanos: choose which of your boats to sail). The cock-boat (1) is always among them. */
   owned?: number[];
   /** Up to two armed ships that sail with you (see data/escorts.ts). Absent = none. */
   escorts?: Escort[];
@@ -111,6 +113,7 @@ export function freshSave(): SaveData {
     capsizes: 0,
     shipGrade: 1,
     shipPaid: 0,
+    owned: [1],
     crew: [],
     hold: [],
     loot: [],
@@ -123,7 +126,7 @@ export function freshSave(): SaveData {
     crossingHits: 0,
     stats: { clams: 0, fish: 0, coinEarned: 0 },
     crewRestored: true,
-    grants: [...COIN_GRANTS.map((g) => g.id), ...HAND_GRANTS.map(([id]) => id), STARTER_GRANT, HULK_DOWN],
+    grants: [...COIN_GRANTS.map((g) => g.id), ...HAND_GRANTS.map(([id]) => id), HULK_DOWN],
     journal: freshJournal(),
     requests: [],
   };
@@ -143,11 +146,10 @@ export function loadSave(): SaveData | null {
       store(save);
     }
     if (!save.owned?.includes(save.shipGrade)) save.owned = [...(save.owned ?? []), save.shipGrade];
-    // Boats bought before boat ownership (PR 40) replaced the old one: give the starter
-    // cock-boat back once, so it shows under "Your boats" (stefanos).
-    if (!save.grants?.includes(STARTER_GRANT)) {
-      if (!save.owned!.includes(1)) save.owned = [1, ...save.owned!];
-      save.grants = [...(save.grants ?? []), STARTER_GRANT];
+    // The cock-boat you started in is always yours (stefanos). Older games could lose her: a new
+    // boat used to replace her, and the shipwright would take her for 0 coin.
+    if (!save.owned!.includes(1)) {
+      save.owned = [1, ...save.owned!];
       store(save);
     }
     if (!save.crewRestored) {
@@ -210,8 +212,6 @@ function moveHulkDown(save: SaveData): void {
   if (save.owned) save.owned = save.owned.map(moved);
 }
 
-const STARTER_GRANT = 'starter-boat-dec20';
-
 const HAND_GRANTS: [string, CrewStat][] = [
   ['rower-dec20', 'rowing'],
   ['sailor-dec20', 'sailing'],
@@ -224,7 +224,7 @@ function giveHand(save: SaveData, stat: CrewStat): boolean {
   if (save.crew.some((id) => CREW.find((c) => c.id === id)?.stat === stat)) return true;
   if (save.crew.length >= seats) return false;
   const reached = ISLANDS.filter((i) => i.id <= save.islandReached).flatMap((i) => i.tavern);
-  const pick = CREW.filter((c) => c.stat === stat && reached.includes(c.id) && !save.crew.includes(c.id)).sort((a, b) => b.fee - a.fee)[0];
+  const pick = CREW.filter((c) => c.stat === stat && reached.includes(c.id) && !save.crew.includes(c.id) && !save.waiting?.includes(c.id)).sort((a, b) => b.fee - a.fee)[0];
   if (!pick) return false;
   save.crew.push(pick.id);
   return true;
