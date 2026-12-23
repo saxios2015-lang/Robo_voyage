@@ -1357,7 +1357,8 @@ export const LEGS: LegData[] = [
       WH10G,
       { kind: 'gust', y0: 4600, y1: 5800, every: [2.2, 3.6], strength: 105, toward: WH10G },
       WH10H,
-      { kind: 'gust', y0: 2800, y1: 4000, every: [2.2, 3.6], strength: 105, toward: WH10H },
+      // The last one's wind is 30% weaker than the others' (stefanos).
+      { kind: 'gust', y0: 2800, y1: 4000, every: [2.2, 3.6], strength: 73.5, toward: WH10H },
       // Three rogue waves in the whole crossing (stefanos): you see each building far off,
       // twice the height of leg 9's, and side-on one stoves in 3 planks.
       { kind: 'wave', triggerY: 19600, from: 'west', speed: 95, strength: 4, far: 1500, planks: 3 },
