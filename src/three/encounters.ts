@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Omens } from '../data/forecast';
+import { GHOST_CHEST, GHOST_PRIZE, type Omens } from '../data/forecast';
 import type { LegData } from '../data/legs';
 import { audio } from './audio';
 import type { LifeHost } from './creatures';
@@ -9,8 +9,9 @@ import { S, shipwreck } from './world';
 // Chance encounters, rolled once a crossing (or foretold by the tavern's weather-wise):
 //
 // The ghost ship (stefanos): at night, or inside a fog bank, a glowing wreck drifts by.
-// Follow her and she leads you to a drowned chest where she goes down. Stray too close
-// and cold hands drag at your oars.
+// Follow her and she leads you to a drowned chest where she goes down. She picks up speed
+// while you're astern of her, to suit your boat. Stray too close and cold hands drag at
+// your oars.
 //
 // The sea serpent (stefanos): a rare beast that rises mid-crossing and circles the
 // boat, lunging at the hull. Strike it three times with a harpoon (H) for a huge
@@ -31,10 +32,18 @@ export interface EncounterMarks {
   serpent?: { x: number; y: number };
 }
 
-/** Ghost ship: px/s, how close is too close, how close to grab the chest. */
+/** Ghost ship: px/s when nobody follows, how close is too close, how close to grab the chest. */
 const GHOST_SPEED = 11;
 const GHOST_DRAG = 75;
 const CHEST_REACH = 40;
+/**
+ * With you astern of her, within `range`, she keys her speed to yours (stefanos): `near` times it when
+ * you're close, easing to `far` times it further back. So any boat settles in about 200 px behind her,
+ * clear of GHOST_DRAG, and she never leaves you.
+ */
+const GHOST_FOLLOW = { range: 900, nearAt: 110, near: 1.1, farAt: 350, far: 0.85 };
+/** Seconds into her sinking that the chest's light comes up: soon, or a fast ship is past it already. */
+const CHEST_RISE = 1;
 /** Serpent: harpoon reach (px), strikes to kill it, bounty (coin), time it stays (s). */
 export const HARPOON_RANGE = 170;
 const SERPENT_HITS = 3;
@@ -53,6 +62,8 @@ interface Ghost {
   sinking: number;
   lost: number;
   warned: boolean;
+  /** Her speed now, px/s. */
+  speed: number;
 }
 
 interface Serpent {
@@ -155,6 +166,9 @@ export class Encounters {
   private omens: Omens | null = null;
   private ghost: Ghost | null = null;
   private ghostDone = false;
+  /** Your speed over the last second or so (px/s), which the ghost ship keys off, and where you were. */
+  private pace = 0;
+  private lastPos: { x: number; y: number } | null = null;
   private chest: { x: number; y: number; g: THREE.Group } | null = null;
   private serpent: Serpent | null = null;
   private serpentDone = false;
@@ -189,6 +203,8 @@ export class Encounters {
     this.serpent = null;
     this.bolt = null;
     this.ghostDone = false;
+    this.pace = 0;
+    this.lastPos = null;
     this.serpentDone = false;
   }
 
@@ -199,9 +215,20 @@ export class Encounters {
     return { ...o, serpent: o.serpent && !this.serpentDone, ghost: o.ghost && !this.ghostDone };
   }
 
+  /** The line under the distance bar while a ghost ship or her chest is out there: what to do, for what, how far. */
+  note(pos: { x: number; y: number }): string {
+    const at = this.chest ?? this.ghost;
+    if (!at) return '';
+    const d = Math.hypot(at.x - pos.x, at.y - pos.y);
+    const far = `${Math.round((d * 0.5) / 1.83)} fathoms`;
+    if (this.chest) return `Row into the green light: chest of ${GHOST_PRIZE} · ${far}`;
+    if (this.ghost!.sinking === 0 && d < GHOST_DRAG) return 'Too close to the ghost ship! Drop back';
+    return `Follow the ghost ship to a chest of ${GHOST_PRIZE} · ${far}`;
+  }
+
   marks(): EncounterMarks {
     return {
-      ghost: this.ghost && this.ghost.fade > 0.2 ? { x: this.ghost.x, y: this.ghost.y } : undefined,
+      ghost: this.ghost && !this.chest && this.ghost.fade > 0.2 ? { x: this.ghost.x, y: this.ghost.y } : undefined,
       chest: this.chest ? { x: this.chest.x, y: this.chest.y } : undefined,
       serpent: this.serpent && this.serpent.dying === 0 ? { x: this.serpent.x, y: this.serpent.y } : undefined,
     };
@@ -220,6 +247,10 @@ export class Encounters {
     const leg = this.leg;
     if (!leg || !this.omens) return;
     const calm = !this.lair && life.pos.y > leg.start.y - 1000;
+    // Read from how far you really moved, so currents count too.
+    const moved = this.lastPos && dt > 0 ? Math.hypot(life.pos.x - this.lastPos.x, life.pos.y - this.lastPos.y) / dt : 0;
+    this.lastPos = { x: life.pos.x, y: life.pos.y };
+    this.pace += (Math.min(moved, life.vel.length() + 80) - this.pace) * (1 - Math.exp(-1.5 * dt));
     // --- ghost ship
     if (this.omens.ghost && !this.ghostDone && !this.ghost && life.sailing() && !calm && (night > 0.6 || fog > 0.5) && life.pos.y > leg.island.y + 1800) {
       this.spawnGhost(life);
@@ -232,7 +263,7 @@ export class Encounters {
       if (life.sailing() && Math.hypot(c.x - life.pos.x, c.y - life.pos.y) < CHEST_REACH) {
         this.scene.remove(c.g);
         this.chest = null;
-        const coin = 60 + Math.floor(Math.random() * 81);
+        const coin = GHOST_CHEST.min + Math.floor(Math.random() * (GHOST_CHEST.max - GHOST_CHEST.min + 1));
         host.note('ghost');
         host.reward(coin, `A drowned chest where the ghost ship went down! +${coin} coin`);
         audio.sfx('treasure');
@@ -259,9 +290,9 @@ export class Encounters {
     const g = ghostShip();
     g.position.set(x * S, 0, y * S);
     this.scene.add(g);
-    this.ghost = { g, x, y, to, fade: 0, sinking: 0, lost: 0, warned: false };
+    this.ghost = { g, x, y, to, fade: 0, sinking: 0, lost: 0, warned: false, speed: GHOST_SPEED };
     audio.sfx('siren', { strength: 0.4 });
-    life.banner('A ship of light, sailing with no one aboard... A ghost ship! Follow her, but not too close.', 4200);
+    life.banner(`A ghost ship! Follow her to a sunken chest of ${GHOST_PRIZE}, but not too close.`, 5000);
   }
 
   private tickGhost(dt: number, t: number, sea: SeaState, host: EncounterHost): void {
@@ -273,24 +304,27 @@ export class Encounters {
     if (gh.sinking === 0) {
       gh.fade = Math.min(1, gh.fade + dt * 0.4);
       if (left > 8) {
-        gh.x += (dx / left) * GHOST_SPEED * dt;
-        gh.y += (dy / left) * GHOST_SPEED * dt;
+        const step = Math.min(left, this.ghostSpeed(gh, life, dx / left, dy / left, dt) * dt);
+        gh.x += (dx / left) * step;
+        gh.y += (dy / left) * step;
         gh.g.rotation.y = Math.atan2(dx, dy);
       } else {
         gh.sinking = 0.001;
-        life.banner('The ghost ship is going down... Something glows where she sank.', 3200);
+        life.banner(`The ghost ship is going down! Row into the green light for her chest: ${GHOST_PRIZE}.`, 4000);
       }
     } else {
       gh.sinking += dt;
       gh.fade = Math.max(0, 1 - gh.sinking / 5);
-      if (gh.sinking > 5) {
-        this.scene.remove(gh.g);
+      if (gh.sinking > CHEST_RISE && !this.ghostDone) {
         const c = chestGlow();
         c.position.set(gh.x * S, 0, gh.y * S);
         this.scene.add(c);
         this.chest = { x: gh.x, y: gh.y, g: c };
-        this.ghost = null;
         this.ghostDone = true;
+      }
+      if (gh.sinking > 5) {
+        this.scene.remove(gh.g);
+        this.ghost = null;
         return;
       }
     }
@@ -314,8 +348,21 @@ export class Encounters {
       this.scene.remove(gh.g);
       this.ghost = null;
       this.ghostDone = true;
-      life.banner('You lost sight of the ghost ship.', 2200);
+      life.banner('You lost sight of the ghost ship, and her chest with her.', 2600);
     }
+  }
+
+  /** Her speed, eased along: a slow drift, or keyed to yours while you follow (GHOST_FOLLOW). `ux, uy` is her course. */
+  private ghostSpeed(gh: Ghost, life: LifeHost, ux: number, uy: number, dt: number): number {
+    const bx = life.pos.x - gh.x;
+    const by = life.pos.y - gh.y;
+    const d = Math.hypot(bx, by);
+    const F = GHOST_FOLLOW;
+    const astern = life.sailing() && d < F.range && bx * ux + by * uy < 0;
+    const share = THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(d, F.nearAt, F.farAt), F.nearAt, F.farAt, F.near, F.far);
+    const want = astern ? Math.max(GHOST_SPEED, this.pace * share) : GHOST_SPEED;
+    gh.speed += (want - gh.speed) * (1 - Math.exp(-1.5 * dt));
+    return gh.speed;
   }
 
   // ------------------------------------------------------------ sea serpent

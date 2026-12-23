@@ -13,6 +13,10 @@ export interface Omens {
 
 export const FORECAST_PRICE = 5;
 
+/** Coin in the chest a ghost ship leads you to, least and most. Every line that names the prize reads it from here. */
+export const GHOST_CHEST = { min: 60, max: 140 };
+export const GHOST_PRIZE = `${GHOST_CHEST.min} to ${GHOST_CHEST.max} coin`;
+
 /** The forecasters, one per island by id. */
 export const WEATHER_WISE: Record<number, string> = {
   1: 'Old Tobias',
@@ -83,7 +87,7 @@ export function forecast(leg: LegData, omens: Omens): string {
   lines.splice(5);
   if (lines.length > 4) lines[4] = `${lines[4]} And more besides.`;
   lines.push(omens.serpent ? 'And I see a serpent rising. Bring a harpoon if you want the bounty, or row like the devil.' : 'No serpent in the bones this time.');
-  lines.push(omens.ghost ? 'The dead are sailing tonight. If a ghost ship passes, follow her, but not too close.' : 'The dead stay in their graves this crossing.');
+  lines.push(omens.ghost ? `The dead are sailing tonight. If a ghost ship passes, follow her, but not too close: where she goes down there's a chest of ${GHOST_PRIZE}.` : 'The dead stay in their graves this crossing.');
   if (lines.length === 2) lines.unshift('Fair weather, mostly. A gentle crossing.');
   return lines.join(' ');
 }

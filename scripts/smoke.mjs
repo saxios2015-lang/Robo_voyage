@@ -103,6 +103,36 @@ try {
   check(raised === 'true,1,0/0/false/2', `a sunk escort is lost until a shipwright raises her for a fee (${raised})`);
   await convoy.close();
 
+  // A ghost ship keeps ahead of a fast boat astern of her, says what she's worth, and pays it.
+  const haunted = await start({ islandReached: 5, coin: 50, shipGrade: 6, crew: ['i5-sailing-1', 'i6-sailing-1', 'i6-sailing-2'], omens: { leg: 5, serpent: false, ghost: true } });
+  const ghost = await haunted.evaluate((key) => {
+    game.isleMode.hooks.sail(5);
+    game.leg.hazards = [];
+    game.spawnWave = () => {};
+    game.damage = () => {};
+    game.timeOfDay(0);
+    game.pos.set(game.leg.width / 2, game.leg.start.y - 1100);
+    const coin = JSON.parse(localStorage.getItem(key)).coin;
+    let top = 0;
+    let near = Infinity;
+    const notes = new Set();
+    for (let i = 0; i < 900 && !(i > 9 && !game.enc.ghost && !game.enc.chest); i++) {
+      const at = game.enc.chest ?? game.enc.ghost;
+      if (at) game.heading = Math.atan2(at.x - game.pos.x, -(at.y - game.pos.y));
+      game.advance(0.1);
+      const g = game.enc.ghost;
+      if (g && !g.sinking) {
+        top = Math.max(top, g.speed);
+        near = Math.min(near, Math.hypot(g.x - game.pos.x, g.y - game.pos.y));
+      }
+      notes.add(game.enc.note(game.pos).split(' · ')[0]);
+    }
+    const won = JSON.parse(localStorage.getItem(key)).coin - coin;
+    return [top > 30, near > 75, won >= 60 && won <= 140, [...notes].filter((n) => n.includes('60 to 140 coin')).length].join('/');
+  }, KEY);
+  check(ghost === 'true/true/true/2', `a ghost ship outpaces a Hulk astern of her and leads to the chest she promised (${ghost})`);
+  await haunted.close();
+
   // Sinking washes you back with every plank whole, in the game and in the save.
   const sinker = await start({ islandReached: 3, coin: 50, shipGrade: 4 });
   const refloated = await sinker.evaluate(async (key) => {

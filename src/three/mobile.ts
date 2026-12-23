@@ -34,6 +34,7 @@ html.compact #hud .coin-n, html.compact #hud .hold-n { font-size: 11px; }
 html.compact #hud .dist { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); width: auto; transform: none; padding: 6px 10px; border-radius: 8px; }
 html.compact #hud .dist .label { font-size: 9px; letter-spacing: 0.8px; margin-bottom: 4px; gap: 8px; }
 html.compact #hud .dist .label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.compact #hud .dist .quest { margin: 2px 0 -2px; font-size: 10px; line-height: 11px; }
 html.compact #hud .banner { top: 36%; font-size: clamp(18px, 5.5vw, 30px); }
 html.compact #hud .hint { bottom: auto; top: calc(200px + env(safe-area-inset-top)); width: min(320px, 82vw); font-size: 12px; padding: 6px 12px; }
 html.compact #hud .warn { bottom: calc(196px + env(safe-area-inset-bottom)); font-size: 13px; white-space: nowrap; }
