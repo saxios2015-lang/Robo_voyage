@@ -2174,7 +2174,7 @@ class Game {
 
   /**
    * An excursion (stefanos): row out from the island to the islet named by the
-   * governor (or Antillia's clam fisher), take what's there, and row it home.
+   * lighthouse keeper (or Antillia's clam fisher), take what's there, and row it home.
    */
   private startTrip(id: string): void {
     const ex = excursionById(id);
@@ -2202,7 +2202,7 @@ class Game {
     }
     audio.sfx('treasure');
     this.hud.setRoute(tr.ex.place[0].toUpperCase() + tr.ex.place.slice(1), this.isle.name);
-    const who = tr.ex.giver === 'governor' ? 'the governor' : 'the fisher';
+    const who = tr.ex.giver === 'keeper' ? 'the lighthouse keeper' : 'the fisher';
     this.hud.showBanner(`You have ${tr.ex.prize}! Row it home to ${this.isle.name} and take it to ${who}.`, 4600);
     noteCloseCall(this.save.journal, `Took ${tr.ex.prize} from ${tr.ex.place}`, tr.ex.place);
     writeSave(this.save);

@@ -4,7 +4,8 @@ import type { Hazard } from './legs';
 // from its beach into the waters you arrived by, to a small islet somewhere off the
 // route, through hazards laid on for the trip, claim what is there, and row back.
 //
-// - The governor of every island has one mission: bring back what lies out there and
+// - The lighthouse keeper of every island has one mission (their ids still start 'gov',
+//   from when he was a governor: saves know them by that): bring back what lies out there and
 //   he pays a bounty of twice the coin you hold when you hand it over.
 // - On Antillia the clam fisher wants the giant clam from Pearl Key.
 //
@@ -15,7 +16,7 @@ export interface Excursion {
   /** Also the loot id that marks it done. */
   id: string;
   island: number;
-  giver: 'governor' | 'fisher';
+  giver: 'keeper' | 'fisher';
   /** Where you are going, for the compass and chart. */
   place: string;
   /** The giver's ask, in their own words. */
@@ -24,7 +25,7 @@ export interface Excursion {
   prize: string;
   /** The islet: centre and size (px). */
   target: { x: number; y: number; r: number; look: 'palm' | 'pine' | 'bare' };
-  /** 'double' = twice the coin you hold when you hand it over (the governors' bounty). */
+  /** 'double' = twice the coin you hold when you hand it over (the keepers' bounty). */
   reward: 'double' | number;
   /** Hazards laid on the way for this trip only. */
   hazards: Hazard[];
@@ -32,7 +33,7 @@ export interface Excursion {
   serpent?: number;
 }
 
-/** The smallest a governor's bounty can be, for a captain with empty pockets. */
+/** The smallest a keeper's bounty can be, for a captain with empty pockets. */
 export const MIN_BOUNTY = 100;
 
 function rng(seed: number): () => number {
@@ -75,9 +76,9 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-1',
     island: 1,
-    giver: 'governor',
+    giver: 'keeper',
     place: "the Wreckers' Teeth",
-    ask: 'Wreckers lured a king\'s cog onto the Teeth, south-east of here. Her strongbox is still on the rock. Bring it to me.',
+    ask: 'Wreckers lit a false light and lured a king\'s cog onto the Teeth, south-east of here. Her strongbox is still on the rock. Bring it to me.',
     prize: "the king's strongbox",
     target: { x: 1180, y: 2900, r: 60, look: 'bare' },
     reward: 'double',
@@ -91,9 +92,9 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-2',
     island: 2,
-    giver: 'governor',
+    giver: 'keeper',
     place: "Smugglers' Cay",
-    ask: 'Smugglers keep their takings on a cay to the south-east. Their sloops guard it. Fetch me their chest and I will pay you well.',
+    ask: 'Smugglers keep their takings on a cay to the south-east. I watch their lanterns from the gallery at night. Fetch me their chest and I will pay you well.',
     prize: "the smugglers' chest",
     target: { x: 1350, y: 3300, r: 65, look: 'palm' },
     reward: 'double',
@@ -106,10 +107,10 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-3',
     island: 3,
-    giver: 'governor',
+    giver: 'keeper',
     place: "the Sirens' Rest",
-    ask: 'My brother sailed for the singing rock in the south-west and never came back. His ring is on that rock. Bring it home to me.',
-    prize: "the governor's brother's ring",
+    ask: 'My brother sailed for the singing rock in the south-west and never came back, though I kept the light burning. His ring is on that rock. Bring it home to me.',
+    prize: "the keeper's brother's ring",
     target: { x: 260, y: 3500, r: 60, look: 'bare' },
     reward: 'double',
     hazards: [
@@ -122,9 +123,9 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-4',
     island: 4,
-    giver: 'governor',
+    giver: 'keeper',
     place: 'Frostfang',
-    ask: 'A whaler froze in fast off Frostfang, out east past the ice. Her owner\'s purse is on the skerry. Bring it to me.',
+    ask: 'A whaler froze in fast off Frostfang, out east past the ice, just beyond my light. Her owner\'s purse is on the skerry. Bring it to me.',
     prize: "the whaler's purse",
     target: { x: 1450, y: 3500, r: 60, look: 'pine' },
     reward: 'double',
@@ -138,7 +139,7 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-5',
     island: 5,
-    giver: 'governor',
+    giver: 'keeper',
     place: 'Cinder Key',
     ask: 'The mountain spat a rock into the sea last spring and a key grew round it. They say it is studded with gold. Bring me some.',
     prize: 'a sack of gold-studded cinder',
@@ -153,9 +154,9 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-6',
     island: 6,
-    giver: 'governor',
+    giver: 'keeper',
     place: 'Gallows Rock',
-    ask: 'We hanged a pirate captain on Gallows Rock, west of here. Her crew buried her gold under the gibbet. It belongs to the town.',
+    ask: 'We hanged a pirate captain on Gallows Rock, west of here. Her crew buried her gold under the gibbet. I can see the spot from my lamp room.',
     prize: "the pirate captain's gold",
     target: { x: 250, y: 3600, r: 60, look: 'bare' },
     reward: 'double',
@@ -169,7 +170,7 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-7',
     island: 7,
-    giver: 'governor',
+    giver: 'keeper',
     place: 'the Drowned Abbey',
     ask: 'The old abbey on the islet east of here went into the sea in my grandfather\'s time. Its silver chalice is still on the altar stone.',
     prize: 'the abbey chalice',
@@ -185,7 +186,7 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-8',
     island: 8,
-    giver: 'governor',
+    giver: 'keeper',
     place: "Dead Man's Chest",
     ask: 'Before the mist takes us again: east of here is a rock the pirates call Dead Man\'s Chest. Their great ship guards it. Bring me what they hid.',
     prize: "the pirates' hidden plate",
@@ -201,7 +202,7 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-9',
     island: 9,
-    giver: 'governor',
+    giver: 'keeper',
     place: "the Admiral's Wreck",
     ask: 'An admiral of Lisbon ran aground on the reef to the west, with the fleet\'s pay aboard. The reef keeps it still. Bring the pay chest to me.',
     prize: "the fleet's pay chest",
@@ -240,7 +241,7 @@ export const EXCURSIONS: Excursion[] = [
   {
     id: 'gov-10',
     island: 10,
-    giver: 'governor',
+    giver: 'keeper',
     place: 'the Frozen Crown',
     ask: 'The Zeno brothers left a coffer of Venetian gold on the Frozen Crown, the skerry west of here, under the hail. Bring it to me.',
     prize: 'the Venetian coffer',
@@ -264,7 +265,7 @@ export function excursionFor(island: number, giver: Excursion['giver']): Excursi
   return EXCURSIONS.find((e) => e.island === island && e.giver === giver);
 }
 
-/** What the governor pays for it today: twice the coin you hold (stefanos). */
+/** What the keeper pays for it today: twice the coin you hold (stefanos). */
 export function bounty(ex: Excursion, coin: number): number {
   return ex.reward === 'double' ? Math.max(MIN_BOUNTY, Math.round(coin * 2)) : ex.reward;
 }

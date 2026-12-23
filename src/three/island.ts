@@ -16,7 +16,8 @@ import { BoatModel } from './boat';
 import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
 import { DOG_NAME, Dog } from './dog';
-import { grainTexture, inked, masonryTexture, roofTileTexture, toon, woodTexture } from './toon';
+import { buildLighthouse, footing, lighthouseSize, type Lighthouse } from './lighthouse';
+import { grainTexture, inked, toon } from './toon';
 import { controlsPanel, hideIdleControls } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { quality } from './quality';
@@ -78,11 +79,11 @@ const LOOKS: Record<Npc['kind'], Look> = {
   hermit: { shirt: '#5a5040', trousers: '#3e3628', hair: 0xe8e4da, beard: true, hairStyle: 'long', skin: 0xc89870, barefoot: true },
   // The serving women at the tavern, in bright kirtles (looks vary per woman, see wenchLook()).
   wench: { shirt: '#e09a6a', hair: 0x5a3a22, body: 'female', hairStyle: 'long', skin: 0xe8b890 },
-  // The governor: a velvet doublet, a chain of office and a grand hat.
-  governor: { shirt: '#5a1e3a', trousers: '#2a2230', hair: 0x8a8a8a, beard: true, hat: 'cap', hatColour: 0x1a1420, skin: 0xe8c0a0 },
+  // The lighthouse keeper: an oilskin coat, a sou'wester's straw-yellow brim and a white sea beard.
+  keeper: { shirt: '#24405c', trousers: '#2b2a2c', hair: 0xe4e0d6, beard: true, hat: 'straw', hatColour: 0xd8a52a, skin: 0xd8a27c },
 };
 /** How each islander stands about. */
-const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk', hermit: 'idle', wench: 'talk', governor: 'arms' };
+const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk', hermit: 'idle', wench: 'talk', keeper: 'arms' };
 
 interface Interactable {
   x: number;
@@ -91,6 +92,11 @@ interface Interactable {
   label: string;
   hold?: boolean;
   act: () => void;
+}
+
+interface Spot {
+  x: number;
+  z: number;
 }
 
 interface Clam {
@@ -165,8 +171,9 @@ export class IslandMode {
   private rounds = 0;
   /** A mini-game (arm wrestling, crab race) has the screen. */
   private playing = false;
-  private lighthouseTile: [number, number] | null = null;
-  private beacon: { fire: THREE.Mesh; light: THREE.PointLight } | null = null;
+  /** The lighthouse: its middle, how near you can get to it, which way its door faces and the ground before it. */
+  private tower: { x: number; z: number; r: number; tile: [number, number]; way: number; door: Spot; keeper: Spot } | null = null;
+  private beacon: Lighthouse | null = null;
   private wrestledToday = false;
   private compliment = -1;
   private rumour = 0;
@@ -435,22 +442,22 @@ export class IslandMode {
       }
     }
 
-    const lighthouse = this.placeLighthouse(isle);
-    if (lighthouse) solid.push(lighthouse);
+    this.placeLighthouse(isle);
     const extras = [...this.tackleShop(isle), ...this.ricky(isle)];
     extras.push(...this.hermit(isle, [...isle.npcs, ...extras]));
     extras.push(...this.wenches(isle, [...isle.npcs, ...extras]));
-    extras.push(...this.governor(isle, [...isle.npcs, ...extras]));
+    extras.push(...this.keeper(isle));
     for (const npc of [...isle.npcs, ...extras]) {
       const p = new Person(npc.kind === 'wench' ? this.wenchLook(npc) : LOOKS[npc.kind]);
       p.setRest(RESTS[npc.kind]);
       const { x, z } = this.tileCentre(npc.col, npc.row);
       p.root.position.set(x, this.groundY(x, z), z);
+      // The keeper looks out from his door, the way you come.
+      if (npc.kind === 'keeper' && this.tower) p.root.rotation.y = this.tower.way;
       p.root.traverse((o) => (o.castShadow = true));
       this.npcs.push({ npc, person: p });
       this.addProp(p.root);
       if (npc.kind === 'hermit') build(this.hut(npc));
-      if (npc.kind === 'governor') build(this.mansion(npc));
     }
     // Townsfolk who wander the paths and pass the time of day.
     this.folk = [];
@@ -473,7 +480,7 @@ export class IslandMode {
     if (m) build(this.stall(m));
     const t = this.npcs.find((n) => n.npc.kind === 'tackle');
     if (t) build(this.stall(t.npc));
-    this.chase.setIsland(isle, solid);
+    this.chase.setIsland(isle, solid, this.tower ? [{ x: this.tower.x, z: this.tower.z, r: this.tower.r, height: lighthouseSize(isle.id).height }] : []);
   }
 
   /**
@@ -540,7 +547,7 @@ export class IslandMode {
         if (!this.freeTile(isle, taken, c, r, 4)) continue;
         // Room for his hut beside him.
         if (![[1, 0], [0, -1], [1, -1], [-1, 0], [0, 1]].every(([dc, dr]) => isWalkable(isle.map[r + dr]?.[c + dc]))) continue;
-        if (this.lighthouseTile && Math.abs(this.lighthouseTile[0] - c) < 4 && Math.abs(this.lighthouseTile[1] - r) < 4) continue;
+        if (this.tower && Math.abs(this.tower.tile[0] - c) < 4 && Math.abs(this.tower.tile[1] - r) < 4) continue;
         const d = Math.hypot(c - b.col, r - b.row);
         if (d > bestD) {
           bestD = d;
@@ -581,75 +588,52 @@ export class IslandMode {
    * Every island with a crossing ahead has a stone light-tower on the shore. Climb it and
    * you see much farther out on the chart for the next leg (stefanos).
    */
-  private placeLighthouse(isle: IslandData): THREE.Group | null {
-    this.lighthouseTile = null;
-    if (isle.nextLeg === null) return null;
-    const taken = [...isle.npcs];
-    let best: [number, number] | null = null;
-    let bestD = -1;
+  private placeLighthouse(isle: IslandData): void {
+    this.tower = null;
+    this.beacon = null;
+    if (isle.nextLeg === null) return;
+    const r0 = footing(lighthouseSize(isle.id));
+    const shore: { tile: [number, number]; d: number }[] = [];
     for (let r = 1; r < isle.map.length - 1; r++) {
       for (let c = 1; c < isle.map[r].length - 1; c++) {
         const ch = isle.map[r][c];
         if (ch !== '.' && ch !== ',') continue;
-        if (!this.freeTile(isle, taken, c, r, 4)) continue;
-        // On the shore: sea within two tiles, and land enough around it to stand.
+        if (!this.freeTile(isle, isle.npcs, c, r, 4)) continue;
+        // On the shore: sea within two tiles.
         let sea = false;
         for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) if (isle.map[r + dr]?.[c + dc] === '~') sea = true;
-        if (!sea) continue;
-        if (![[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dc, dr]) => isWalkable(isle.map[r + dr]?.[c + dc])).length) continue;
-        // Away from the boat, so the tower stands out on its own headland.
-        const d = Math.hypot(c - isle.boat.col, r - isle.boat.row);
-        if (d > bestD) {
-          bestD = d;
-          best = [c, r];
-        }
+        if (sea) shore.push({ tile: [c, r], d: Math.hypot(c - isle.boat.col, r - isle.boat.row) });
       }
     }
-    if (!best) return null;
-    this.lighthouseTile = best;
-    const { x, z } = this.tileCentre(best[0], best[1]);
-    const g = new THREE.Group();
-    const stone = toon(0xffffff, { map: grainTexture('#9a9488', 18, 'tower-stone'), roughness: 0.95 });
-    const band = toon(0xb8b0a0, { roughness: 0.9 });
-    // A tapering round tower, banded, with a fire cage on top.
-    const h = 9;
-    const body = inked(new THREE.CylinderGeometry(0.85, 1.35, h, 14), stone);
-    body.position.y = h / 2;
-    g.add(body);
-    for (const y of [2.5, 5.5]) {
-      const ring = inked(new THREE.CylinderGeometry(1.35 - (y / h) * 0.5 + 0.06, 1.35 - (y / h) * 0.5 + 0.06, 0.25, 14), band);
-      ring.position.y = y;
-      g.add(ring);
+    // Away from the boat, so the tower stands out on its own headland.
+    shore.sort((a, b) => b.d - a.d);
+    for (const { tile } of shore) {
+      const { x, z } = this.tileCentre(tile[0], tile[1]);
+      const way = this.doorWay(x, z, r0);
+      if (way === null) continue;
+      const at = (out: number, side: number): Spot => ({ x: x + Math.sin(way) * out + Math.cos(way) * side, z: z + Math.cos(way) * out - Math.sin(way) * side });
+      this.tower = { x, z, r: r0, tile, way, door: at(r0 + 0.9, 0), keeper: at(r0 + 1.1, 2.6) };
+      this.beacon = buildLighthouse(isle);
+      const g = this.beacon.root;
+      g.rotation.y = way;
+      g.position.set(x, this.groundY(this.tower.door.x, this.tower.door.z), z);
+      this.addProp(g);
+      return;
     }
-    const deck = inked(new THREE.CylinderGeometry(1.15, 1.0, 0.3, 14), band);
-    deck.position.y = h + 0.15;
-    g.add(deck);
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.3), toon(0x2a1c12, { roughness: 1 }));
-    door.position.set(0, 0.65, 1.33);
-    door.rotation.x = -0.07;
-    g.add(door);
-    const iron = toon(0x2a2a2a, { roughness: 0.6, metalness: 0.6 });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 5), iron);
-      bar.position.set(Math.cos(a) * 0.7, h + 0.85, Math.sin(a) * 0.7);
-      g.add(bar);
+  }
+
+  /** Which way a tower's door should face: open ground before it, as near to inland as can be. */
+  private doorWay(x: number, z: number, r: number): number | null {
+    const inland = Math.atan2((this.isle.map[0].length / 2) * T - x, (this.isle.map.length / 2) * T - z);
+    for (let i = 0; i < 16; i++) {
+      const a = inland + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8);
+      let open = true;
+      for (const out of [0.9, 2.5, 4.5]) for (const side of [-2.6, 0, 2.6]) {
+        if (!this.canStand(x + Math.sin(a) * (r + out) + Math.cos(a) * side, z + Math.cos(a) * (r + out) - Math.sin(a) * side)) open = false;
+      }
+      if (open) return a;
     }
-    const cap = inked(new THREE.ConeGeometry(0.95, 0.7, 12), iron);
-    cap.position.y = h + 1.75;
-    g.add(cap);
-    const fire = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffb050 }));
-    fire.position.y = h + 0.75;
-    fire.name = 'beacon-fire';
-    g.add(fire);
-    const light = new THREE.PointLight(0xffa040, 14, 30, 1.6);
-    light.position.y = h + 0.9;
-    g.add(light);
-    this.beacon = { fire, light };
-    g.traverse((o) => (o.castShadow = true));
-    g.position.set(x, this.groundY(x, z), z);
-    this.addProp(g);
-    return g;
+    return null;
   }
 
   private openRicky(): void {
@@ -697,125 +681,20 @@ export class IslandMode {
   }
 
   /**
-   * The governor (stefanos): every island has one, standing at the door of his mansion
-   * near the middle of the island. He has one mission for you (data/excursions.ts).
+   * The lighthouse keeper (stefanos; he used to be a governor with a mansion): he stands
+   * by the door of his tower and has one mission for you (data/excursions.ts).
    */
-  private governor(isle: IslandData, taken: Npc[]): Npc[] {
-    if (!excursionFor(isle.id, 'governor')) return [];
-    const cc = 15;
-    const cr = 7;
-    let best: [number, number] | null = null;
-    let bestD = Infinity;
-    for (let r = 2; r < isle.map.length - 2; r++) {
-      for (let c = 2; c < isle.map[r].length - 2; c++) {
-        if (!this.freeTile(isle, taken, c, r, 3)) continue;
-        // Room for the mansion behind him (north), clear of the tavern walls.
-        if (![[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]].every(([dc, dr]) => isWalkable(isle.map[r + dr]?.[c + dc]) && isle.map[r + dr]?.[c + dc] !== '=')) continue;
-        if (this.lighthouseTile && Math.abs(this.lighthouseTile[0] - c) < 4 && Math.abs(this.lighthouseTile[1] - r) < 4) continue;
-        const d = Math.hypot(c - cc, (r - cr) * 1.5);
-        if (d < bestD) {
-          bestD = d;
-          best = [c, r];
-        }
-      }
-    }
-    if (!best) return [];
-    return [{ id: `governor${isle.id}`, col: best[0], row: best[1], kind: 'governor', lines: ['Governor: Hm?'] }];
+  private keeper(isle: IslandData): Npc[] {
+    if (!this.tower) return [];
+    const { x, z } = this.tower.keeper;
+    return [{ id: `keeper${isle.id}`, col: x / T - 0.5, row: z / T - 0.5, kind: 'keeper', lines: ['Lighthouse keeper: Climb up and look, if you like. You can see your whole crossing from the top.'] }];
   }
 
-  /** The governor's mansion: whitewashed stone, two storeys, a red-tiled roof and a banner. */
-  private mansion(n: Npc): THREE.Group {
-    const g = new THREE.Group();
-    const { x, z } = this.tileCentre(n.col, n.row - 1);
-    const north = this.isle.climate === 'north';
-    const ashlar = masonryTexture(north ? '#9a958a' : '#ddd3bd', north ? 'mansion-grey' : 'mansion-white').clone();
-    ashlar.repeat.set(2, 1.3);
-    ashlar.needsUpdate = true;
-    const stone = new THREE.MeshStandardMaterial({ map: ashlar, bumpMap: ashlar, bumpScale: 2.5, roughness: 0.92 });
-    const dressed = new THREE.MeshStandardMaterial({ color: north ? 0x77726a : 0xb8ad96, map: masonryTexture(north ? '#9a958a' : '#ddd3bd', 'quoin'), roughness: 0.9 });
-    const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, map: woodTexture('#4a2e1a', 5, 'mansion-door'), roughness: 0.8 });
-    const body = inked(new THREE.BoxGeometry(8, 5.2, 4.6), stone);
-    body.position.y = 2.6;
-    g.add(body);
-    // A darker plinth and corner quoins, so the house sits on the ground and has edges.
-    const plinth = inked(new THREE.BoxGeometry(8.3, 0.6, 4.9), dressed);
-    plinth.position.y = 0.3;
-    g.add(plinth);
-    for (const qx of [-4.02, 4.02]) {
-      for (const qz of [-2.32, 2.32]) {
-        const q = inked(new THREE.BoxGeometry(0.4, 5.2, 0.4), dressed);
-        q.position.set(qx, 2.6, qz);
-        g.add(q);
-      }
-    }
-    // A string course between the floors and a cornice under the eaves.
-    for (const [cy, ch] of [[2.75, 0.18], [5.15, 0.3]] as const) {
-      const band = inked(new THREE.BoxGeometry(8.4, ch, 5.0), dressed);
-      band.position.y = cy;
-      g.add(band);
-    }
-    // A hipped roof (a squashed four-sided pyramid), red tile or dark slate.
-    const tiles = roofTileTexture(north ? '#4a4e56' : '#a8482c', north ? 'slate' : 'tiles').clone();
-    tiles.repeat.set(3, 2);
-    tiles.needsUpdate = true;
-    const roof = inked(new THREE.ConeGeometry(5.6, 2.4, 4), new THREE.MeshStandardMaterial({ map: tiles, bumpMap: tiles, bumpScale: 2, roughness: 0.8 }));
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.05, 1, 0.62);
-    roof.position.y = 5.2 + 1.2;
-    g.add(roof);
-    // Door, steps and windows on the front (south, toward the governor).
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.1), wood);
-    door.position.set(0, 1.05, 2.31);
-    g.add(door);
-    const step = inked(new THREE.BoxGeometry(2.2, 0.3, 0.8), stone);
-    step.position.set(0, 0.15, 2.6);
-    g.add(step);
-    // Leaded glass that reflects the sky, in a stone surround with a mullion and shutters.
-    const glass = new THREE.MeshStandardMaterial({ color: 0x1c242c, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.6 });
-    const shutter = new THREE.MeshStandardMaterial({ color: [0x3f5a46, 0x4a5a78, 0x7a4430, 0x4a5a3a][this.isle.id % 4], map: woodTexture('#9a9a9a', 4, 'shutter'), roughness: 0.75 });
-    for (const [wx, wy] of [[-2.6, 1.6], [2.6, 1.6], [-2.6, 3.8], [0, 3.8], [2.6, 3.8]]) {
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), glass);
-      w.position.set(wx, wy, 2.31);
-      g.add(w);
-      const frame = inked(new THREE.BoxGeometry(1.15, 1.35, 0.1), dressed);
-      frame.position.set(wx, wy, 2.29);
-      g.add(frame);
-      const mull = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.1, 0.06), dressed);
-      mull.position.set(wx, wy, 2.33);
-      g.add(mull);
-      const tran = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.06), dressed);
-      tran.position.set(wx, wy + 0.15, 2.33);
-      g.add(tran);
-      for (const sd of [-1, 1]) {
-        const sh = inked(new THREE.BoxGeometry(0.48, 1.15, 0.06), shutter);
-        sh.position.set(wx + sd * 0.82, wy, 2.36);
-        g.add(sh);
-      }
-      const sill = inked(new THREE.BoxGeometry(1.25, 0.14, 0.3), dressed);
-      sill.position.set(wx, wy - 0.66, 2.4);
-      g.add(sill);
-    }
-    // A chimney stack.
-    const chim = inked(new THREE.BoxGeometry(0.8, 2.2, 0.8), stone);
-    chim.position.set(2.6, 6.4, -0.6);
-    g.add(chim);
-    // A flagpole on the roof with the island's banner.
-    const pole = inked(new THREE.CylinderGeometry(0.06, 0.06, 3, 6), wood);
-    pole.position.set(0, 7.4 + 1.5, 0);
-    g.add(pole);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), toon([0xb02a2a, 0x2a4ab0, 0xd8b030, 0x2a8a4a][this.isle.id % 4], { roughness: 0.9, side: THREE.DoubleSide }));
-    flag.position.set(0.8, 7.4 + 2.5, 0);
-    g.add(flag);
-    g.traverse((o) => (o.castShadow = true));
-    g.position.set(x, this.groundY(x, z), z - 1);
-    return g;
-  }
-
-  /** The governor's mission: go, then hand over what you brought back for a bounty of twice your purse. */
-  private openGovernor(): void {
-    const ex = excursionFor(this.isle.id, 'governor');
-    if (!ex) return;
-    this.openTripMenu(ex, 'The governor', `“${ex.ask}”`);
+  /** The keeper's mission: go, then hand over what you brought back for a bounty of twice your purse. */
+  private openKeeper(npc: Npc): void {
+    const ex = excursionFor(this.isle.id, 'keeper');
+    if (ex) this.openTripMenu(ex, 'The lighthouse keeper', `“${ex.ask}”`);
+    else this.say.say(npc.lines[0]);
   }
 
   /** A menu for an excursion: set off, hand over the prize, or hear it's done. */
@@ -832,11 +711,11 @@ export class IslandMode {
             const coin = bounty(ex, this.save.coin);
             earn(this.save, coin);
             this.save.trips = { ...(this.save.trips ?? {}), [ex.id]: 'done' };
-            noteCloseCall(this.save.journal, `Handed ${ex.prize} to ${ex.giver === 'governor' ? `the governor of ${this.isle.name}` : 'the fisher'}: ${coin} coin`, this.isle.name);
+            noteCloseCall(this.save.journal, `Handed ${ex.prize} to ${ex.giver === 'keeper' ? `the lighthouse keeper of ${this.isle.name}` : 'the fisher'}: ${coin} coin`, this.isle.name);
             writeSave(this.save);
             this.refreshHud();
             audio.sfx('treasure');
-            return ex.giver === 'governor' ? `“Splendid. As promised.” He counts out ${coin} coin.` : `“That's her! Look at the size of that pearl.” He pays you ${coin} coin.`;
+            return ex.giver === 'keeper' ? `“Splendid. As promised.” He counts out ${coin} coin.` : `“That's her! Look at the size of that pearl.” He pays you ${coin} coin.`;
           },
         });
       } else if (st === 'done') {
@@ -990,6 +869,7 @@ export class IslandMode {
 
   private canStand(x: number, z: number): boolean {
     const r = 0.35;
+    if (this.tower && Math.hypot(x - this.tower.x, z - this.tower.z) < this.tower.r + r) return false;
     const pts = [
       [x - r, z - r],
       [x + r, z - r],
@@ -1142,7 +1022,7 @@ export class IslandMode {
     if (this.shift) return list;
     for (const { npc } of this.npcs) {
       const { x, z } = this.tileCentre(npc.col, npc.row);
-      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : npc.kind === 'beggar' ? 'talk to Ricky' : npc.kind === 'hermit' ? 'visit the hermit' : npc.kind === 'wench' ? `talk to ${npc.name}` : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind}`, act: () => this.talk(npc) });
+      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : npc.kind === 'beggar' ? 'talk to Ricky' : npc.kind === 'hermit' ? 'visit the hermit' : npc.kind === 'wench' ? `talk to ${npc.name}` : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind === 'keeper' ? 'lighthouse keeper' : npc.kind}`, act: () => this.talk(npc) });
     }
     for (const f of this.folk) {
       list.push({ x: f.x, z: f.z, key: 'E', label: 'talk', act: () => {
@@ -1151,8 +1031,8 @@ export class IslandMode {
         this.say.say(`“${f.line}”`, 3000);
       } });
     }
-    if (this.lighthouseTile) {
-      const { x, z } = this.tileCentre(this.lighthouseTile[0], this.lighthouseTile[1]);
+    if (this.tower) {
+      const { x, z } = this.tower.door;
       list.push({ x, z, key: 'E', label: 'climb the lighthouse', act: () => this.climbLighthouse() });
     }
     const b = this.isle.boat;
@@ -1363,7 +1243,7 @@ export class IslandMode {
     if (npc.kind === 'beggar') return this.openRicky();
     if (npc.kind === 'hermit') return this.openHermit();
     if (npc.kind === 'wench') return this.openWench(npc);
-    if (npc.kind === 'governor') return this.openGovernor();
+    if (npc.kind === 'keeper') return this.openKeeper(npc);
     this.say.say(npc.lines[0]);
   }
 
@@ -2568,7 +2448,7 @@ export class IslandMode {
   private tickPastimes(t: number): void {
     if (this.beacon) {
       const flick = 0.85 + Math.sin(t * 11) * 0.08 + Math.sin(t * 23.7) * 0.06;
-      this.beacon.light.intensity = 14 * flick;
+      this.beacon.light.intensity = this.beacon.glow * flick;
       this.beacon.fire.scale.setScalar(flick);
     }
     // The contest is judged at dusk, wherever you are on the island.
@@ -2629,10 +2509,11 @@ export class IslandMode {
     if (this.lamp.lit && !wasLit && t - this.landedAt > 6 && !busy && !this.shift && !digging) this.say.say('It grows dark. You light your oil lantern.', 2600);
 
     // NPCs idle and turn to face you when you come close.
-    for (const { person } of this.npcs) {
+    for (const { npc, person } of this.npcs) {
       const p = person.root.position;
+      const rest = npc.kind === 'keeper' && this.tower ? this.tower.way : 0;
       const d = Math.hypot(p.x - hx, p.z - hz);
-      const want = d < 8 ? Math.atan2(hx - p.x, hz - p.z) : 0;
+      const want = d < 8 ? Math.atan2(hx - p.x, hz - p.z) : rest;
       person.root.rotation.y += Math.atan2(Math.sin(want - person.root.rotation.y), Math.cos(want - person.root.rotation.y)) * Math.min(1, dt * 4);
       person.update(dt, false, t + p.x);
     }
