@@ -58,8 +58,8 @@ export interface Whirlpool {
  * whirlpools (WHIRL_RIM fathoms from eye to rim). Other sizes stretch or shrink the table to fit.
  */
 const WHIRL_PULL: readonly (readonly [fathoms: number, pull: number])[] = [
-  [7, 15],
-  [35, 8],
+  [7, 8],
+  [35, 6],
   [55, 6],
   [80, 5],
   [110, 4],
@@ -667,7 +667,8 @@ const PICKUPS_13: Pickup[] = [
 // Wandering whirlpools: their gusts blow toward the eye wherever it has got to, so each
 // gust zone is handed the whirlpool itself as its `toward`.
 // Leg 10's drift too (stefanos), less far and more slowly than the later ones.
-const WH10A: Whirlpool = { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 64 } };
+// The first is the giant of the crossing, 1.75 times as wide as the rest (stefanos).
+const WH10A: Whirlpool = { kind: 'whirlpool', x: 500, y: 22200, radius: 700, core: 32, pull: 310, wander: { range: 300, period: 64 } };
 const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 60, phase: Math.PI } };
 const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 66, phase: 1 } };
 const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
@@ -1289,7 +1290,7 @@ export const LEGS: LegData[] = [
       // A pod of great whales cruising under the water in the head current (stefanos): steer round them.
       { kind: 'whalepod', y: 14300, x0: 250, x1: 1550, speed: 22, drift: 220, count: 5 },
       // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each drifting east and west with the wind blowing into it.
-      // A carrack rows free from just outside the rim, or with a burst from 0.75 of the way out; a great ship from there, or with a burst from 0.4.
+      // A carrack rows free from just outside the rim, or with a burst from 0.65 of the way out; a great ship from 0.75, or with a burst from 0.2.
       WH10A,
       { kind: 'gust', y0: 21600, y1: 22800, every: [2.2, 3.6], strength: 105, toward: WH10A },
       WH10B,
