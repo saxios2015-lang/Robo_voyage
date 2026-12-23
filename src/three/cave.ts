@@ -528,7 +528,7 @@ export class CaveMode {
       s.kz = (dz / Math.max(0.01, d)) * 2.5;
       if (s.state === 'guard') s.state = 'chase';
       s.hp -= this.opts.sword ? SWORD_HIT : FIST_HIT;
-      if (!this.opts.sword && s.hp > 0 && s.hp % 2 === 0) this.say('Bare fists crack bone, slowly. A sword (tackle shop, Hy-Brasil) would cut them down in 2.', 2200);
+      if (!this.opts.sword && s.hp > 0 && s.hp % 2 === 0) this.say('Bare fists crack bone, slowly. A sword (tackle shop, Ben\'s Island) would cut them down in 2.', 2200);
       s.flash = 0.18;
       audio.sfx('rockHit');
       if (s.hp <= 0) this.kill(s);
