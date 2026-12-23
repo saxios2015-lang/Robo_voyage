@@ -8,7 +8,7 @@ import { BAIT_POT, GEAR, TREAT_BAG } from '../data/tackle';
 import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue, type ShipData } from '../data/ships';
 import { crewById, temperOf, type CrewData, type CrewStat } from '../data/crew';
 import { CHATTER, RUMOURS } from '../data/rumours';
-import { START_MORALE, adjustMorale, crewLanding, moodWord, moraleOf } from '../systems/crewlife';
+import { DRINK_COST, DRINK_LIFT, START_MORALE, adjustMorale, buyDrink, crewLanding, isSulking, moodWord, moraleOf, sulkText } from '../systems/crewlife';
 import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
 import { gameMenu } from './gamemenu';
@@ -1980,10 +1980,12 @@ export class IslandMode {
       const want = ship.needs?.[stat] ?? 0;
       const missing = short(stat);
       const name = STAT_NAME[stat][1];
+      const sulking = crew().filter((c) => c.stat === stat && isSulking(this.save, c.id)).length;
+      const count = missing ? `You need ${missing} more` : want ? `Enough: ${have(stat)} of ${want}` : have(stat) ? `${have(stat)} aboard` : '';
       return {
         title: name[0].toUpperCase() + name.slice(1),
         note: ROLE_NOTE[stat],
-        badge: missing ? `You need ${missing} more` : want ? `Enough: ${have(stat)} of ${want}` : have(stat) ? `${have(stat)} aboard` : undefined,
+        badge: count ? `${count}${sulking ? `, ${sulking} sulking` : ''}` : undefined,
         want: missing > 0,
       };
     };
@@ -2000,17 +2002,19 @@ export class IslandMode {
         const n = this.save.crew.length;
         const missing = shortHanded(ship, crew().map((c) => c.stat));
         const wages = crew().reduce((sum, c) => sum + c.wage, 0);
+        const sulk = sulkText(this.save, this.save.crew);
+        const sulkNote = sulk ? ` <b>${sulk}</b>: buy a drink or a round.` : '';
         const room = berths === 0
           ? `Your ${ship.name} has no berth for a hand. The shipwright sells bigger boats.`
           : free() <= 0
             ? `All ${berths} berth${berths > 1 ? 's are' : ' is'} taken. To hire someone new, let a hand go under Your crew.`
             : `<b>${free()} free berth${free() > 1 ? 's' : ''}</b> on your ${ship.name}.`;
         return [
-          { id: 'hire', label: 'Hire', note: `${room}${missing ? ` She still needs <b>${missing}</b>.` : ''}` },
+          { id: 'hire', label: 'Hire', note: `${room}${missing ? ` She still needs <b>${missing}</b>.` : ''}${sulkNote}` },
           {
             id: 'crew',
             label: `Your crew ${n}/${berths}`,
-            note: n ? `Wages: <b>${wages} coin</b> each landing.` : 'Nobody aboard but you and Penny.',
+            note: n ? `Wages: <b>${wages} coin</b> each landing.${sulkNote}` : 'Nobody aboard but you and Penny.',
           },
           { id: 'bar', label: 'Games & talk' },
         ];
@@ -2028,12 +2032,12 @@ export class IslandMode {
         quick: true,
         title: this.rounds ? 'Buy your crew another round' : 'Buy your crew a round',
         detail: 'Lifts every hand\'s mood.',
-        price: `${2 * n} coin`,
-        disabled: this.save.coin < 2 * n,
+        price: `${DRINK_COST * n} coin`,
+        disabled: this.save.coin < DRINK_COST * n,
         pick: () => {
-          this.save.coin -= 2 * n;
+          this.save.coin -= DRINK_COST * n;
           this.rounds++;
-          for (const id of this.save.crew) adjustMorale(this.save, id, 15);
+          for (const id of this.save.crew) adjustMorale(this.save, id, DRINK_LIFT);
           audio.sfx('coin');
           writeSave(this.save);
           this.refreshHud();
@@ -2091,6 +2095,16 @@ export class IslandMode {
     );
   }
 
+  /** A drink for one hand, from the tavern or the crew page. Null if you can't pay. */
+  standDrink(id: string): string | null {
+    const said = buyDrink(this.save, id);
+    if (said === null) return null;
+    audio.sfx('coin');
+    writeSave(this.save);
+    this.refreshHud();
+    return said;
+  }
+
   /** Your own hands, by trade, with their mood. */
   private crewItems(trades: CrewStat[], section: (s: CrewStat) => MenuSection): MenuItem[] {
     const crew = this.save.crew.map(crewById).filter((c) => !!c);
@@ -2103,17 +2117,21 @@ export class IslandMode {
             section: section(stat),
             icon: portrait(c),
             title: c.name,
-            detail: `${temperOf(c.id).word}. Mood: ${moodWord(this.save, c.id)}, ${m} of 100`,
-            price: 'Let go',
-            priceNote: `wage ${c.wage}`,
-            confirm: 'Sure? Pick again',
-            pick: () => {
-              this.save.crew = this.save.crew.filter((x) => x !== c.id);
-              delete this.save.morale[c.id];
-              writeSave(this.save);
-              this.placeBoat();
-              return `${c.name} shakes your hand and goes back to the bar.`;
-            },
+            detail: `${temperOf(c.id).word}. Mood: ${moodWord(this.save, c.id)}, ${m} of 100 · wage ${c.wage}`,
+            actions: [
+              { label: `Buy a drink · ${DRINK_COST}`, disabled: this.save.coin < DRINK_COST || m >= 100, pick: () => this.standDrink(c.id) ?? '' },
+              {
+                label: 'Let go',
+                confirm: { question: `Are you sure you want to let ${c.name} go?`, yes: 'Yes, let go', no: 'No, keep' },
+                pick: () => {
+                  this.save.crew = this.save.crew.filter((x) => x !== c.id);
+                  delete this.save.morale[c.id];
+                  writeSave(this.save);
+                  this.placeBoat();
+                  return `${c.name} shakes your hand and goes back to the bar.`;
+                },
+              },
+            ],
           };
         }),
     );
