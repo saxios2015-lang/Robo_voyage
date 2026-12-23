@@ -9,6 +9,7 @@ import { SHIPS, STAT_NAME, needsText, shipByGrade, shortHanded, tradeInValue, ty
 import { crewById, temperOf, type CrewData, type CrewStat } from '../data/crew';
 import { CHATTER, RUMOURS } from '../data/rumours';
 import { START_MORALE, adjustMorale, crewLanding, moodWord, moraleOf } from '../systems/crewlife';
+import { berths, takeBoat } from '../systems/berths';
 import { earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData } from '../systems/save';
 import { audio } from './audio';
 import { gameMenu } from './gamemenu';
@@ -1280,9 +1281,9 @@ export class IslandMode {
     const out = (b: BoatModel) => (b.ship ? b.length / 2 + 2 : 0);
     moor(boat.ship ? emptyBoat(1) : boat, (isle.boat.col + 0.5) * T, (isle.boat.row + 0.15) * T, 0);
     if (boat.ship) moor(boat, (isle.boat.col + 0.5) * T + 9 + boat.beam / 2, (isle.boat.row + 1) * T + out(boat), -0.2);
-    // Your other boats, drawn up on the beach either side.
+    // Your other boats, drawn up on the beach either side. A ship's little boat is your cock-boat.
     this.owned()
-      .filter((g) => g !== this.save.shipGrade)
+      .filter((g) => g !== this.save.shipGrade && !(boat.ship && g === 1))
       .forEach((g, i) => {
         const other = emptyBoat(g);
         const side = i % 2 === 0 ? -1 : 1;
@@ -1793,19 +1794,20 @@ export class IslandMode {
             this.save.coin -= ship.price;
             audio.sfx('coin');
             this.save.owned = [...owned, ship.grade];
-            const why = this.tooSmall(ship);
-            if (!why) this.layUp(ship.grade);
+            const small = !!this.squeeze(ship);
+            const moved = small ? '' : this.layUp(ship.grade);
             writeSave(this.save);
             this.placeBoat();
             this.refreshHud();
-            if (why) return `She's yours, and waits on the beach. You still sail the ${cur.name}.${why}`;
-            return `She's yours. The ${ship.name} is on the beach, and your old boat is drawn up beside her. The barkeep knows sailors who want a seat.`;
+            if (small) return `She's yours, and waits on the beach. You still sail the ${cur.name}, which has more room. Change at your boat.`;
+            return `She's yours. The ${ship.name} is on the beach, and your old boat is drawn up beside her.${moved} The barkeep knows sailors who want a seat.`;
           },
         });
       }
       // Sell a boat you aren't sailing.
       for (const grade of owned) {
-        if (grade === this.save.shipGrade) continue;
+        // The cock-boat is worth nothing and is always yours to fall back on.
+        if (grade === this.save.shipGrade || grade === 1) continue;
         const ship = shipByGrade(grade);
         const credit = tradeInValue(ship.price);
         items.push({
@@ -1919,18 +1921,17 @@ export class IslandMode {
     return items;
   }
 
-  /** Haul the boat you sail up the beach and take another. */
-  private layUp(grade: number): void {
-    this.save.shipGrade = grade;
-    this.save.shipPaid = shipByGrade(grade).price;
+  /** Haul the boat you sail up the beach and take another. Returns who stays ashore or comes back, or ''. */
+  private layUp(grade: number): string {
+    const { off, back } = takeBoat(this.save, grade);
+    const names = (ids: string[]) => ids.map((id) => crewById(id)?.name).filter((n) => !!n).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    return `${off.length ? ` No berth for ${names(off)}: they wait ashore, unpaid, until you have room.` : ''}${back.length ? ` ${names(back)} ${back.length > 1 ? 'are' : 'is'} back aboard.` : ''}`;
   }
 
-  /** Why this boat can't take your crew and catch as they are, or '' if she can. */
-  private tooSmall(ship: ShipData): string {
-    const berths = ship.seats - 1;
-    if (this.save.crew.length > berths) return ` Only ${berths} seat${berths === 1 ? '' : 's'} for crew: let some go at the tavern first.`;
-    if (this.save.hold.length > ship.hold) return ` Her hold takes ${ship.hold} fish: sell some first.`;
-    return '';
+  /** What happens to a crew or catch too big for this boat, or '' if all of it fits. Never stops you taking her. */
+  private squeeze(ship: ShipData): string {
+    const over = this.save.crew.length - berths(ship);
+    return `${over > 0 ? ` ${over} of your crew will wait ashore.` : ''}${this.save.hold.length > ship.hold ? ` Your ${this.save.hold.length} fish come along, but you can't catch more until you sell some.` : ''}`;
   }
 
   /** Choose which of your boats to sail (stefanos). */
@@ -1942,18 +1943,18 @@ export class IslandMode {
         .map((grade): MenuItem => {
           const ship = shipByGrade(grade);
           const sailing = grade === this.save.shipGrade;
-          const why = this.tooSmall(ship);
+          const note = sailing ? '' : this.squeeze(ship);
           return {
             title: sailing ? `${ship.name} (sailing her)` : `Sail the ${ship.name}`,
-            detail: `${ship.seats} seat${ship.seats > 1 ? 's' : ''} · hold ${ship.hold} fish · hull ${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}.${why}`,
-            disabled: sailing || !!why,
+            detail: `${ship.seats} seat${ship.seats > 1 ? 's' : ''} · hold ${ship.hold} fish · hull ${ship.hull}${ship.sail ? ' · square sail' : ''}${ship.needs ? ` · needs ${needsText(ship.needs)}` : ''}.${note}`,
+            disabled: sailing,
             pick: () => {
-              this.layUp(grade);
+              const moved = this.layUp(grade);
               audio.sfx('select');
               writeSave(this.save);
               this.placeBoat();
               this.refreshHud();
-              return `You'll sail the ${ship.name}. Your crew carry the gear across.`;
+              return `You'll sail the ${ship.name}.${moved || (this.save.crew.length ? ' Your crew carry the gear across.' : '')}`;
             },
           };
         });
@@ -2061,12 +2062,32 @@ export class IslandMode {
 
   /** Hands waiting for a berth, by trade, cheapest first. */
   private hireItems(trades: CrewStat[], section: (s: CrewStat) => MenuSection, free: number): MenuItem[] {
-    const hands = this.isle.tavern.filter((id) => !this.save.crew.includes(id)).map(crewById).filter((c) => !!c);
+    // Your own hands who had no berth come back free, on any island.
+    const waiting = this.save.waiting ?? [];
+    const hands = [...new Set([...waiting, ...this.isle.tavern])].filter((id) => !this.save.crew.includes(id)).map(crewById).filter((c) => !!c);
     return trades.flatMap((stat) =>
       hands
         .filter((c) => c.stat === stat)
         .sort((a, b) => a.fee - b.fee)
         .map((c): MenuItem => {
+          if (waiting.includes(c.id)) {
+            return {
+              section: section(stat),
+              icon: portrait(c),
+              title: c.name,
+              detail: `${temperOf(c.id).word}. One of yours, waiting ashore for a berth.`,
+              price: 'Come aboard',
+              priceNote: `wage ${c.wage}`,
+              disabled: free <= 0,
+              pick: () => {
+                this.save.waiting = waiting.filter((id) => id !== c.id);
+                this.save.crew.push(c.id);
+                writeSave(this.save);
+                this.placeBoat();
+                return `${c.name} is back aboard.`;
+              },
+            };
+          }
           const lack = c.fee - this.save.coin;
           return {
             section: section(stat),

@@ -81,6 +81,7 @@ export function openRoster(save: SaveData, overboard?: string): void {
     ${crew.length ? `<table><tr><th>Name</th><th>Role</th><th>Temper</th><th>Mood</th><th>Wage</th><th>Status</th></tr>${rows}</table>` : '<p class="dim">Nobody but you. Hire hands in any tavern.</p>'}
     <h2>Ship's dog</h2>
     <p><b>Penny</b>, Lab and shepherd. Goes everywhere with you. Mood: <span class="ok">Always happy</span></p>
+    ${save.waiting?.length ? `<h2>Waiting ashore</h2><p>${save.waiting.map((id) => crewById(id)).filter((c) => !!c).map((c) => `<b>${esc(c.name)}</b>, ${ROLE[c.stat].toLowerCase()}`).join('; ')}. No berth in this boat, so no wages. They come back when you sail a bigger one, or from any tavern when a berth is free.</p>` : ''}
     ${save.escorts?.length ? `<h2>Escort ships</h2><div class="needs">${save.escorts
       .map((e) => {
         const s = shipByGrade(e.grade);
