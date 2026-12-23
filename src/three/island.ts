@@ -21,7 +21,6 @@ import { controlsPanel } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { quality } from './quality';
 import { Menu, Prompt, SpeechBox, type MenuItem, type MenuSection, type MenuTab } from './ui';
-import { openJournal } from './journal';
 import { bounty, excursionFor, type Excursion } from '../data/excursions';
 import { RICKY_GRUMBLES, RICKY_RICH_THANKS, RICKY_THANKS, rickyBusiness } from '../data/ricky';
 import { FORECAST_PRICE, WEATHER_WISE, forecast, rollOmens } from '../data/forecast';
@@ -113,6 +112,8 @@ export interface IslandHooks {
   quest: () => void;
   /** Row out on an excursion (data/excursions.ts) by its id. */
   trip: (id: string) => void;
+  /** Open the captain's log. */
+  log: () => void;
 }
 
 interface Press {
@@ -327,10 +328,7 @@ export class IslandMode {
         this.refreshHud();
         this.landingTimers.push(window.setTimeout(() => this.say.say(wages, 4200), 1200));
       }
-      const a = this.q('.arrive');
-      a.textContent = `You reached ${isle.name}`;
-      a.classList.add('show');
-      window.setTimeout(() => a.classList.remove('show'), 3200);
+      this.announce(`You reached ${isle.name}`);
       const mapped = this.spots().find((sp) => sp.needsMap && !this.save.dug.includes(sp.id));
       this.landingTimers.push(
         window.setTimeout(
@@ -345,6 +343,23 @@ export class IslandMode {
         ),
       );
     }
+  }
+
+  /** Large words across the island for a few seconds, as on landing. */
+  announce(text: string): void {
+    const a = this.q('.arrive');
+    a.textContent = text;
+    a.classList.add('show');
+    window.setTimeout(() => a.classList.remove('show'), 3200);
+  }
+
+  get islandId(): number {
+    return this.isle.id;
+  }
+
+  /** In the middle of a job, a game or a cast. */
+  get busy(): boolean {
+    return this.playing || !!this.shift || !!this.fishing;
   }
 
   /** Draw the island at the current hour of the day. */
@@ -2292,7 +2307,7 @@ export class IslandMode {
           writeSave(this.save);
           return null;
         },
-        log: () => openJournal(loadSave() ?? this.save),
+        log: () => this.hooks.log(),
         exit: () => this.hooks.title(),
       }),
     );

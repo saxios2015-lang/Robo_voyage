@@ -345,6 +345,39 @@ try {
   });
   check(dig === 1, 'treasure can be dug with a townsman standing by');
 
+  // The log's map: sail to a reached island from land only, for no wages, and Continue finds you there.
+  const traveller = await start({ islandReached: 5, coin: 100, shipGrade: 4, crew: ['i5-sailing-1'], crewRestored: true, provisioned: true });
+  const travelled = await traveller.evaluate(async (key) => {
+    const saved = () => JSON.parse(localStorage.getItem(key));
+    const openMap = async () => {
+      press('KeyL');
+      await wait(20);
+      document.querySelector('[data-tab="map"]').click();
+    };
+    const out = [];
+    game.goIsland(5);
+    await openMap();
+    out.push(document.querySelectorAll('.vmap button.isle').length, document.querySelectorAll('.vmap .isle.lost').length);
+    document.querySelector('[data-isle="2"]').click();
+    document.querySelector('.travel').click();
+    await wait(1300);
+    const s = saved();
+    out.push(game.island.islandId, s.islandReached, s.coin, s.crew.length, s.provisioned, !!document.querySelector('.journal'));
+    game.toTitle();
+    out.push(document.querySelector('.go').textContent);
+    document.querySelector('.go').click();
+    await wait(200);
+    out.push(game.island.islandId);
+    game.isleMode.hooks.sail(3);
+    await openMap();
+    document.querySelector('[data-isle="5"]').click();
+    out.push(!!document.querySelector('.travel'));
+    press('KeyL');
+    return out.join('/');
+  }, KEY);
+  check(travelled === '5/8/2/5/100/1/true/false/Continue at Saltmarsh Key/2/false', `the map sails you to reached islands, from land only (${travelled})`);
+  await traveller.close();
+
   // The island camera stays behind the hero, and walking back doesn't set him spinning.
   const chase = await page.evaluate(() => {
     game.goIsland(1);

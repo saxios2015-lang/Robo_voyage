@@ -1,11 +1,13 @@
 // The captain's log on screen: a parchment page over the game. L opens and closes it,
-// at sea and ashore (stefanos). Reads the save; writes nothing.
+// at sea and ashore (stefanos). Reads the save; writes nothing. Its second tab is the map of
+// the voyage (voyagemap.ts), which can also take you back to islands you have reached.
 import { FISH } from '../data/fish';
 import { ISLANDS } from '../data/islands';
 import { requestText } from '../data/requests';
 import type { SaveData } from '../systems/save';
 import { audio } from './audio';
 import { fpsButton } from './fps';
+import { drawMap, MAP_CSS, type MapTravel } from './voyagemap';
 
 const CSS = `
 .journal-wrap { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(8,12,18,0.55); }
@@ -21,7 +23,7 @@ const CSS = `
 .journal .dim { opacity: 0.5; font-style: italic; }
 .journal .fps-toggle { display: block; margin: 10px auto 0; padding: 4px 12px; border: 0; background: none; color: #6b4a22; font: italic 13px Georgia, serif; text-decoration: underline; cursor: pointer; }
 .journal .close { display: block; margin: 18px auto 0; padding: 7px 22px; border: 1px solid #6b4a22; border-radius: 4px; background: rgba(255,250,235,0.6); color: #3a2a16; font: 600 14px Georgia, serif; cursor: pointer; }
-`;
+${MAP_CSS}`;
 
 let open: HTMLElement | null = null;
 let onKey: ((e: KeyboardEvent) => void) | null = null;
@@ -51,7 +53,7 @@ export function ensureJournalCss(): void {
   }
 }
 
-export function openJournal(save: SaveData): void {
+export function openJournal(save: SaveData, travel: MapTravel): void {
   if (open) return closeJournal();
   ensureJournalCss();
   const j = save.journal;
@@ -84,17 +86,46 @@ export function openJournal(save: SaveData): void {
   wrap.innerHTML = `<div class="journal">
     <h1>Captain's Log</h1>
     <p class="sub">${save.islandReached ? `Landfall at ${save.islandReached} of ${ISLANDS.length} islands on the road home.` : 'No landfall yet. Row for home.'}</p>
+    <div class="tabs" role="tablist"><button role="tab" data-tab="log" aria-selected="true">Log</button><button role="tab" data-tab="map" aria-selected="false">Map</button></div>
+    <div class="page-map" hidden></div>
+    <div class="page-log">
     <h2>Islands found</h2><ul>${isles}</ul>
     <h2>Catches</h2>${catches}
     <h2>Letters to answer</h2>${reqs}
     <h2>Close calls</h2>${calls}
     <h2>Deeds</h2><div class="grid">${deeds.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('')}</div>
+    </div>
     <button class="close">Close the log (L)</button>
   </div>`;
   wrap.addEventListener('pointerdown', (e) => {
     if (e.target === wrap) closeJournal();
   });
-  wrap.querySelector('.journal')!.append(fpsButton());
+  const page = wrap.querySelector<HTMLElement>('.journal')!;
+  const mapPage = wrap.querySelector<HTMLElement>('.page-map')!;
+  const tabs = [...wrap.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const onMap = tab.dataset.tab === 'map';
+      for (const t of tabs) t.setAttribute('aria-selected', String(t === tab));
+      if (onMap) {
+        drawMap(mapPage, save.islandReached, {
+          ...travel,
+          go: (id) => {
+            closeJournal();
+            travel.go(id);
+          },
+        });
+      }
+      mapPage.hidden = !onMap;
+      wrap.querySelector<HTMLElement>('.page-log')!.hidden = onMap;
+      page.classList.toggle('on-map', onMap);
+      page.scrollTop = 0;
+      // On a small screen the map is taller than the page: start where you are.
+      if (onMap) mapPage.querySelector('.here')?.scrollIntoView({ block: 'nearest' });
+      audio.sfx('click');
+    });
+  }
+  page.append(fpsButton());
   wrap.querySelector('.close')!.addEventListener('click', () => closeJournal());
   document.body.append(wrap);
   open = wrap;

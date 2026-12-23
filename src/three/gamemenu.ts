@@ -48,7 +48,7 @@ export function gameMenu(host: GameMenuHost): () => MenuItem[] {
       ...(online ? [online] : []),
       {
         title: "Captain's log",
-        detail: 'Your catches, close calls, letters and the islands you have found.',
+        detail: 'Your catches, close calls, letters, and a map of the islands. Sail back to any you have reached.',
         pick: () => {
           window.setTimeout(host.log, 50);
           return 'close';
