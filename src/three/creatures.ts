@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { volleyChance } from '../data/legs';
 import type { LegData, Pirate, Sharks, Siren, WhalePod } from '../data/legs';
 import { audio } from './audio';
 import { inked, grainTexture, woodTexture } from './toon';
@@ -533,6 +534,8 @@ const FOE_BERTH = 130;
 const CONSORT_HIT = 26;
 /** Seconds a cannonball is in the air. */
 const FLIGHT = 1.5;
+/** Seconds between the balls of one volley. */
+const BALL_GAP = 0.25;
 /** Your own guns: how far they carry (px), and seconds their shot is in the air. */
 export const GUN_RANGE = 340;
 const SHOT_FLIGHT = 1.1;
@@ -1185,14 +1188,24 @@ export class SeaLife {
         }
         const gx = () => (Math.random() + Math.random() + Math.random() - 1.5) * spread;
         const side = Math.sign(at.y - s.y) || 1;
+        // With a hit chance by distance, the dice say first whether this volley finds a boat that holds
+        // its course: one ball then falls on the hull and the rest clear of it, wider the further off. A turn still dodges it.
+        const sure = !foe && h.hitChance ? (Math.random() < volleyChance(h.hitChance, dAt) ? Math.floor(Math.random() * shots) : -1) : null;
         for (let k = 0; k < shots; k++) {
-          const tx = at.x + lead.x + gx();
-          const ty = at.y + lead.y + gx();
+          let tx = at.x + lead.x + gx();
+          let ty = at.y + lead.y + gx();
+          if (sure !== null) {
+            const flight = FLIGHT + k * BALL_GAP;
+            const a = Math.random() * Math.PI * 2;
+            const off = k === sure ? 0 : (host.hullSize?.().half ?? 0) + BALL_HIT + 8 + Math.sqrt(Math.random()) * (40 + 200 * reach);
+            tx = bp.x + host.vel.x * flight + Math.cos(a) * off;
+            ty = bp.y + host.vel.y * flight + Math.sin(a) * off;
+          }
           const from = new THREE.Vector3(wx + (k - 1) * 3 * (h.big ? 1 : 0), h.big ? 3 : 1.4, wz + side * (h.big ? 4.5 : 2));
           const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 }));
           m.position.copy(from);
           this.scene.add(m);
-          this.balls.push({ from, tx, ty, t: -k * 0.25, m });
+          this.balls.push({ from, tx, ty, t: -k * BALL_GAP, m });
         }
         const rel = Math.atan2(s.x - bp.x, -(s.y - bp.y)) - host.heading();
         audio.sfx('cannon', { pan: Math.max(-1, Math.min(1, Math.sin(rel))), strength: Math.max(0.4, 1 - d / 900) });
