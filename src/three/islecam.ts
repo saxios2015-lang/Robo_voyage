@@ -40,10 +40,11 @@ export class IsleCamera {
 
   constructor(private camera: THREE.PerspectiveCamera) {}
 
-  /** A new island: its trees, rocks and huts from the map, and `props` for what the game has built on it. */
-  setIsland(isle: IslandData, props: THREE.Object3D[]): void {
+  /** A new island: its trees, rocks and huts from the map, and `props` and round `towers` for what the game has built on it. */
+  setIsland(isle: IslandData, props: THREE.Object3D[], towers: { x: number; z: number; r: number; height: number }[] = []): void {
     this.land = props.map((o) => boxOf(o));
     const post = (x: number, z: number, r: number, height: number) => this.land.push({ kind: 'post', x, z, r, top: islandHeight(isle, x, z) + height });
+    for (const t of towers) post(t.x, t.z, t.r, t.height);
     isle.map.forEach((row, r) =>
       [...row].forEach((ch, c) => {
         const x = (c + 0.5) * T;

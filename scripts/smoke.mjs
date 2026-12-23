@@ -516,6 +516,27 @@ try {
   check(returned === 'Return to Whalebone Cay/true/true/true/sea/2/false/sea/island/3/5/100/1/true/0/true/true/false/got/true/true/true/false', `the menu at sea returns you to the island you left, after asking (${returned})`);
   await quitter.close();
 
+  // Every island with a crossing ahead has a lighthouse, taller than the last one, and its keeper by the door.
+  const towers = await page.evaluate(() => {
+    const out = [];
+    let last = 0;
+    for (let id = 1; id <= 12; id++) {
+      game.goIsland(id);
+      const im = game.island;
+      const t = im.tower;
+      const height = t ? im.beacon.fire.position.y : 0;
+      const at = (spot) => {
+        im.heroPos.set(spot.x, spot.z);
+        return im.canStand(spot.x, spot.z) ? im.nearest('E')?.label : 'blocked';
+      };
+      const ok = t && height > last && at(t.door) === 'climb the lighthouse' && at(t.keeper) === 'talk to the lighthouse keeper' && !im.canStand(t.x, t.z);
+      if (!ok) out.push(id);
+      last = height;
+    }
+    return out.join();
+  });
+  check(towers === '', `every lighthouse is taller than the last and has its keeper (wrong on: ${towers || 'none'})`);
+
   // The island camera stays behind the hero, and walking back doesn't set him spinning.
   const chase = await page.evaluate(() => {
     game.goIsland(1);

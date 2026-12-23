@@ -358,46 +358,6 @@ export function masonryTexture(base = '#e4ddcc', key = 'masonry'): THREE.CanvasT
   return tex;
 }
 
-/** Overlapping roof tiles (or slates) in rows, each with a shadowed lower lip. */
-export function roofTileTexture(base = '#a8482c', key = 'tiles'): THREE.CanvasTexture {
-  const k = `${key}|${base}`;
-  const hit = texCache.get(k);
-  if (hit) return hit;
-  const tex = canvasTexture(256, 256, (ctx) => {
-    const r = seeded(base.charCodeAt(3) * 7 + 3);
-    ctx.fillStyle = '#2a1a12';
-    ctx.fillRect(0, 0, 256, 256);
-    const rows = 10;
-    const rh = 256 / rows;
-    for (let row = 0; row < rows; row++) {
-      const off = row % 2 ? 12 : 0;
-      for (let x = -off; x < 256; x += 24) {
-        const shade = (r() - 0.5) * 0.25;
-        const g = ctx.createLinearGradient(0, row * rh, 0, row * rh + rh);
-        g.addColorStop(0, base);
-        g.addColorStop(0.85, base);
-        g.addColorStop(1, 'rgba(20,10,5,1)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x + 1, row * rh, 22, rh + 2);
-        ctx.fillStyle = shade > 0 ? `rgba(255,230,200,${shade})` : `rgba(0,0,0,${-shade})`;
-        ctx.fillRect(x + 1, row * rh, 22, rh);
-      }
-    }
-    // Lichen and soot.
-    for (let i = 0; i < 30; i++) {
-      const x = r() * 256;
-      const y = r() * 256;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, 4 + r() * 16);
-      g.addColorStop(0, r() < 0.5 ? 'rgba(150,150,90,0.25)' : 'rgba(20,15,10,0.25)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 256, 256);
-    }
-  });
-  texCache.set(k, tex);
-  return tex;
-}
-
 /** Thatch: dense straw strands laid in courses, darker and weathered between them. */
 export function thatchTexture(key = 'thatch'): THREE.CanvasTexture {
   const hit = texCache.get(key);
