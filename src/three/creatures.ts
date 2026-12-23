@@ -25,8 +25,6 @@ export interface LifeHost {
   /** Fish in the hold right now. */
   hold(): number;
   lookout(): boolean;
-  /** Your ship carries guns. */
-  armed?(): boolean;
   /** Half the boat's length and beam, map px: a cannonball that lands on the hull hits. */
   hullSize?(): { half: number; beam: number };
   /** Knock a plank off (if not just hit), rock the boat, and say why. */
@@ -395,8 +393,6 @@ interface Sloop extends Raider {
   reload: number;
   warned: boolean;
   smoke: { s: THREE.Sprite; life: number }[];
-  /** She is letting you be, because you carry no guns (Pirate.sparesUnarmed). */
-  spares?: boolean;
   /** Shot from your guns she can still take, and seconds since she began to sink (-1 while afloat). */
   hp: number;
   sink: number;
@@ -696,7 +692,7 @@ export class SeaLife {
   marks(): LifeMarks {
     return {
       sharks: this.schools.flatMap((sc) => sc.sharks.map((s) => ({ x: s.x, y: s.y }))),
-      pirates: this.sloops.filter((s) => s.sink < 0).map((s) => ({ x: s.x, y: s.y, dir: s.vx >= 0 ? 1 : -1, range: s.spares ? 0 : s.h.range * RANGE_SCALE })),
+      pirates: this.sloops.filter((s) => s.sink < 0).map((s) => ({ x: s.x, y: s.y, dir: s.vx >= 0 ? 1 : -1, range: s.h.range * RANGE_SCALE })),
     };
   }
 
@@ -1055,9 +1051,7 @@ export class SeaLife {
       const chaseSpeed = Math.max(CHASE_CREEP, this.pace * (far ? CHASE_CATCHUP : CHASE_SHARE));
       // Pass too close and she comes about and follows you for the rest of the crossing.
       const near = Math.hypot(s.x - bp.x, s.y - bp.y);
-      // Some won't waste powder on a ship that can't fight back: she keeps to her beat.
-      s.spares = !!h.sparesUnarmed && host.armed?.() === false;
-      if (on && !s.spares && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START * (h.sight ?? 1)) {
+      if (on && s.chase === 0 && near < h.range * RANGE_SCALE * CHASE_START * (h.sight ?? 1)) {
         // One sighting brings the whole pack about.
         const pack = this.sloops.filter((o) => o.h === h && o.chase === 0);
         for (const o of pack) {
@@ -1147,13 +1141,11 @@ export class SeaLife {
       if (!s.warned && d < h.range * RANGE_SCALE + 300) {
         for (const o of this.sloops) if (o.h === h) o.warned = true;
         host.banner(
-          s.spares
-            ? 'A great pirate ship! She sees you carry no guns and lets you be. Keep out of her way.'
-            : h.big
-              ? 'A great pirate ship, guns run out! Three shots at a time. Keep moving!'
-              : host.lookout()
-                ? 'Lookout: pirate sloop! Keep out of cannon shot.'
-                : 'A pirate sloop! Slip past while it sails away from you.',
+          h.big
+            ? 'A great pirate ship, guns run out! Three shots at a time. Keep moving!'
+            : host.lookout()
+              ? 'Lookout: pirate sloop! Keep out of cannon shot.'
+              : 'A pirate sloop! Slip past while it sails away from you.',
           3000,
         );
       }
@@ -1168,7 +1160,6 @@ export class SeaLife {
         if (s.ram > 0) s.ram = -RAM_REST;
         host.hit(h.big ? 'Run down by the pirate ship!' : 'Run down by the pirate sloop!', 30, true);
       }
-      if (s.spares) continue;
       s.reload -= dt;
       const at = foe ?? bp;
       const dAt = foe ? Math.hypot(s.x - foe.x, s.y - foe.y) : d;
