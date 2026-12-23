@@ -3,7 +3,7 @@ import { STAT_NAME } from '../data/ships';
 import type { SaveData } from './save';
 
 // Crew are people: each hand has a morale from 0 to 100. Pay, food and an easy
-// crossing raise it; lost planks, capsizes and empty bellies wear it down. How much of
+// crossing raise it; lost planks and empty bellies wear it down. Sinking undoes the trip, mood and all. How much of
 // each a hand feels, and how low they go before they sulk, is their own temper (see
 // TEMPERS in data/crew.ts). A sulking hand won't pull their weight at sea. Nobody leaves over morale
 // (stefanos): the only way to lose a hand is not having the coin for their wages
@@ -55,6 +55,21 @@ export function buyDrink(save: SaveData, id: string): string | null {
 
 export function adjustAll(save: SaveData, by: number): void {
   for (const id of save.crew) adjustMorale(save, id, by);
+}
+
+/** Remember the crew's mood as a trip sets out. Changes `save` in place. */
+export function noteMood(save: SaveData): void {
+  save.setOut = { morale: { ...save.morale }, hits: save.crossingHits };
+}
+
+/**
+ * The trip is undone, by sinking or turning back: the crew feel as they did when it set out, and
+ * its lost planks don't count against you (stefanos). Moods from a save without a note stay as they are.
+ */
+export function resetMood(save: SaveData): void {
+  if (!save.setOut) return;
+  save.morale = { ...save.setOut.morale };
+  save.crossingHits = save.setOut.hits;
 }
 
 export function moodWord(save: SaveData, id: string): string {
