@@ -49,6 +49,8 @@ export interface Whirlpool {
   radius: number; // the rim of the foam; the pull reaches a little past it (see WHIRL_PULL)
   core: number; // capsize radius
   pull: number; // how strong it is overall; WHIRL_PULL says how that changes with distance
+  /** Past the rim the pull fades as it does round a whirlpool of this radius (default its own), so a big one need not reach far. */
+  reach?: number;
   /** A wandering whirlpool (leg 10 on): its eye swings east and west by `range` px, there and back every `period` s. */
   wander?: { range: number; period: number; phase?: number };
 }
@@ -73,7 +75,8 @@ const WHIRL_RIM = 109.3;
 
 /** A whirlpool's pull at this distance (px) from its eye, on the scale of WHIRL_PULL. */
 export function whirlPull(h: Whirlpool, distance: number): number {
-  const d = (distance / h.radius) * WHIRL_RIM;
+  const past = Math.max(0, distance - h.radius);
+  const d = (Math.min(distance, h.radius) / h.radius + past / (h.reach ?? h.radius)) * WHIRL_RIM;
   let [d0, p0] = WHIRL_PULL[0];
   if (d <= d0) return p0;
   for (const [d1, p1] of WHIRL_PULL) {
@@ -669,7 +672,11 @@ const PICKUPS_13: Pickup[] = [
 // Wandering whirlpools: their gusts blow toward the eye wherever it has got to, so each
 // gust zone is handed the whirlpool itself as its `toward`.
 // Leg 10's drift too (stefanos), less far and more slowly than the later ones.
-const WH10A: Whirlpool = { kind: 'whirlpool', x: 500, y: 22200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 64 } };
+// The first two are a pair of giants (stefanos), one on either side with a comfortable way between.
+// They swing together, so that way moves but never narrows, and their pull reaches less far past the
+// rim than the others' does, so the middle of it is quiet.
+const WH10A: Whirlpool = { kind: 'whirlpool', x: 255, y: 22200, radius: 500, core: 23, pull: 240, reach: 250, wander: { range: 55, period: 64 } };
+const WH10A2: Whirlpool = { kind: 'whirlpool', x: 1545, y: 22200, radius: 500, core: 23, pull: 240, reach: 250, wander: { range: 55, period: 64 } };
 const WH10B: Whirlpool = { kind: 'whirlpool', x: 1350, y: 20400, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 60, phase: Math.PI } };
 const WH10C: Whirlpool = { kind: 'whirlpool', x: 700, y: 18300, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 66, phase: 1 } };
 const WH10D: Whirlpool = { kind: 'whirlpool', x: 1250, y: 16200, radius: 400, core: 18, pull: 310, wander: { range: 300, period: 58, phase: Math.PI + 1 } };
@@ -1269,7 +1276,7 @@ export const LEGS: LegData[] = [
     islandId: 10,
     island: { x: 540, y: 160 },
     from: 'Antillia',
-    brief: 'North-east to Frisland, 6600 fathoms of cold sea: drifting whirlpools with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, a wild pod of dolphins, great whales under the water, and the great pirate ships.',
+    brief: 'North-east to Frisland, 6600 fathoms of cold sea: two giant whirlpools with a way between them, more that drift with the wind blowing into them, three monstrous rogue waves, a hailstorm among glaciers, a wild pod of dolphins, great whales under the water, and the great pirate ships.',
     cold: true,
     // Only the three set-piece rogues (stefanos): the random swells never come as rogues here.
     waves: { height: 3.4, damage: 2, bigShare: 0.78, rogueShare: 0, setShare: 0.35, setSize: [2, 3] },
@@ -1280,9 +1287,9 @@ export const LEGS: LegData[] = [
       // Rocks round Frisland; the way in is from the south.
       { kind: 'rocks', rocks: [{ x: 1451, y: 417, r: 15 }, { x: 1409, y: 538, r: 18 }, { x: 1335, y: 645, r: 14 }, { x: 1232, y: 733, r: 20 }, { x: 1108, y: 794, r: 18 }, { x: 692, y: 794, r: 18 }, { x: 568, y: 733, r: 17 }, { x: 465, y: 645, r: 15 }, { x: 391, y: 538, r: 16 }, { x: 349, y: 417, r: 14 }] },
       // More rocks, and bigger, the whole way (stefanos).
-      { kind: 'rocks', rocks: [...scatter(201, 22600, 23600, 18, 16, 34), ...scatter(202, 19000, 20000, 18, 16, 34), ...scatter(203, 16800, 17000, 6, 16, 34), ...scatter(204, 13800, 14600, 18, 16, 34), ...scatter(205, 10400, 11400, 18, 16, 34), ...scatter(206, 6000, 7000, 18, 16, 34), ...scatter(207, 1900, 2800, 16, 16, 34)] },
+      { kind: 'rocks', rocks: [...scatter(201, 23200, 23700, 12, 16, 34), ...scatter(202, 19000, 20000, 18, 16, 34), ...scatter(203, 16800, 17000, 6, 16, 34), ...scatter(204, 13800, 14600, 18, 16, 34), ...scatter(205, 10400, 11400, 18, 16, 34), ...scatter(206, 6000, 7000, 18, 16, 34), ...scatter(207, 1900, 2800, 16, 16, 34)] },
       // Huge rocks, bigger than leg 9's.
-      { kind: 'rocks', rocks: [{ x: 250, y: 23000, r: 120 }, { x: 1500, y: 21300, r: 140 }, { x: 300, y: 19300, r: 130 }, { x: 1550, y: 14300, r: 150 }, { x: 300, y: 11000, r: 125 }, { x: 1500, y: 6300, r: 140 }, { x: 250, y: 2300, r: 120 }, { x: 1550, y: 1900, r: 110 }] },
+      { kind: 'rocks', rocks: [{ x: 250, y: 23350, r: 120 }, { x: 1550, y: 23400, r: 140 }, { x: 300, y: 19300, r: 130 }, { x: 1550, y: 14300, r: 150 }, { x: 300, y: 11000, r: 125 }, { x: 1500, y: 6300, r: 140 }, { x: 250, y: 2300, r: 120 }, { x: 1550, y: 1900, r: 110 }] },
       // 1. Out of the calm: a cold current setting west.
       { kind: 'current', y: 23500, height: 260, dx: -1, dy: 0.1, strength: 44, bend: { amp: 200, len: 1700, phase: 0.3 } },
       // A long head current (stefanos: "a decent stretch of current"): 1600 px of sea running
@@ -1292,8 +1299,11 @@ export const LEGS: LegData[] = [
       { kind: 'whalepod', y: 14300, x0: 250, x1: 1550, speed: 22, drift: 220, count: 5 },
       // Whirlpools, bigger and stronger again (stefanos): 400 px across the pull, each drifting east and west with the wind blowing into it.
       // A carrack rows free from just outside the rim, or with a burst from 0.65 of the way out; a great ship from 0.75, or with a burst from 0.2.
+      // The pair first, with only a light wind: a full gust would throw a Hulk out of the way between them.
       WH10A,
-      { kind: 'gust', y0: 21600, y1: 22800, every: [2.2, 3.6], strength: 105, toward: WH10A },
+      WH10A2,
+      { kind: 'gust', y0: 22201, y1: 22800, every: [2.2, 3.6], strength: 50, toward: WH10A },
+      { kind: 'gust', y0: 21600, y1: 22200, every: [2.2, 3.6], strength: 50, toward: WH10A2 },
       WH10B,
       { kind: 'gust', y0: 19800, y1: 21000, every: [2.2, 3.6], strength: 105, toward: WH10B },
       WH10C,
