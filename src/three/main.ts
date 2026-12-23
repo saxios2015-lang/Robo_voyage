@@ -12,7 +12,7 @@ import { Fishing } from './fishing';
 import { audio } from './audio';
 import { IslandMode } from './island';
 import { shipByGrade, shortHanded } from '../data/ships';
-import { adjustAll, isSulking, sulkText } from '../systems/crewlife';
+import { adjustAll, isSulking, noteMood, resetMood, sulkText } from '../systems/crewlife';
 import { crewById } from '../data/crew';
 import { Person, crewLook } from './people';
 import { journalOpen, openJournal } from './journal';
@@ -779,6 +779,11 @@ class Game {
   /** `at`: carrying on from a save made at sea. */
   private startSailing(at?: SeaSpot): void {
     this.fitOut();
+    // Carrying on from a save at sea is still the same trip, whichever kind it was.
+    if (!this.save.sea) {
+      noteMood(this.save);
+      writeSave(this.save);
+    }
     this.overlay?.remove();
     this.overlay = null;
     this.hud.setVisible(true);
@@ -2037,13 +2042,18 @@ class Game {
     delete this.save.hull; // You set out again with a full hull, even if the page is closed now.
     this.save.capsizes += 1;
     this.save.hold = [];
-    adjustAll(this.save, -15);
+    resetMood(this.save);
     writeSave(this.save);
     this.hud.showBanner(reason, 1800);
     audio.sfx('capsize');
     this.shake = 1;
     this.capsizeT = 0.001;
-    window.setTimeout(() => this.resetToStart(true), 2400);
+    window.setTimeout(() => {
+      // Everyone is back aboard, and whoever the trip had soured is working again.
+      this.clearOverboard();
+      this.fitOut();
+      this.resetToStart(true);
+    }, 2400);
     window.setTimeout(() => (this.state = 'sailing'), 2400);
   }
 
@@ -2297,7 +2307,8 @@ class Game {
 
   /**
    * Give up the trip and go back to the island it started from (stefanos). Not a landing:
-   * no wages, and provisions keep. It costs the catch, as sinking does, and a prize not yet
+   * no wages, provisions keep, and the crew's mood goes back to what it was when you set out, as
+   * after sinking. It costs the catch too, and a prize not yet
    * handed over goes back to its islet, so it's no quick way home with either.
    */
   private turnBack(): { island: string; question: string; go: () => void } | undefined {
@@ -2316,6 +2327,7 @@ class Game {
         if (this.mode !== 'sea' || this.state !== 'sailing') return;
         this.save = loadSave() ?? this.save;
         this.save.hold = [];
+        resetMood(this.save);
         if (prize) delete this.save.trips![prize.id];
         writeSave(this.save);
         const swimmer = this.overboard?.name;

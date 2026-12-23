@@ -286,6 +286,46 @@ try {
   check(treated === '4/37/50/false/50.5/2/true/2/false/i7-sailing-1/0', `one hand can be bought a drink ashore, and letting one go asks first (${treated})`);
   await sulky.close();
 
+  // A trip undone, by sinking or turning back, leaves the crew as they were when it set out, even across a save at sea.
+  const moody = await start({ islandReached: 8, coin: 500, shipGrade: 6, crew: ['i7-sailing-1', 'i7-sailing-2', 'diarmuid'], morale: { 'i7-sailing-1': 60, diarmuid: 29 } });
+  const moods = await moody.evaluate(async (key) => {
+    const saved = () => JSON.parse(localStorage.getItem(key));
+    const mood = () => [saved().morale.diarmuid, saved().morale['i7-sailing-1'], saved().crossingHits].join();
+    const hit = (n) => {
+      game.invulnerable = 0;
+      game.damage(n);
+    };
+    const out = [];
+    game.isleMode.hooks.sail(9);
+    hit(1);
+    out.push(mood() !== '29,60,0');
+    game.saveAtSea();
+    game.toTitle();
+    game.resumeAtSea(saved().sea);
+    // Sour enough to sulk, then someone goes over the side, which refits the ship without the helmsman.
+    hit(1);
+    game.throwOverboard(0, 1);
+    out.push(game.outfit.helm);
+    hit(game.hull);
+    out.push(mood());
+    await wait(2700);
+    out.push(game.state, game.outfit.helm, game.outfit.key.split(',').length === saved().crew.length);
+    hit(1);
+    out.push(mood() !== '29,60,0');
+    game.turnBack().go();
+    out.push(game.mode, mood());
+    game.isleMode.hooks.fishOut(8);
+    hit(1);
+    game.saveAtSea();
+    game.toTitle();
+    game.resumeAtSea(saved().sea);
+    hit(game.hull);
+    out.push(mood());
+    return out.join('/');
+  }, KEY);
+  check(moods === 'true/false/29,60,0/sailing/true/true/true/island/29,60,0/29,60,0', `sinking or turning back puts the crew's mood back to when you set out (${moods})`);
+  await moody.close();
+
   const page = await start({ islandReached: 10, coin: 500, hold: ['crab'], shipGrade: 1 });
   // Counted from the leg data, so new islands are covered without touching this test.
   const legs = readFileSync(new URL('../src/data/legs.ts', import.meta.url), 'utf8').match(/^ {4}id: \d+,/gm).length;

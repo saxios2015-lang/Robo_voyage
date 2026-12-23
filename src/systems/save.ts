@@ -72,6 +72,8 @@ export interface SaveData {
   provisioned: boolean;
   /** Planks lost on the crossing under way: a rough one sours the crew. */
   crossingHits: number;
+  /** The crew's mood and planks lost when this trip set out: sinking puts them back (see resetMood). */
+  setOut?: { morale: Record<string, number>; hits: number };
   stats: { clams: number; fish: number; coinEarned: number };
   /** The captain's log: catches, close calls and other deeds (see systems/journal.ts). */
   journal: Journal;
