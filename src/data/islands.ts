@@ -20,7 +20,7 @@ export interface Npc {
   id: string;
   col: number;
   row: number;
-  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant' | 'tackle' | 'beggar' | 'hermit' | 'wench' | 'keeper';
+  kind: 'fisher' | 'shipwright' | 'barkeep' | 'merchant' | 'tackle' | 'beggar' | 'hermit' | 'wench' | 'keeper' | 'wife';
   lines: string[];
   /** A personal name, for people the game places itself (the tavern's serving women). */
   name?: string;

@@ -17,7 +17,8 @@ import { Fishing, fishIcon } from './fishing';
 import { HERO_LOOK, Person, crewLook, type Look, type Pose } from './people';
 import { DOG_NAME, Dog } from './dog';
 import { buildLighthouse, footing, lighthouseSize, type Lighthouse } from './lighthouse';
-import { grainTexture, inked, toon } from './toon';
+import { WIFE_LINES } from '../data/keeper';
+import { grainTexture, inked, masonryTexture, roofTileTexture, toon, woodTexture } from './toon';
 import { controlsPanel, hideIdleControls } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { quality } from './quality';
@@ -63,6 +64,8 @@ function portrait(c: CrewData): string {
   const { skin, hair, shirt } = c.look;
   return `<svg width="38" height="38" viewBox="0 0 38 38" style="display:block;border-radius:50%;background:#2c3b49"><path d="M4 38c1-9 7-12 15-12s14 3 15 12z" fill="${shirt}"/><rect x="15" y="21" width="8" height="8" rx="3" fill="${skin}"/><ellipse cx="19" cy="17" rx="7.5" ry="8.5" fill="${skin}"/><path d="M11 18c-1-8 3-12 8-12s9 4 8 12c-1-4-3-6-5-6.5-3 1-7 1-8.5 0.5-1.5 1-2 3-2.5 6z" fill="${hair}"/><circle cx="16.2" cy="18" r="1" fill="#1a1410"/><circle cx="21.8" cy="18" r="1" fill="#1a1410"/></svg>`;
 }
+/** The keeper's house on the ground, plinth and all (metres). */
+const HOUSE = { w: 8.4, d: 5 };
 const WALK_SPEED = 5.5;
 const DIG_TIME = 2;
 const SHIFT_SECONDS = 60;
@@ -79,11 +82,13 @@ const LOOKS: Record<Npc['kind'], Look> = {
   hermit: { shirt: '#5a5040', trousers: '#3e3628', hair: 0xe8e4da, beard: true, hairStyle: 'long', skin: 0xc89870, barefoot: true },
   // The serving women at the tavern, in bright kirtles (looks vary per woman, see wenchLook()).
   wench: { shirt: '#e09a6a', hair: 0x5a3a22, body: 'female', hairStyle: 'long', skin: 0xe8b890 },
+  // The lighthouse keeper's wife: grey hair in a bun and a sea-green kirtle.
+  wife: { shirt: '#5f8f86', hair: 0xb8b2a8, body: 'female', hairStyle: 'buns', skin: 0xe4b894 },
   // The lighthouse keeper: an oilskin coat, a sou'wester's straw-yellow brim and a white sea beard.
   keeper: { shirt: '#24405c', trousers: '#2b2a2c', hair: 0xe4e0d6, beard: true, hat: 'straw', hatColour: 0xd8a52a, skin: 0xd8a27c },
 };
 /** How each islander stands about. */
-const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk', hermit: 'idle', wench: 'talk', keeper: 'arms' };
+const RESTS: Record<Npc['kind'], Pose> = { fisher: 'idle', shipwright: 'arms', barkeep: 'talk', merchant: 'idle', tackle: 'arms', beggar: 'talk', hermit: 'idle', wench: 'talk', keeper: 'arms', wife: 'talk' };
 
 interface Interactable {
   x: number;
@@ -174,6 +179,10 @@ export class IslandMode {
   /** The lighthouse: its middle, how near you can get to it, which way its door faces and the ground before it. */
   private tower: { x: number; z: number; r: number; tile: [number, number]; way: number; door: Spot; keeper: Spot } | null = null;
   private beacon: Lighthouse | null = null;
+  /** The middle of the keeper's house. */
+  private house: Spot | null = null;
+  /** Which of her lines the keeper's wife says next. */
+  private wifeLine = 0;
   private wrestledToday = false;
   private compliment = -1;
   private rumour = 0;
@@ -446,7 +455,9 @@ export class IslandMode {
     const extras = [...this.tackleShop(isle), ...this.ricky(isle)];
     extras.push(...this.hermit(isle, [...isle.npcs, ...extras]));
     extras.push(...this.wenches(isle, [...isle.npcs, ...extras]));
+    this.house = null;
     extras.push(...this.keeper(isle));
+    extras.push(...this.wife(isle, [...isle.npcs, ...extras]));
     for (const npc of [...isle.npcs, ...extras]) {
       const p = new Person(npc.kind === 'wench' ? this.wenchLook(npc) : LOOKS[npc.kind]);
       p.setRest(RESTS[npc.kind]);
@@ -458,6 +469,7 @@ export class IslandMode {
       this.npcs.push({ npc, person: p });
       this.addProp(p.root);
       if (npc.kind === 'hermit') build(this.hut(npc));
+      if (npc.kind === 'wife') build(this.mansion(npc));
     }
     // Townsfolk who wander the paths and pass the time of day.
     this.folk = [];
@@ -681,13 +693,133 @@ export class IslandMode {
   }
 
   /**
-   * The lighthouse keeper (stefanos; he used to be a governor with a mansion): he stands
+   * The lighthouse keeper (stefanos; he used to be a governor): he stands
    * by the door of his tower and has one mission for you (data/excursions.ts).
    */
   private keeper(isle: IslandData): Npc[] {
     if (!this.tower) return [];
     const { x, z } = this.tower.keeper;
     return [{ id: `keeper${isle.id}`, col: x / T - 0.5, row: z / T - 0.5, kind: 'keeper', lines: ['Lighthouse keeper: Climb up and look, if you like. You can see your whole crossing from the top.'] }];
+  }
+
+  /**
+   * The keeper's wife (stefanos) stands at the door of their house, the old governor's
+   * mansion, as near to the lighthouse as there is room for it.
+   */
+  private wife(isle: IslandData, taken: Npc[]): Npc[] {
+    if (!this.tower) return [];
+    const [tc, tr] = this.tower.tile;
+    let best: [number, number] | null = null;
+    let bestD = Infinity;
+    for (let r = 2; r < isle.map.length - 2; r++) {
+      for (let c = 2; c < isle.map[r].length - 2; c++) {
+        if (!this.freeTile(isle, taken, c, r, 3)) continue;
+        // Room for the house behind her (north), clear of the tavern walls.
+        if (![[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]].every(([dc, dr]) => isWalkable(isle.map[r + dr]?.[c + dc]) && isle.map[r + dr]?.[c + dc] !== '=')) continue;
+        if (Math.abs(tc - c) < 4 && Math.abs(tr - r) < 4) continue;
+        // As near as may be, but level: on a slope one end hangs in the air.
+        const { x, z } = this.tileCentre(c, r - 1);
+        const corners = [-1, 1].flatMap((i) => [-1, 1].map((j) => this.groundY(x + (i * HOUSE.w) / 2, z - 1 + (j * HOUSE.d) / 2)));
+        const slope = Math.max(...corners) - Math.min(...corners);
+        const d = Math.hypot(c - tc, r - tr) + Math.max(0, slope - 0.5) * 12;
+        if (d < bestD) {
+          bestD = d;
+          best = [c, r];
+        }
+      }
+    }
+    if (!best) return [];
+    return [{ id: `wife${isle.id}`, col: best[0], row: best[1], kind: 'wife', lines: WIFE_LINES }];
+  }
+
+  /** The keeper's house: whitewashed stone, two storeys, a red-tiled roof and a banner. */
+  private mansion(n: Npc): THREE.Group {
+    const g = new THREE.Group();
+    const { x, z } = this.tileCentre(n.col, n.row - 1);
+    const north = this.isle.climate === 'north';
+    const ashlar = masonryTexture(north ? '#9a958a' : '#ddd3bd', north ? 'mansion-grey' : 'mansion-white').clone();
+    ashlar.repeat.set(2, 1.3);
+    ashlar.needsUpdate = true;
+    const stone = new THREE.MeshStandardMaterial({ map: ashlar, bumpMap: ashlar, bumpScale: 2.5, roughness: 0.92 });
+    const dressed = new THREE.MeshStandardMaterial({ color: north ? 0x77726a : 0xb8ad96, map: masonryTexture(north ? '#9a958a' : '#ddd3bd', 'quoin'), roughness: 0.9 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, map: woodTexture('#4a2e1a', 5, 'mansion-door'), roughness: 0.8 });
+    const body = inked(new THREE.BoxGeometry(8, 5.2, 4.6), stone);
+    body.position.y = 2.6;
+    g.add(body);
+    // A darker plinth and corner quoins, so the house sits on the ground and has edges.
+    const plinth = inked(new THREE.BoxGeometry(8.3, 0.6, 4.9), dressed);
+    plinth.position.y = 0.3;
+    g.add(plinth);
+    for (const qx of [-4.02, 4.02]) {
+      for (const qz of [-2.32, 2.32]) {
+        const q = inked(new THREE.BoxGeometry(0.4, 5.2, 0.4), dressed);
+        q.position.set(qx, 2.6, qz);
+        g.add(q);
+      }
+    }
+    // A string course between the floors and a cornice under the eaves.
+    for (const [cy, ch] of [[2.75, 0.18], [5.15, 0.3]] as const) {
+      const band = inked(new THREE.BoxGeometry(8.4, ch, 5.0), dressed);
+      band.position.y = cy;
+      g.add(band);
+    }
+    // A hipped roof (a squashed four-sided pyramid), red tile or dark slate.
+    const tiles = roofTileTexture(north ? '#4a4e56' : '#a8482c', north ? 'slate' : 'tiles').clone();
+    tiles.repeat.set(3, 2);
+    tiles.needsUpdate = true;
+    const roof = inked(new THREE.ConeGeometry(5.6, 2.4, 4), new THREE.MeshStandardMaterial({ map: tiles, bumpMap: tiles, bumpScale: 2, roughness: 0.8 }));
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.05, 1, 0.62);
+    roof.position.y = 5.2 + 1.2;
+    g.add(roof);
+    // Door, steps and windows on the front (south, toward his wife).
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.1), wood);
+    door.position.set(0, 1.05, 2.31);
+    g.add(door);
+    const step = inked(new THREE.BoxGeometry(2.2, 0.3, 0.8), stone);
+    step.position.set(0, 0.15, 2.6);
+    g.add(step);
+    // Leaded glass that reflects the sky, in a stone surround with a mullion and shutters.
+    const glass = new THREE.MeshStandardMaterial({ color: 0x1c242c, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.6 });
+    const shutter = new THREE.MeshStandardMaterial({ color: [0x3f5a46, 0x4a5a78, 0x7a4430, 0x4a5a3a][this.isle.id % 4], map: woodTexture('#9a9a9a', 4, 'shutter'), roughness: 0.75 });
+    for (const [wx, wy] of [[-2.6, 1.6], [2.6, 1.6], [-2.6, 3.8], [0, 3.8], [2.6, 3.8]]) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), glass);
+      // Just proud of the stone surround, or the surround hides it.
+      w.position.set(wx, wy, 2.35);
+      g.add(w);
+      const frame = inked(new THREE.BoxGeometry(1.15, 1.35, 0.1), dressed);
+      frame.position.set(wx, wy, 2.29);
+      g.add(frame);
+      const mull = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.1, 0.06), dressed);
+      mull.position.set(wx, wy, 2.33);
+      g.add(mull);
+      const tran = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.06), dressed);
+      tran.position.set(wx, wy + 0.15, 2.33);
+      g.add(tran);
+      for (const sd of [-1, 1]) {
+        const sh = inked(new THREE.BoxGeometry(0.48, 1.15, 0.06), shutter);
+        sh.position.set(wx + sd * 0.82, wy, 2.36);
+        g.add(sh);
+      }
+      const sill = inked(new THREE.BoxGeometry(1.25, 0.14, 0.3), dressed);
+      sill.position.set(wx, wy - 0.66, 2.4);
+      g.add(sill);
+    }
+    // A chimney stack.
+    const chim = inked(new THREE.BoxGeometry(0.8, 2.2, 0.8), stone);
+    chim.position.set(2.6, 6.4, -0.6);
+    g.add(chim);
+    // A flagpole on the roof with the island's banner.
+    const pole = inked(new THREE.CylinderGeometry(0.06, 0.06, 3, 6), wood);
+    pole.position.set(0, 7.4 + 1.5, 0);
+    g.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), toon([0xb02a2a, 0x2a4ab0, 0xd8b030, 0x2a8a4a][this.isle.id % 4], { roughness: 0.9, side: THREE.DoubleSide }));
+    flag.position.set(0.8, 7.4 + 2.5, 0);
+    g.add(flag);
+    g.traverse((o) => (o.castShadow = true));
+    g.position.set(x, this.groundY(x, z), z - 1);
+    this.house = { x, z: z - 1 };
+    return g;
   }
 
   /** The keeper's mission: go, then hand over what you brought back for a bounty of twice your purse. */
@@ -870,6 +1002,7 @@ export class IslandMode {
   private canStand(x: number, z: number): boolean {
     const r = 0.35;
     if (this.tower && Math.hypot(x - this.tower.x, z - this.tower.z) < this.tower.r + r) return false;
+    if (this.house && Math.abs(x - this.house.x) < HOUSE.w / 2 + r && Math.abs(z - this.house.z) < HOUSE.d / 2 + r) return false;
     const pts = [
       [x - r, z - r],
       [x + r, z - r],
@@ -1022,7 +1155,7 @@ export class IslandMode {
     if (this.shift) return list;
     for (const { npc } of this.npcs) {
       const { x, z } = this.tileCentre(npc.col, npc.row);
-      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : npc.kind === 'beggar' ? 'talk to Ricky' : npc.kind === 'hermit' ? 'visit the hermit' : npc.kind === 'wench' ? `talk to ${npc.name}` : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind === 'keeper' ? 'lighthouse keeper' : npc.kind}`, act: () => this.talk(npc) });
+      list.push({ x, z, key: 'E', label: npc.kind === 'tackle' ? 'tackle & bait shop' : npc.kind === 'beggar' ? 'talk to Ricky' : npc.kind === 'hermit' ? 'visit the hermit' : npc.kind === 'wench' ? `talk to ${npc.name}` : `talk to the ${npc.kind === 'merchant' ? 'fishmonger' : npc.kind === 'keeper' ? 'lighthouse keeper' : npc.kind === 'wife' ? "keeper's wife" : npc.kind}`, act: () => this.talk(npc) });
     }
     for (const f of this.folk) {
       list.push({ x: f.x, z: f.z, key: 'E', label: 'talk', act: () => {
@@ -1244,6 +1377,7 @@ export class IslandMode {
     if (npc.kind === 'hermit') return this.openHermit();
     if (npc.kind === 'wench') return this.openWench(npc);
     if (npc.kind === 'keeper') return this.openKeeper(npc);
+    if (npc.kind === 'wife') return this.say.say(`“${npc.lines[this.wifeLine++ % npc.lines.length]}”`, 4200);
     this.say.say(npc.lines[0]);
   }
 
