@@ -43,6 +43,7 @@ import { checkPlayer, installPlayer, playerOpen, playerReady, playerRow } from '
 import { Menu } from './ui';
 import { post } from './post';
 import type { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { SeaTown } from './settlement';
 import { HORIZON, SeaState, Water, ZENITH, waveHeight, type BandSpec, type Swell, type WhirlSpec } from './water';
 import { ISLE_TILE, S, adrift, cliffWall, gorgeWalls, cloudLayer, clouds, flotsam, giantClam, island, islet, rock, shipwreck, sky, spikes, wedgedChest } from './world';
 
@@ -177,6 +178,8 @@ class Game {
   private leg!: LegData;
   private isle!: IslandData;
   private islandGroup: THREE.Group | null = null;
+  /** Its lighthouse and other buildings, as seen from the boat. */
+  private seaTown: SeaTown | null = null;
   private legObjects: THREE.Object3D[] = [];
   /** Squid patches on this leg; `rest` is seconds until a squid can grab again. */
   private squids: { h: Squid; patch: THREE.Mesh; rest: number }[] = [];
@@ -590,6 +593,8 @@ class Game {
     this.setWeather(leg.weather ?? 'clear', leg.cold ?? false);
     this.islandGroup = island(isle);
     this.islandGroup.position.set(leg.island.x * S, 0, leg.island.y * S);
+    this.seaTown = new SeaTown(isle);
+    this.islandGroup.add(this.seaTown.root);
     add(this.islandGroup);
     this.resetToStart(false);
   }
@@ -1290,6 +1295,7 @@ class Game {
         this.elapsed,
       );
     }
+    this.seaTown?.update(this.elapsed, this.camera.position, (this.scene.fog as THREE.Fog).far, this.fogAmt);
     this.skyDome.position.copy(this.camera.position);
     // Night falls over whatever the weather is doing; a lantern hangs over the boat.
     const lamp = this.boat.lampAt();

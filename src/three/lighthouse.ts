@@ -60,7 +60,7 @@ export function buildLighthouse(isle: IslandData): Lighthouse {
   // The door, in a stone surround proud of the leaning wall, with a step before it.
   add(inked(new THREE.BoxGeometry(2.3, 3.3, 0.9), dressed), 0, 1.65, foot - 0.1);
   // Its planks run up and down.
-  add(new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5), wood), 0, 1.5, foot + 0.36).rotation.z = Math.PI / 2;
+  add(new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5), wood), 0, 1.5, foot + 0.4).rotation.z = Math.PI / 2;
   add(inked(new THREE.BoxGeometry(2.6, 0.3, 0.9), dressed), 0, 0.12, foot + 0.6);
 
   // Lit windows winding up the stair.
@@ -71,7 +71,7 @@ export function buildLighthouse(isle: IslandData): Lighthouse {
     const w = new THREE.Group();
     w.add(inked(new THREE.BoxGeometry(1.1, 1.7, 0.4), dressed));
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.15), pane);
-    glass.position.z = 0.22;
+    glass.position.z = 0.24;
     w.add(glass);
     const a = (i - 1) * 1.1;
     w.rotation.y = a;
