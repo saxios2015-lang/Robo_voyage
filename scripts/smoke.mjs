@@ -540,13 +540,28 @@ try {
         im.heroPos.set(spot.x, spot.z);
         return im.canStand(spot.x, spot.z) ? im.nearest('E')?.label : 'blocked';
       };
-      const ok = t && height > last && at(t.door) === 'climb the lighthouse' && at(t.keeper) === 'talk to the lighthouse keeper' && !im.canStand(t.x, t.z) && im.house && !im.canStand(im.house.x, im.house.z) && im.npcs.some((n) => n.npc.kind === 'wife');
+      const ok = t && height > last && at(t.door) === 'climb the lighthouse' && at(t.keeper) === 'talk to the lighthouse keeper' && !im.canStand(t.x, t.z) && im.town.house && !im.canStand(im.town.house.x, im.town.house.z) && im.npcs.some((n) => n.npc.kind === 'wife');
       if (!ok) out.push(id);
       last = height;
     }
     return out.join();
   });
   check(towers === '', `every lighthouse is taller than the last and has its keeper, his house and his wife (wrong on: ${towers || 'none'})`);
+
+  // The lighthouse and the other buildings show from the boat, where they stand ashore, and not in thick fog.
+  const seen = await page.evaluate(() => {
+    game.goIsland(6);
+    const at = game.island.tower;
+    game.isleMode.hooks.fishOut(6);
+    game.frame();
+    const st = game.seaTown;
+    const near = st.town.visible && st.glow.visible && st.town.children.length > 5;
+    const same = Math.hypot(st.glow.position.x - at.x, st.glow.position.z - at.z) < 0.1;
+    // Half a kilometre out, in a bank you can see 55 m through.
+    st.update(0, { x: game.camera.position.x, z: game.camera.position.z + 500 }, 55, 1);
+    return [near, same, !st.town.visible && !st.glow.visible].join('/');
+  });
+  check(seen === 'true/true/true', `the lighthouse and buildings show from the sea (${seen})`);
 
   // The island camera stays behind the hero, and walking back doesn't set him spinning.
   const chase = await page.evaluate(() => {
