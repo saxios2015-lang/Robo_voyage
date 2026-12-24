@@ -4,7 +4,7 @@ import { ISLANDS, type IslandData } from '../data/islands';
 import { installCloud } from '../systems/cloud';
 import { clearSave, earn, freshSave, loadSave, throwBackCheapest, writeSave, type SaveData, type SeaSpot } from '../systems/save';
 import { BoatModel, type Side } from './boat';
-import { Hud, screen } from './hud';
+import { hideIdleControls, Hud, screen } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { quality } from './quality';
 import { countFrame, fpsButton, installFps } from './fps';
@@ -1248,6 +1248,7 @@ class Game {
       const total = qt ? qt.total : Math.hypot(this.leg.start.x - target.x, this.leg.start.y - target.y);
       const left = qt ? qt.left : Math.hypot(this.pos.x - target.x, this.pos.y - target.y);
       const bearing = Math.atan2(target.x - this.pos.x, -(target.y - this.pos.y));
+      hideIdleControls(this.hud.root, this.save);
       this.hud.setKnots(this.knots());
       this.hud.update({
         stamina: this.stamina,
@@ -2497,8 +2498,8 @@ class Game {
     this.tickPatchButton();
     this.tickTrip();
     this.enc.tick(dt, this.elapsed, this.sea, this.encHost, 1 - daylight().day, this.fogAmt);
-    // A HARPOON button on touch screens while a serpent is up.
-    const want = isTouch && this.enc.serpentUp() && this.state === 'sailing';
+    // A HARPOON button on touch screens while a serpent is up, if you have one.
+    const want = isTouch && this.save.gear.includes('harpoon') && this.enc.serpentUp() && this.state === 'sailing';
     if (want && !this.harpoonBtn) {
       this.harpoonBtn = keyButton('KeyH', 'HAR-<br/>POON', 'harpb');
       document.getElementById('hud')?.append(this.harpoonBtn);

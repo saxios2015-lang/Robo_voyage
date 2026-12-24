@@ -1,3 +1,5 @@
+import { shipByGrade } from '../data/ships';
+import type { SaveData } from '../systems/save';
 import { Chart } from './chart';
 import { installMobile, isTouch, keyButton } from './mobile';
 // HTML overlay for the 3D game: labelled bars, hull planks, coin, compass,
@@ -73,6 +75,7 @@ export function controlsPanel(rows: [string, string, string][]): string {
       .controls { position: absolute; left: 14px; width: 200px; box-sizing: border-box; background: rgba(12,20,30,0.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; padding: 8px 12px; color: #f3f1ea; font: 500 12px "Segoe UI", "Helvetica Neue", Arial, sans-serif; pointer-events: none; }
       .controls .h { font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; opacity: 0.7; margin-bottom: 5px; }
       .controls .r { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+      .controls .r.idle { display: none; }
       .controls .k { display: flex; gap: 3px; min-width: 62px; }
       .controls kbd { display: inline-block; min-width: 18px; padding: 1px 5px; text-align: center; border-radius: 4px; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-bottom-width: 2px; font: 700 11px "Segoe UI", Arial, sans-serif; color: #fff; }
       /* A laptop-height window: wider and tighter, so the last keys aren't cut off at the bottom. */
@@ -85,9 +88,33 @@ export function controlsPanel(rows: [string, string, string][]): string {
     document.head.append(st);
   }
   const body = rows
-    .map(([k, alt, what]) => `<div class="r"><span class="k"><kbd>${k}</kbd>${alt ? `<kbd>${alt}</kbd>` : ''}</span><span>${what}</span></div>`)
+    .map(([k, alt, what]) => `<div class="r" data-key="Key${k}"><span class="k"><kbd>${k}</kbd>${alt ? `<kbd>${alt}</kbd>` : ''}</span><span>${what}</span></div>`)
     .join('');
   return `<div class="controls"><div class="h">Controls</div>${body}</div>`;
+}
+
+/** Keys that would do nothing for you now: no fish to throw back, no crew to look after, no such gear. */
+function idleKeys(save: SaveData): string[] {
+  const has = {
+    KeyX: save.hold.length > 0,
+    KeyF: save.gear.includes('hammer'),
+    KeyH: save.gear.includes('harpoon'),
+    KeyS: save.crew.length > 0,
+    // The crew page is also where a bigger boat tells you what hands she needs.
+    KeyC: shipByGrade(save.shipGrade).seats > 1 || save.crew.length > 0 || !!save.waiting?.length || !!save.escorts?.length,
+    KeyT: (save.treats ?? 3) > 0,
+    KeyB: (save.owned?.length ?? 0) > 1,
+  };
+  return Object.entries(has).filter(([, use]) => !use).map(([key]) => key);
+}
+
+/** Hide the controls you can't use yet, in the list of keys and among the touch buttons (stefanos). Cheap to call every frame. */
+export function hideIdleControls(root: HTMLElement, save: SaveData): void {
+  const idle = idleKeys(save);
+  const now = idle.join();
+  if (root.dataset.idle === now) return;
+  root.dataset.idle = now;
+  for (const e of root.querySelectorAll<HTMLElement>('[data-key]')) e.classList.toggle('idle', idle.includes(e.dataset.key!));
 }
 
 const HINT = isTouch
@@ -208,6 +235,8 @@ export class Hud {
     this.root.classList.toggle('armed', !!guns);
     this.hint.innerHTML = ship ? SHIP_HINT : HINT;
     this.root.querySelector('.controls')!.outerHTML = controlsPanel(ship ? shipKeys(!!guns) : boatKeys(sail));
+    // A new list: hideIdleControls has to go over it again.
+    delete this.root.dataset.idle;
     this.oarLeft.innerHTML = ship ? '&#9664; WHEEL<br/>tap: oars' : 'LEFT<br/>OAR';
     this.oarRight.innerHTML = ship ? 'WHEEL &#9654;<br/>tap: oars' : 'RIGHT<br/>OAR';
   }

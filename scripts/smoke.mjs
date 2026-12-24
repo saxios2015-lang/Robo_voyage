@@ -42,6 +42,17 @@ try {
   await first.click('.go');
   await first.waitForFunction(() => game.debugState().state === 'sailing');
   check(true, 'a first visit loads and sets sail');
+  // Controls that do nothing yet stay off the list, and turn up once they're some use.
+  const lists = await first.evaluate(() => {
+    const shown = () => [...document.querySelectorAll('#hud .controls .r:not(.idle) .k')].map((k) => k.firstChild.textContent).join(' ');
+    game.frame();
+    const bare = shown();
+    game.save.hold.push('crab');
+    game.save.gear.push('hammer');
+    game.frame();
+    return [bare, shown()].join(' | ');
+  });
+  check(lists === 'A D Shift J L T M V Esc | A D Shift J X F L T M V Esc', `the first boat lists only the keys she can use (${lists})`);
   await first.close();
 
   // Boats that changed place or went away: the Hulk (7) is now 6, the currach (3) became a coble (4).

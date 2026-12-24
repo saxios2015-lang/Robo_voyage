@@ -19,7 +19,7 @@ import { DOG_NAME, Dog } from './dog';
 import { buildLighthouse, footing, lighthouseSize, type Lighthouse } from './lighthouse';
 import { WIFE_LINES } from '../data/keeper';
 import { grainTexture, inked, masonryTexture, roofTileTexture, toon, woodTexture } from './toon';
-import { controlsPanel } from './hud';
+import { controlsPanel, hideIdleControls } from './hud';
 import { baseFov, isTouch, keyButton } from './mobile';
 import { quality } from './quality';
 import { Menu, Prompt, SpeechBox, type MenuItem, type MenuSection, type MenuTab } from './ui';
@@ -2598,6 +2598,7 @@ export class IslandMode {
   update(dt: number): void {
     this.elapsed += dt;
     const t = this.elapsed;
+    hideIdleControls(this.hud, this.save);
     this.fishing?.update(dt);
     if (this.shift && !this.menu) this.updateShift(dt);
     const busy = !!this.menu || !!this.fishing || this.playing;
